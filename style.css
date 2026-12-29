@@ -1676,6 +1676,32 @@ kbd {
   max-width: 390px;
 }
 
+.icon-btn.btn-menu {
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.36);
+  color: #fde68a;
+}
+
+.icon-btn.btn-menu:hover {
+  background: rgba(251, 191, 36, 0.24);
+  border-color: rgba(251, 191, 36, 0.62);
+}
+
+.pause-sub-actions,
+.gameover-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+
+.gameover-actions .primary-btn,
+.gameover-actions .secondary-btn,
+.pause-sub-actions .secondary-btn {
+  width: 100%;
+  padding: 10px 10px;
+}
+
 .match-stats-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -1709,9 +1735,28 @@ kbd {
 }
 
 @media (max-width: 768px) {
+  .hud-actions {
+    gap: 3px;
+  }
+
+  .hud-actions .icon-btn {
+    padding: 4px 5px;
+    font-size: 0.63rem;
+  }
+
   .match-stats-grid {
     grid-template-columns: repeat(2, 1fr);
     gap: 5px;
+  }
+
+  .gameover-actions {
+    gap: 6px;
+  }
+
+  .gameover-actions .primary-btn,
+  .gameover-actions .secondary-btn {
+    padding: 9px 8px;
+    font-size: 0.82rem;
   }
 
   .ping-badge {

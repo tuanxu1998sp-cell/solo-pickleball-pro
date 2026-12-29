@@ -12,7 +12,7 @@
   <title>Solo Pickleball Pro — 2 Characters, Stamina &amp; QWERF</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="style.css?v=pro4" />
+  <link rel="stylesheet" href="style.css?v=pro5" />
 </head>
 <body>
   <div class="app-shell">
@@ -67,6 +67,9 @@
         </button>
         <button id="restartTopBtn" class="icon-btn" type="button" title="Chơi lại ngay">
           ↻ Chơi lại
+        </button>
+        <button id="menuTopBtn" class="icon-btn btn-menu" type="button" title="Quay về Menu Chính (Esc)">
+          🏠 Menu
         </button>
       </div>
     </header>
@@ -367,14 +370,19 @@
                 Game tự động tạm dừng khi bạn chuyển tab để không bị mất điểm oan.
               </p>
               <div class="start-actions">
-                <button id="pauseRestartBtn" class="secondary-btn" type="button">
-                  ↻ Chơi lại
-                </button>
                 <button id="resumeBtn" class="primary-btn" type="button">
                   ▶ Tiếp tục thi đấu
                 </button>
+                <div class="pause-sub-actions">
+                  <button id="pauseRestartBtn" class="secondary-btn" type="button">
+                    ↻ Chơi lại
+                  </button>
+                  <button id="pauseMenuBtn" class="secondary-btn" type="button">
+                    🏠 Về Menu
+                  </button>
+                </div>
               </div>
-              <p class="hint-small">Phím tắt: <kbd>P</kbd> hoặc <kbd>Esc</kbd> để tạm dừng / tiếp tục</p>
+              <p class="hint-small">Phím tắt: <kbd>Esc</kbd> hoặc <kbd>P</kbd> để tạm dừng / tiếp tục</p>
             </div>
           </div>
 
@@ -417,10 +425,15 @@
 
               <p id="newRecordBanner" class="record-banner hidden">🏆 KỶ LỤC RALLY MỚI!</p>
 
-              <button id="playAgainBtn" class="primary-btn" type="button">
-                Chơi lại
-              </button>
-              <p class="hint-small">Mẹo: Nhấn <kbd>Space</kbd> hoặc <kbd>Enter</kbd> để chơi lại nhanh</p>
+              <div class="gameover-actions">
+                <button id="playAgainBtn" class="primary-btn" type="button">
+                  ↻ Chơi lại
+                </button>
+                <button id="gameOverMenuBtn" class="secondary-btn" type="button">
+                  🏠 Về Menu Chính
+                </button>
+              </div>
+              <p class="hint-small">Mẹo: <kbd>Space</kbd> / <kbd>Enter</kbd> chơi lại • <kbd>Esc</kbd> về Menu</p>
             </div>
           </div>
         </div>
@@ -513,10 +526,10 @@
   </div>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/constants.js?v=pro4"></script>
-  <script src="js/audio.js?v=pro4"></script>
-  <script src="js/court-cache.js?v=pro4"></script>
-  <script src="js/vfx.js?v=pro4"></script>
-  <script src="game.js?v=pro4"></script>
+  <script src="js/constants.js?v=pro5"></script>
+  <script src="js/audio.js?v=pro5"></script>
+  <script src="js/court-cache.js?v=pro5"></script>
+  <script src="js/vfx.js?v=pro5"></script>
+  <script src="game.js?v=pro5"></script>
 </body>
 </html>

@@ -98,10 +98,13 @@
   const pauseOverlay = document.getElementById('pauseOverlay');
   const resumeBtn = document.getElementById('resumeBtn');
   const pauseRestartBtn = document.getElementById('pauseRestartBtn');
+  const pauseMenuBtn = document.getElementById('pauseMenuBtn');
   const gameOverOverlay = document.getElementById('gameOverOverlay');
   const startBtn = document.getElementById('startBtn');
   const playAgainBtn = document.getElementById('playAgainBtn');
+  const gameOverMenuBtn = document.getElementById('gameOverMenuBtn');
   const restartTopBtn = document.getElementById('restartTopBtn');
+  const menuTopBtn = document.getElementById('menuTopBtn');
   const soundToggleBtn = document.getElementById('soundToggle');
 
   const pickDuelBtn = document.getElementById('pickDuelBtn');
@@ -865,6 +868,7 @@
         : '⚖️ Luật Chuẩn: TẮT';
 
     restartTopBtn.textContent = isMobile ? '↻' : '↻ Chơi lại';
+    if (menuTopBtn) menuTopBtn.textContent = isMobile ? '🏠' : '🏠 Menu';
 
     const localName = (state.playerProfile.name || 'Bạn').trim() || 'Bạn';
     const oppName = isOnline
@@ -900,7 +904,7 @@
       const canPause =
         state.gameType !== 'online' && (state.mode === 'playing' || state.mode === 'serve_ready');
       pauseBtn.classList.toggle('hidden', !canPause);
-      pauseBtn.textContent = state.paused ? '▶ Tiếp tục' : '⏸';
+      pauseBtn.textContent = state.paused ? (isMobile ? '▶' : '▶ Tiếp tục') : '⏸';
       pauseBtn.classList.toggle('active', state.paused);
     }
 
@@ -1543,6 +1547,74 @@
 
   function togglePause() {
     setPaused(!state.paused);
+  }
+
+  function returnToMenu() {
+    // 1. Stop speech synthesis immediately
+    sfx.stopSpeech();
+
+    // 2. Disconnect any active Online P2P / BroadcastChannel room cleanly
+    if (
+      state.gameType === 'online' ||
+      state.online.role ||
+      state.online.peer ||
+      state.online.conn ||
+      state.online.bc
+    ) {
+      cleanupOnlineNetwork();
+      state.gameType = 'duel';
+    }
+
+    // 3. Stop match & reset scores, stats, FX and inputs
+    state.mode = 'start';
+    state.paused = false;
+    state.playerScore = 0;
+    state.aiScore = 0;
+    state.rally = 0;
+    state.rallyShots = 0;
+    state.bestRallyThisMatch = 0;
+    state.newRecordThisRun = false;
+    state.stats = createEmptyStats();
+    state.pointPauseTimer = 0;
+    state.hitStopTimer = 0;
+    state.screenShake = 0;
+    state.counterFlash = 0;
+    state.netShake = 0;
+    state.kitchenFaultFlash = 0;
+    state.ripples = [];
+    state.particles = [];
+    state.popups = [];
+    state.ball.trail = [];
+    state.online.lastMatchOver = null;
+
+    for (const ch of [state.player, state.ai]) {
+      ch.vx = 0;
+      ch.vy = 0;
+      ch.stamina = MAX_STAMINA;
+      ch.charging = false;
+      ch.chargeAmount = 0;
+      ch.chargeKeyCode = null;
+      ch.swingTimer = 0;
+      ch.swingCooldown = 0;
+      ch.swingBufferTimer = 0;
+      ch.hitFlash = 0;
+      ch.counterAuraTimer = 0;
+      ch.dashTimer = 0;
+      ch.dashCooldown = 0;
+    }
+    clearAllMovementInputs();
+
+    // 4. Show main Start Overlay & hide all other overlays/views
+    if (pauseOverlay) pauseOverlay.classList.remove('visible');
+    if (gameOverOverlay) gameOverOverlay.classList.remove('visible');
+    if (customizerView) customizerView.classList.add('hidden');
+    if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
+    if (startMainView) startMainView.classList.remove('hidden');
+    if (startOverlay) startOverlay.classList.add('visible');
+
+    updateHUD();
+    updateControlsUI();
+    updateStaminaAndLiveUI();
   }
 
   function startGame() {
@@ -2289,10 +2361,22 @@
       } else if (code === 'KeyH') {
         state.showMovementGuide = !state.showMovementGuide;
         updateHUD();
-      } else if (code === 'KeyP' || code === 'Escape') {
+      } else if (code === 'KeyP') {
         const customizerOpenNow = customizerView && !customizerView.classList.contains('hidden');
         const lobbyOpenNow = onlineLobbyView && !onlineLobbyView.classList.contains('hidden');
         if (!customizerOpenNow && !lobbyOpenNow && state.gameType !== 'online') {
+          togglePause();
+        }
+      } else if (code === 'Escape') {
+        const customizerOpenNow = customizerView && !customizerView.classList.contains('hidden');
+        const lobbyOpenNow = onlineLobbyView && !onlineLobbyView.classList.contains('hidden');
+        if (customizerOpenNow) {
+          closeCustomizer();
+        } else if (lobbyOpenNow) {
+          closeOnlineLobby();
+        } else if (state.mode === 'gameover' || state.gameType === 'online') {
+          returnToMenu();
+        } else if (state.mode === 'playing' || state.mode === 'serve_ready' || state.mode === 'point_pause') {
           togglePause();
         }
       }
@@ -2360,6 +2444,9 @@
       restartMatchOrRematch();
     });
   }
+  if (menuTopBtn) menuTopBtn.addEventListener('click', returnToMenu);
+  if (gameOverMenuBtn) gameOverMenuBtn.addEventListener('click', returnToMenu);
+  if (pauseMenuBtn) pauseMenuBtn.addEventListener('click', returnToMenu);
 
   startBtn.addEventListener('click', () => {
     if (state.gameType === 'online') {
@@ -6928,6 +7015,7 @@
     hostCreateRoom,
     guestJoinRoom,
     startGame,
+    returnToMenu,
     togglePause,
     setPaused,
     launchPlayerServe,
