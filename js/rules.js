@@ -1,0 +1,184 @@
+(() => {
+  'use strict';
+
+  const PB = (window.PB = window.PB || {});
+
+  // =========================================================================
+  // GAMEPLAY RULES, BOUNDS, REACH & COUNTER MATRIX FACTORY (Zero DOM access)
+  // =========================================================================
+  PB.createRules = function createRules({ state, C, perspective }) {
+    function getStaminaTier(stamina) {
+      if (stamina < 15) return 'exhausted'; // 50% speed, high misfire risk
+      if (stamina < 35) return 'low'; // 76% speed, mild fatigue
+      return 'fresh'; // 100% speed
+    }
+
+    function getSpeedMultForStamina(stamina) {
+      const tier = getStaminaTier(stamina);
+      if (tier === 'exhausted') return 0.5;
+      if (tier === 'low') return 0.76;
+      return 1.0;
+    }
+
+    function getHeightZone(z) {
+      if (z >= C.HEIGHT_SMASH_Z) return 'high';
+      if (z < C.HEIGHT_LOW_Z) return 'low';
+      return 'mid';
+    }
+
+    // Evaluate Skill Counter-Play Matrix
+    // Returns { status: 'counter' | 'mismatch' | 'neutral', label: string }
+    function evaluateMatchup(incomingType, incomingPower, chosenSkill, ballZ, opponentNearKitchen) {
+      const heightZone = getHeightZone(ballZ);
+
+      // 1. Positive Counters (Khắc chế chuẩn -> hoàn 40% thể lực + độ chuẩn cao)
+      if (chosenSkill === 'smash' && (incomingType === 'lob' || heightZone === 'high')) {
+        return { status: 'counter', label: '🔥 KHẮC CHẾ LOB / BÓNG CAO!' };
+      }
+      if (
+        chosenSkill === 'dink' &&
+        (incomingType === 'smash' || (incomingType === 'drive' && incomingPower > 0.65))
+      ) {
+        return { status: 'counter', label: '🛡️ RESET SMASH CHUẨN!' };
+      }
+      if (chosenSkill === 'spin' && incomingType === 'slice') {
+        return { status: 'counter', label: '🌀 TOPSPIN PHÁ SLICE!' };
+      }
+      if (chosenSkill === 'slice' && incomingType === 'spin') {
+        return { status: 'counter', label: '🔪 SLICE CẮT XOÁY!' };
+      }
+      if (chosenSkill === 'lob' && (incomingType === 'dink' || opponentNearKitchen)) {
+        return { status: 'counter', label: '🌈 LOB VƯỢT ĐẦU LƯỚI!' };
+      }
+
+      // 2. Mismatches (Bị khắc chế -> dễ đập lưới, OUT hoặc bật Pop-up)
+      if ((chosenSkill === 'smash' || chosenSkill === 'drive') && incomingType === 'slice' && ballZ < 48) {
+        return { status: 'mismatch', label: '⚠️ BỊ SLICE KÉO CHÚI LƯỚI!' };
+      }
+      if (chosenSkill === 'smash' && (incomingType === 'dink' || heightZone === 'low')) {
+        return { status: 'mismatch', label: '⚠️ BÓNG THẤP — KHÓ SMASH!' };
+      }
+      if (chosenSkill === 'smash' && incomingType === 'smash' && ballZ < C.HEIGHT_SMASH_Z) {
+        return { status: 'mismatch', label: '⚠️ PHẢN SMASH MẤT KIỂM SOÁT!' };
+      }
+
+      return { status: 'neutral', label: '' };
+    }
+
+    function getRecommendedCounterForPlayer() {
+      const b = state.ball;
+      const { mirrored, incomingPhase } = perspective.getPerspective();
+      if (state.mode !== 'playing' || b.phase !== incomingPhase) return null;
+
+      if (b.z >= C.HEIGHT_SMASH_Z || b.shotType === 'lob') {
+        return { skill: 'smash', text: 'E Đập Smash (Bóng cao!)' };
+      }
+      if (b.shotType === 'smash') {
+        return { skill: 'dink', text: 'Q Bỏ Nhỏ (Reset Smash)' };
+      }
+      if (b.shotType === 'slice') {
+        return { skill: 'spin', text: 'W Bóng Xoáy (Phá Slice)' };
+      }
+      if (b.shotType === 'spin') {
+        return { skill: 'slice', text: 'F Cắt Slice (Đè Xoáy)' };
+      }
+      const oppNearKitchen = mirrored
+        ? state.player.y < C.BOT_NVZ_Y + 35
+        : perspective.isDuelLike() && state.ai.y > C.TOP_NVZ_Y - 35;
+      if (b.shotType === 'dink' || oppNearKitchen) {
+        return { skill: 'lob', text: 'R Lob Bổng (Qua đầu đối thủ)' };
+      }
+      return { skill: 'drive', text: 'Space / Q W E R F tự do' };
+    }
+
+    function isSkillBlockedForServe(skillId, forGuestOnHost = false) {
+      if (!perspective.isDuelLike() || state.mode !== 'serve_ready' || !state.proRules) return false;
+      if (state.gameType === 'online') {
+        const isGuestServing = state.server === 'ai';
+        if (forGuestOnHost && !isGuestServing) return false;
+        if (!forGuestOnHost && perspective.isMirroredView() && !isGuestServing) return false;
+        if (!forGuestOnHost && !perspective.isMirroredView() && isGuestServing) return false;
+      }
+      return skillId === 'smash' || skillId === 'dink';
+    }
+
+    function getAthleteBounds(isTopSide = false) {
+      if (isTopSide) {
+        return {
+          minX: 46,
+          maxX: C.LOGICAL_W - 46,
+          minY: 28,
+          maxY: C.NET_Y - 36,
+        };
+      }
+      if (perspective.isDuelLike()) {
+        return {
+          minX: 46,
+          maxX: C.LOGICAL_W - 46,
+          minY: C.NET_Y + 36,
+          maxY: C.LOGICAL_H - 28,
+        };
+      }
+      return {
+        minX: 46,
+        maxX: C.LOGICAL_W - 46,
+        minY: C.WALL_BOTTOM + 44,
+        maxY: C.LOGICAL_H - 28,
+      };
+    }
+
+    function clampAthletePosition(x, y, isTopSide = false) {
+      const b = getAthleteBounds(isTopSide);
+      return {
+        x: Math.max(b.minX, Math.min(b.maxX, x)),
+        y: Math.max(b.minY, Math.min(b.maxY, y)),
+      };
+    }
+
+    // Unified paddle swing reach check for both bottom player (isTopSide=false) and top guest (isTopSide=true)
+    // Optional ballOverride allows Host lag-compensated reach check from ballHistory without widening hitbox
+    function isBallInSwingReach(char, isTopSide = false, ballOverride = null) {
+      const b = ballOverride || state.ball;
+      const expectedPhase = isTopSide ? 'to_opponent' : 'to_player';
+      if (b.phase !== expectedPhase) return false;
+      if (b.z > 168) return false;
+
+      const dx = b.x - char.x;
+      const dy = b.y - char.y;
+      const reachX = 66;
+      const reachYFront = 70; // toward net
+      const reachYBack = 40; // behind athlete
+
+      if (Math.abs(dx) > reachX) return false;
+      // Forward is +dy for top side (toward NET_Y), -dy for bottom side (toward NET_Y)
+      const forwardDy = isTopSide ? dy : -dy;
+      if (forwardDy > reachYFront || forwardDy < -reachYBack) return false;
+
+      const normX = dx / reachX;
+      const normY = forwardDy > 0 ? forwardDy / reachYFront : forwardDy / reachYBack;
+      return normX * normX + normY * normY <= 1.08;
+    }
+
+    // Unified predicted landing out-of-bounds check (world coordinates)
+    function isLandingOutOfBounds(landing, { isTopSide = false, margin = 26 } = {}) {
+      if (!landing || !perspective.isDuelLike() || state.ball.bounces !== 0) return false;
+      if (landing.x < C.COURT_LEFT - margin || landing.x > C.COURT_RIGHT + margin) return true;
+      return isTopSide
+        ? landing.y < C.COURT_TOP - margin
+        : landing.y > C.COURT_BOTTOM + margin;
+    }
+
+    return {
+      getStaminaTier,
+      getSpeedMultForStamina,
+      getHeightZone,
+      evaluateMatchup,
+      getRecommendedCounterForPlayer,
+      isSkillBlockedForServe,
+      getAthleteBounds,
+      clampAthletePosition,
+      isBallInSwingReach,
+      isLandingOutOfBounds,
+    };
+  };
+})();

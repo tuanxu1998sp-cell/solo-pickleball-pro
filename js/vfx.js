@@ -114,12 +114,9 @@
     }
 
     function spawnCounterAuraFX(char, triggerHitStop = true) {
-      if (!char) return;
+      if (!char) return { hitStop: 0 };
       char.counterAuraTimer = 0.52;
       state.counterFlash = 0.24;
-      if (triggerHitStop) {
-        state.hitStopTimer = 0.055;
-      }
 
       spawnRipple(char.x, char.y, '#fde047', '', {
         kind: 'counter_aura',
@@ -162,6 +159,8 @@
         gravityY: -22,
         jitter: 18,
       });
+
+      return { hitStop: triggerHitStop ? 0.055 : 0 };
     }
 
     function spawnSkillImpactFX(skillId, x, y, vx, vy, opts = {}) {

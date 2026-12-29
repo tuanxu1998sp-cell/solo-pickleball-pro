@@ -1,0 +1,858 @@
+(() => {
+  'use strict';
+
+  const PB = (window.PB = window.PB || {});
+
+  // =========================================================================
+  // PHYSICS, MOVEMENT, BALL SIMULATION & EFFECTS FACTORY (Zero DOM dependencies)
+  // Deduplicates updatePlayer & updateOnlineGuestOnHost -> updateControlledAthlete
+  // =========================================================================
+  PB.createPhysics = function createPhysics({
+    state,
+    C,
+    perspective,
+    rules,
+    sfx,
+    vfx,
+    callbacks,
+  }) {
+    const {
+      LOGICAL_W,
+      LOGICAL_H,
+      CENTER_X,
+      COURT_LEFT,
+      COURT_RIGHT,
+      COURT_TOP,
+      COURT_BOTTOM,
+      NET_Y,
+      TOP_NVZ_Y,
+      BOT_NVZ_Y,
+      WALL_BOTTOM,
+      WALL_COURT_LEFT,
+      WALL_COURT_RIGHT,
+      WALL_NVZ_Y,
+      WALL_READY_Y,
+      GRAVITY,
+      BALL_RADIUS,
+      GROUND_RESTITUTION,
+      GROUND_FRICTION,
+      AIR_DRAG,
+      MAX_ALLOWED_BOUNCES,
+      NET_FAULT_Z,
+      NET_CORD_Z,
+      MAX_STAMINA,
+      STAMINA_REGEN_IDLE,
+      STAMINA_DRAIN_RUN,
+      STAMINA_REGEN_DELAY,
+      PLAYER_BASE_SPEED,
+      DASH_STAMINA_COST,
+      DASH_MIN_STAMINA,
+      DASH_DURATION,
+      DASH_COOLDOWN,
+      DASH_SPEED_MULT,
+      MAX_TRAIL_POINTS,
+      SKILLS,
+    } = C;
+
+    const { isDuelLike, isOnlineHost } = perspective;
+    const {
+      getSpeedMultForStamina,
+      clampAthletePosition,
+      isBallInSwingReach,
+      isLandingOutOfBounds,
+    } = rules;
+    const { pushParticle, spawnRipple, spawnParticles, spawnBounceSkillFX, spawnDashFX } = vfx;
+
+    function predictBallLanding(b) {
+      if (b.z <= 2 && Math.abs(b.vz) < 20) return null;
+
+      // Step-simulation matching updateBall's exact AIR_DRAG, GRAVITY & curveAccelX decay (without mutating b)
+      let x = b.x;
+      let y = b.y;
+      let z = b.z;
+      let vx = b.vx;
+      let vy = b.vy;
+      let vz = b.vz;
+      let curve = b.curveAccelX || 0;
+
+      const stepDt = 1 / 60;
+      const maxSteps = 210; // up to 3.5s max flight, matching fixed-timestep 60Hz integration
+      const dragFactor = AIR_DRAG;
+      const curveDecay = 0.97;
+
+      let t = 0;
+      for (let i = 0; i < maxSteps; i++) {
+        const prevX = x;
+        const prevY = y;
+        const prevZ = z;
+
+        if (curve !== 0) {
+          vx += curve * stepDt;
+          curve *= curveDecay;
+        }
+        vx *= dragFactor;
+        vy *= dragFactor;
+        vz -= GRAVITY * stepDt;
+
+        x += vx * stepDt;
+        y += vy * stepDt;
+        z += vz * stepDt;
+        t += stepDt;
+
+        if (z <= 0) {
+          const span = prevZ - z;
+          const frac = span > 1e-6 ? Math.max(0, Math.min(1, prevZ / span)) : 1;
+          const landT = t - stepDt * (1 - frac);
+          if (landT <= 0.02 || landT > 3.5) return null;
+          return {
+            x: prevX + (x - prevX) * frac,
+            y: prevY + (y - prevY) * frac,
+            t: landT,
+          };
+        }
+      }
+      return null;
+    }
+
+    function getOptimalInterceptSpot(char, isTopSide = false) {
+      const b = state.ball;
+      const landing = predictBallLanding(b);
+      const isDuel = isDuelLike();
+      let tx = landing ? landing.x : b.x;
+      let ty = landing ? landing.y + (isTopSide ? -24 : 24) : b.y + (isTopSide ? -24 : 24);
+
+      if (isDuel) {
+        const mustBounce = state.proRules && state.rallyShots < 2 && b.bounces === 0;
+        const avoidKitchen = state.proRules && b.bounces === 0;
+        if (isTopSide) {
+          const maxY = avoidKitchen ? TOP_NVZ_Y - 18 : NET_Y - 46;
+          if (mustBounce) ty = Math.min(ty, TOP_NVZ_Y - 36);
+          ty = Math.max(32, Math.min(maxY, ty));
+        } else {
+          const minY = avoidKitchen ? BOT_NVZ_Y + 18 : NET_Y + 46;
+          if (mustBounce) ty = Math.max(ty, BOT_NVZ_Y + 36);
+          ty = Math.max(minY, Math.min(LOGICAL_H - 34, ty));
+        }
+        tx = Math.max(COURT_LEFT - 18, Math.min(COURT_RIGHT + 18, tx));
+      } else {
+        ty = Math.max(WALL_NVZ_Y + 18, Math.min(LOGICAL_H - 34, ty));
+        tx = Math.max(WALL_COURT_LEFT - 18, Math.min(WALL_COURT_RIGHT + 18, tx));
+      }
+      return { x: tx, y: ty, landing };
+    }
+
+    function triggerCharDash(char, rawDx = 0, rawDy = 0, isTopSide = false) {
+      if (!char || (state.mode !== 'playing' && state.mode !== 'serve_ready')) return false;
+      if ((char.dashCooldown || 0) > 0 || (char.dashTimer || 0) > 0) return false;
+      if (char.stamina < DASH_MIN_STAMINA) {
+        if (!isTopSide) {
+          callbacks.spawnPopup(char.x, char.y - 46, 'HẾT THỂ LỰC LƯỚT!', '#fbbf24', 0.88);
+        }
+        return false;
+      }
+
+      let dx = rawDx;
+      let dy = rawDy;
+      if (Math.hypot(dx, dy) < 0.15) {
+        if (state.mode === 'playing') {
+          const spot = getOptimalInterceptSpot(char, isTopSide);
+          const vx = spot.x - char.x;
+          const vy = spot.y - char.y;
+          const dist = Math.hypot(vx, vy);
+          if (dist > 10) {
+            dx = vx / dist;
+            dy = vy / dist;
+          }
+        }
+        if (Math.hypot(dx, dy) < 0.15) {
+          dx = char.handSide || 1;
+          dy = 0;
+        }
+      }
+
+      const len = Math.hypot(dx, dy) || 1;
+      char.dashDirX = dx / len;
+      char.dashDirY = dy / len;
+      char.dashTimer = DASH_DURATION;
+      char.dashCooldown = DASH_COOLDOWN;
+      char.stamina = Math.max(0, char.stamina - DASH_STAMINA_COST);
+      char.regenDelay = Math.max(char.regenDelay || 0, STAMINA_REGEN_DELAY);
+      char.vx = char.dashDirX * PLAYER_BASE_SPEED * DASH_SPEED_MULT;
+      char.vy = char.dashDirY * PLAYER_BASE_SPEED * DASH_SPEED_MULT;
+
+      sfx.playSwingWhoosh('dink');
+      if (isOnlineHost() && isTopSide) callbacks.queueNetSfx('whoosh', ['dink']);
+      spawnDashFX(char, char.dashDirX, char.dashDirY);
+      if (callbacks.queueNetFx) {
+        callbacks.queueNetFx({
+          t: 'dash',
+          top: Boolean(isTopSide),
+          dx: Math.round(char.dashDirX * 100) / 100,
+          dy: Math.round(char.dashDirY * 100) / 100,
+        });
+      }
+      return true;
+    }
+
+    function applyCharacterMotion(char, moveX, moveY, isAutoChasing, isRecoveryJog, dt) {
+      if (char.dashCooldown > 0) char.dashCooldown = Math.max(0, char.dashCooldown - dt);
+
+      const speedMult = getSpeedMultForStamina(char.stamina);
+      const maxSpeed =
+        PLAYER_BASE_SPEED * speedMult * (isRecoveryJog ? 0.58 : isAutoChasing ? 0.94 : 1.0);
+
+      if (char.dashTimer > 0) {
+        char.dashTimer = Math.max(0, char.dashTimer - dt);
+        const dashSpd = PLAYER_BASE_SPEED * Math.max(0.78, speedMult) * DASH_SPEED_MULT;
+        char.vx = char.dashDirX * dashSpd;
+        char.vy = char.dashDirY * dashSpd;
+      } else if (moveX !== 0 || moveY !== 0) {
+        const len = Math.hypot(moveX, moveY);
+        const clampLen = Math.min(1, len);
+        const targetVx = (moveX / len) * maxSpeed * clampLen;
+        const targetVy = (moveY / len) * maxSpeed * clampLen;
+
+        const stepX = (char.vx * targetVx < -20 ? 4800 : 3300) * dt;
+        const stepY = (char.vy * targetVy < -20 ? 4800 : 3300) * dt;
+        const diffX = targetVx - char.vx;
+        const diffY = targetVy - char.vy;
+        char.vx += Math.abs(diffX) <= stepX ? diffX : Math.sign(diffX) * stepX;
+        char.vy += Math.abs(diffY) <= stepY ? diffY : Math.sign(diffY) * stepY;
+      } else {
+        const curSpd = Math.hypot(char.vx, char.vy);
+        if (curSpd > 0) {
+          const rem = curSpd - Math.min(curSpd, 3600 * dt);
+          if (rem < 16) {
+            char.vx = 0;
+            char.vy = 0;
+          } else {
+            char.vx = (char.vx / curSpd) * rem;
+            char.vy = (char.vy / curSpd) * rem;
+          }
+        }
+      }
+
+      char.x += char.vx * dt;
+      char.y += char.vy * dt;
+    }
+
+    // Unified human-controlled athlete update (replaces updatePlayer + updateOnlineGuestOnHost)
+    function updateControlledAthlete(char, input, opts, dt) {
+      const { isTopSide = false, fallbackSkill = 'drive', onBufferedSwing = null } = opts || {};
+      const prevX = char.x;
+      const prevY = char.y;
+
+      let moveX = input.dx || 0;
+      let moveY = input.dy || 0;
+      const expectedPhase = isTopSide ? 'to_opponent' : 'to_player';
+
+      // Smart Stamina-Aware Auto-Chase when enabled and user isn't manually overriding
+      let isAutoChasing = false;
+      let isRecoveryJog = false;
+      if (moveX === 0 && moveY === 0 && input.autoChase && state.mode === 'playing') {
+        const b = state.ball;
+        let chaseX = CENTER_X;
+        let chaseY = isTopSide
+          ? TOP_NVZ_Y - 86
+          : isDuelLike()
+            ? BOT_NVZ_Y + 86
+            : WALL_NVZ_Y + 186;
+
+        if (b.phase === expectedPhase) {
+          const spot = getOptimalInterceptSpot(char, isTopSide);
+          const clearlyOut = isLandingOutOfBounds(spot.landing, { isTopSide, margin: 26 });
+
+          if (!clearlyOut) {
+            chaseX = spot.x;
+            chaseY = spot.y;
+          } else {
+            isRecoveryJog = true;
+          }
+        } else {
+          isRecoveryJog = true;
+        }
+
+        const dx = chaseX - char.x;
+        const dy = chaseY - char.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 10) {
+          const approachScale = Math.min(1, dist / 26);
+          moveX = (dx / dist) * approachScale;
+          moveY = (dy / dist) * approachScale;
+          isAutoChasing = true;
+        }
+      }
+
+      applyCharacterMotion(char, moveX, moveY, isAutoChasing, isRecoveryJog, dt);
+
+      let clamped = clampAthletePosition(char.x, char.y, isTopSide);
+      if (isTopSide) {
+        if (state.mode === 'serve_ready' && state.server === 'ai') {
+          const minServeX = state.serveSide > 0 ? CENTER_X + 20 : COURT_LEFT + 20;
+          const maxServeX = state.serveSide > 0 ? COURT_RIGHT - 20 : CENTER_X - 20;
+          const maxServeY = state.proRules ? COURT_TOP - 8 : COURT_TOP + 32;
+          clamped = {
+            x: Math.max(minServeX, Math.min(maxServeX, clamped.x)),
+            y: Math.max(22, Math.min(maxServeY, clamped.y)),
+          };
+        }
+      } else if (state.mode === 'serve_ready' && isDuelLike() && state.server === 'player') {
+        const minServeX = state.serveSide > 0 ? CENTER_X + 20 : COURT_LEFT + 20;
+        const maxServeX = state.serveSide > 0 ? COURT_RIGHT - 20 : CENTER_X - 20;
+        const minServeY = state.proRules ? COURT_BOTTOM + 8 : COURT_BOTTOM - 32;
+        clamped = {
+          x: Math.max(minServeX, Math.min(maxServeX, clamped.x)),
+          y: Math.max(minServeY, Math.min(LOGICAL_H - 22, clamped.y)),
+        };
+      }
+      char.x = clamped.x;
+      char.y = clamped.y;
+
+      const actualDist = Math.hypot(char.x - prevX, char.y - prevY);
+      const currentSpeed = actualDist / Math.max(dt, 0.004);
+      char.walkPhase += actualDist * 0.14;
+
+      if (char.regenDelay > 0) char.regenDelay = Math.max(0, char.regenDelay - dt);
+
+      if (state.mode === 'playing') {
+        const isRunning =
+          (moveX !== 0 || moveY !== 0) && !isRecoveryJog && char.dashTimer <= 0 && currentSpeed > 80;
+        if (isRunning) {
+          char.stamina = Math.max(0, char.stamina - STAMINA_DRAIN_RUN * dt);
+          char.regenDelay = Math.max(char.regenDelay, 0.2);
+        } else if (char.regenDelay <= 0) {
+          char.stamina = Math.min(MAX_STAMINA, char.stamina + STAMINA_REGEN_IDLE * dt);
+        }
+      }
+
+      if (state.ball.phase === expectedPhase && char.swingTimer <= 0) {
+        char.handSide = state.ball.x >= char.x ? 1 : -1;
+      }
+
+      const targetTilt = Math.max(-0.22, Math.min(0.22, char.vx * 0.0005));
+      char.tilt += (targetTilt - char.tilt) * (1 - Math.exp(-16 * dt));
+
+      if (char.charging) {
+        const elapsedSec = Math.max(0, (performance.now() - char.chargeStartMs) / 1000);
+        char.chargeAmount = Math.min(1, 0.06 + elapsedSec / 0.62);
+      }
+
+      if (char.hitFlash > 0) char.hitFlash = Math.max(0, char.hitFlash - dt * 5.5);
+      if (char.counterAuraTimer > 0) char.counterAuraTimer = Math.max(0, char.counterAuraTimer - dt);
+      if (char.swingTimer > 0) char.swingTimer = Math.max(0, char.swingTimer - dt);
+      if (char.swingCooldown > 0) char.swingCooldown = Math.max(0, char.swingCooldown - dt);
+      if (char.swingBufferTimer > 0) {
+        char.swingBufferTimer = Math.max(0, char.swingBufferTimer - dt);
+        if (char.swingCooldown <= 0.02 && onBufferedSwing) {
+          onBufferedSwing(char.swingBufferSkill || fallbackSkill, char.swingCharge || 0, input.bias || 0);
+        }
+      }
+    }
+
+    // Ring buffer (~150 ms) of authoritative ball positions on Host for fair Guest lag compensation
+    function recordBallHistory(nowMs = performance.now()) {
+      const hist = state.online.ballHistory;
+      if (!hist) return;
+      const b = state.ball;
+      hist.push({ t: nowMs, x: b.x, y: b.y, z: b.z, phase: b.phase, bounces: b.bounces });
+      const cutoff = nowMs - 160;
+      while (hist.length > 12 || (hist.length > 2 && hist[0].t < cutoff)) {
+        hist.shift();
+      }
+    }
+
+    function sampleBallHistory(targetMs) {
+      const hist = state.online.ballHistory;
+      if (!hist || hist.length === 0) return null;
+      if (targetMs <= hist[0].t) return hist[0];
+      const last = hist[hist.length - 1];
+      if (targetMs >= last.t) return last;
+
+      for (let i = hist.length - 1; i >= 1; i--) {
+        const a = hist[i - 1];
+        const c = hist[i];
+        if (targetMs >= a.t && targetMs <= c.t) {
+          if (a.phase !== c.phase) return c;
+          const span = c.t - a.t;
+          const f = span > 1e-4 ? (targetMs - a.t) / span : 1;
+          return {
+            t: targetMs,
+            x: a.x + (c.x - a.x) * f,
+            y: a.y + (c.y - a.y) * f,
+            z: a.z + (c.z - a.z) * f,
+            phase: c.phase,
+            bounces: c.bounces,
+          };
+        }
+      }
+      return last;
+    }
+
+    function updateBall(dt) {
+      const b = state.ball;
+
+      b.prevY = b.y;
+      b.prevZ = b.z;
+      b.trail.push({ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase });
+      if (b.trail.length > MAX_TRAIL_POINTS) b.trail.shift();
+
+      // Lightweight throttled in-flight ambient particles
+      state.ballFxTimer += dt;
+      if (state.ballFxTimer >= 0.032) {
+        state.ballFxTimer = 0;
+        const elevY = b.y - Math.min(b.z, 300) * 0.42;
+        if (b.shotType === 'smash') {
+          pushParticle({
+            x: b.x + (Math.random() - 0.5) * 10,
+            y: elevY + (Math.random() - 0.5) * 8,
+            vx: -b.vx * 0.12 + (Math.random() - 0.5) * 40,
+            vy: -b.vy * 0.12 + (Math.random() - 0.5) * 40,
+            life: 0.24 + Math.random() * 0.16,
+            maxLife: 0.4,
+            size: 2.2 + Math.random() * 2.6,
+            color: Math.random() < 0.5 ? '#fb923c' : '#ef4444',
+            kind: 'ember',
+            drag: 0.93,
+            gravityY: -18,
+            rot: Math.random() * Math.PI * 2,
+            length: 0,
+          });
+        } else if (b.shotType === 'dink' && b.z > 6 && Math.random() < 0.45) {
+          pushParticle({
+            x: b.x + (Math.random() - 0.5) * 10,
+            y: elevY + (Math.random() - 0.5) * 6,
+            vx: (Math.random() - 0.5) * 18,
+            vy: 14 + Math.random() * 14,
+            life: 0.44 + Math.random() * 0.24,
+            maxLife: 0.68,
+            size: 2.0 + Math.random() * 1.8,
+            color: Math.random() < 0.5 ? '#38bdf8' : '#e0f2fe',
+            kind: 'sparkle',
+            drag: 0.95,
+            gravityY: 22,
+            rot: Math.random() * Math.PI * 2,
+            length: 0,
+          });
+        } else if (b.shotType === 'lob' && b.z > 45 && Math.random() < 0.55) {
+          const lobPal = ['#34d399', '#38bdf8', '#a78bfa', '#f472b6', '#fde047'];
+          pushParticle({
+            x: b.x + (Math.random() - 0.5) * 12,
+            y: elevY + (Math.random() - 0.5) * 8,
+            vx: (Math.random() - 0.5) * 24,
+            vy: -12 + (Math.random() - 0.5) * 18,
+            life: 0.36 + Math.random() * 0.22,
+            maxLife: 0.58,
+            size: 2.2 + Math.random() * 1.8,
+            color: lobPal[Math.floor(Math.random() * lobPal.length)],
+            kind: 'sparkle',
+            drag: 0.95,
+            gravityY: 12,
+            rot: Math.random() * Math.PI * 2,
+            length: 0,
+          });
+        } else if (b.shotType === 'spin' && Math.random() < 0.5) {
+          const orbitAng = state.time * 16;
+          pushParticle({
+            x: b.x + Math.cos(orbitAng) * 10,
+            y: elevY + Math.sin(orbitAng) * 7,
+            vx: -Math.sin(orbitAng) * 32,
+            vy: Math.cos(orbitAng) * 32,
+            life: 0.2 + Math.random() * 0.12,
+            maxLife: 0.32,
+            size: 1.9 + Math.random() * 1.5,
+            color: Math.random() < 0.5 ? '#c084fc' : '#e879f9',
+            kind: 'dot',
+            drag: 0.92,
+            gravityY: 0,
+            rot: 0,
+            length: 0,
+          });
+        }
+      }
+
+      if (b.curveAccelX !== 0) {
+        b.vx += b.curveAccelX * dt;
+        b.curveAccelX *= Math.pow(0.97, dt * 60);
+      }
+
+      const wasGrounded = b.z <= 0 && b.vz <= 0;
+      const dragFactor = Math.pow(AIR_DRAG, dt * 60);
+      b.vx *= dragFactor;
+      b.vy *= dragFactor;
+      if (!wasGrounded) {
+        b.vz -= GRAVITY * dt;
+      }
+
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.z += b.vz * dt;
+      if (b.z > 0) {
+        b.deadRollTimer = 0;
+      }
+
+      b.rotX += b.spinX * dt;
+      b.rotY += b.spinY * dt;
+
+      if (isOnlineHost()) {
+        recordBallHistory();
+      }
+
+      // 1. Net Cord / Net Fault check (Sub-frame linear interpolation at exact y = NET_Y)
+      if (isDuelLike() && state.proRules && !b.netCheckedThisFlight) {
+        const crossedNet = (b.prevY > NET_Y && b.y <= NET_Y) || (b.prevY < NET_Y && b.y >= NET_Y);
+        if (crossedNet && b.x >= COURT_LEFT - 18 && b.x <= COURT_RIGHT + 18) {
+          b.netCheckedThisFlight = true;
+          const dySpan = b.y - b.prevY;
+          const tCross =
+            Math.abs(dySpan) > 0.001 ? Math.max(0, Math.min(1, (NET_Y - b.prevY) / dySpan)) : 1;
+          const zAtNet = b.prevZ + (b.z - b.prevZ) * tCross;
+          if (zAtNet < NET_FAULT_Z) {
+            state.netShake = 1.0;
+            state.netCordFlash = { alpha: 1, x: b.x };
+            b.vy = -b.vy * 0.22;
+            b.vz = 40;
+            sfx.playNetSound(true);
+            callbacks.queueNetSfx('net', [true]);
+            spawnParticles(b.x, NET_Y, '#f87171', 14, 0.9);
+            if (callbacks.queueNetFx) {
+              callbacks.queueNetFx({ t: 'burst', x: Math.round(b.x), y: NET_Y, c: '#f87171', n: 14, sp: 0.9 });
+            }
+            callbacks.spawnPopup(b.x, NET_Y - 18, 'CHẠM LƯỚI!', '#f87171', 1.12);
+            const winner = b.phase === 'to_opponent' ? 'ai' : 'player';
+            callbacks.awardDuelPoint(winner, 'Bóng chạm lưới');
+            return;
+          } else if (zAtNet <= NET_CORD_Z) {
+            state.netShake = 0.8;
+            state.netCordFlash = { alpha: 1, x: b.x };
+            b.vy *= 0.62;
+            b.vx *= 0.72;
+            b.vz = Math.max(b.vz, 110);
+            sfx.playNetSound(false);
+            callbacks.queueNetSfx('net', [false]);
+            spawnParticles(b.x, NET_Y, '#ffffff', 12, 0.8);
+            if (callbacks.queueNetFx) {
+              callbacks.queueNetFx({ t: 'burst', x: Math.round(b.x), y: NET_Y, c: '#ffffff', n: 12, sp: 0.8 });
+            }
+            callbacks.spawnPopup(b.x, NET_Y - 22, '⚡ NET CORD!', '#fde047', 1.08);
+          }
+        }
+      }
+
+      // 2. Strict Player Swing Hit Check (+ Online Guest Hit Check on Host)
+      if (state.player.swingTimer > 0) {
+        callbacks.trySwingHitForSide('player', 0);
+      }
+      if (isOnlineHost() && state.ai.swingTimer > 0) {
+        callbacks.trySwingHitForSide('ai', state.online.guestInput.bias);
+      }
+
+      b.inStrikeRange = isBallInSwingReach(state.player, false);
+
+      // 3. Wall Mode Rebound
+      if (state.gameType === 'wall' && b.y - BALL_RADIUS <= WALL_BOTTOM && b.vy < 0) {
+        b.y = WALL_BOTTOM + BALL_RADIUS;
+        const rallyScale = Math.min(state.rally * 8.5, 175);
+        let returnSpeed;
+        if (b.shotType === 'dink' || b.shotType === 'lob') {
+          returnSpeed = 270;
+        } else if (b.shotType === 'smash') {
+          returnSpeed = Math.min(570, Math.abs(b.vy) * 0.68 + 75);
+        } else {
+          returnSpeed = Math.max(295, Math.min(535, Math.abs(b.vy) * 0.72 + 42 + rallyScale * 0.2));
+        }
+        b.vy = returnSpeed;
+
+        let nextVx = b.vx * 0.86;
+        const estimatedArrivalTime = (WALL_READY_Y - b.y) / returnSpeed;
+        const projectedX = b.x + nextVx * estimatedArrivalTime;
+        if (projectedX < WALL_COURT_LEFT - 15) {
+          nextVx = (WALL_COURT_LEFT - b.x) / Math.max(0.38, estimatedArrivalTime);
+        } else if (projectedX > WALL_COURT_RIGHT + 15) {
+          nextVx = (WALL_COURT_RIGHT - b.x) / Math.max(0.38, estimatedArrivalTime);
+        }
+        b.vx = nextVx;
+        b.curveAccelX = b.shotType === 'spin' ? -b.curveAccelX * 0.35 : 0;
+        b.vz =
+          b.shotType === 'lob'
+            ? 340
+            : b.shotType === 'dink'
+              ? 220
+              : Math.max(150, Math.min(310, Math.abs(b.vz) * 0.45 + 165));
+        b.z = Math.max(42, b.z);
+        b.spinY = Math.abs(b.vy) * 0.02;
+        b.phase = 'to_player';
+        b.bounces = 0;
+        b.deadRollTimer = 0;
+
+        const flashColor = (SKILLS[b.shotType] && SKILLS[b.shotType].color) || '#e5ff5c';
+        state.wallFlash.alpha = 1;
+        state.wallFlash.x = b.x;
+        state.wallFlash.color = flashColor;
+        state.screenShake = Math.max(state.screenShake, b.shotType === 'smash' ? 6.5 : 4);
+        sfx.playWallBounce();
+        spawnParticles(b.x, WALL_BOTTOM + 4, flashColor, 13, 0.9);
+        callbacks.updateHUD();
+      }
+
+      // 4. Ground Bounce (only count real bounces when |vz| > 45; use deadRollTimer when ball rolls dead)
+      if (b.z <= 0) {
+        b.z = 0;
+        if (!wasGrounded && Math.abs(b.vz) > 45) {
+          const sp = b.slicePower || 0.5;
+          const bounceRest = b.sliceSpin ? Math.max(0.34, 0.56 - sp * 0.22) : GROUND_RESTITUTION;
+          const bounceFric = b.sliceSpin ? Math.max(0.46, 0.7 - sp * 0.24) : GROUND_FRICTION;
+          b.vz = -b.vz * bounceRest;
+          b.vx *= bounceFric;
+          b.vy *= bounceFric;
+          b.sliceSpin = false;
+          b.deadRollTimer = 0;
+
+          if (isDuelLike()) {
+            b.bounces += 1;
+            sfx.playCourtBounce(b.bounces);
+            callbacks.queueNetSfx('bounce', [b.bounces]);
+            callbacks.updateHUD();
+
+            if (b.bounces === 1) {
+              if (state.proRules && b.isServeBall) {
+                const outServe =
+                  b.x < COURT_LEFT - 4 ||
+                  b.x > COURT_RIGHT + 4 ||
+                  b.y < COURT_TOP - 4 ||
+                  b.y > COURT_BOTTOM + 4;
+                if (outServe) {
+                  spawnRipple(b.x, b.y, '#f87171', 'LỖI GIAO BÓNG!');
+                  if (callbacks.queueNetFx) {
+                    callbacks.queueNetFx({ t: 'ripple', x: Math.round(b.x), y: Math.round(b.y), c: '#f87171', lb: 'LỖI GIAO BÓNG!' });
+                  }
+                  const winner = b.phase === 'to_opponent' ? 'ai' : 'player';
+                  callbacks.awardDuelPoint(winner, 'Lỗi giao bóng (Ra ngoài biên)');
+                  return;
+                }
+                const inOrOnKitchen =
+                  (b.phase === 'to_opponent' && b.y >= TOP_NVZ_Y - 3) ||
+                  (b.phase === 'to_player' && b.y <= BOT_NVZ_Y + 3);
+                if (inOrOnKitchen) {
+                  spawnRipple(b.x, b.y, '#f87171', 'LỖI KITCHEN!');
+                  if (callbacks.queueNetFx) {
+                    callbacks.queueNetFx({ t: 'ripple', x: Math.round(b.x), y: Math.round(b.y), c: '#f87171', lb: 'LỖI KITCHEN!' });
+                  }
+                  const winner = b.phase === 'to_opponent' ? 'ai' : 'player';
+                  callbacks.awardDuelPoint(winner, 'Lỗi giao bóng (Vào/chạm vạch Kitchen)');
+                  return;
+                }
+                const tBox = state.serveTargetBox;
+                const wrongDiagonalBox = b.x < tBox.minX - 3 || b.x > tBox.maxX + 3;
+                if (wrongDiagonalBox) {
+                  spawnRipple(b.x, b.y, '#f87171', 'SAI Ô CHÉO!');
+                  if (callbacks.queueNetFx) {
+                    callbacks.queueNetFx({ t: 'ripple', x: Math.round(b.x), y: Math.round(b.y), c: '#f87171', lb: 'SAI Ô CHÉO!' });
+                  }
+                  const winner = b.phase === 'to_opponent' ? 'ai' : 'player';
+                  callbacks.awardDuelPoint(winner, 'Lỗi giao bóng (Sai ô chéo sân)');
+                  return;
+                }
+              } else {
+                const outSide = b.x < COURT_LEFT - 18 || b.x > COURT_RIGHT + 18;
+                const outTop = b.y < COURT_TOP - 18;
+                const outBot = b.y > COURT_BOTTOM + 18;
+                if (outSide || outTop || outBot) {
+                  spawnRipple(b.x, b.y, '#f87171', 'OUT!');
+                  if (callbacks.queueNetFx) {
+                    callbacks.queueNetFx({ t: 'ripple', x: Math.round(b.x), y: Math.round(b.y), c: '#f87171', lb: 'OUT!' });
+                  }
+                  const winner = b.phase === 'to_opponent' ? 'ai' : 'player';
+                  callbacks.awardDuelPoint(winner, 'Bóng ra ngoài biên');
+                  return;
+                }
+              }
+              spawnBounceSkillFX(b, '1/2');
+              if (callbacks.queueNetFx) {
+                callbacks.queueNetFx({
+                  t: 'bounce',
+                  sk: b.shotType,
+                  x: Math.round(b.x),
+                  y: Math.round(b.y),
+                  vx: Math.round(b.vx),
+                  vy: Math.round(b.vy),
+                  lb: '1/2',
+                });
+              }
+            } else if (b.bounces === 2) {
+              spawnRipple(b.x, b.y, '#fbbf24', '2/2!');
+              if (callbacks.queueNetFx) {
+                callbacks.queueNetFx({ t: 'ripple', x: Math.round(b.x), y: Math.round(b.y), c: '#fbbf24', lb: '2/2!' });
+              }
+              if (b.shotType === 'spin') {
+                spawnParticles(b.x, b.y, '#c084fc', 6, 0.85, {
+                  kind: 'ray',
+                  palette: ['#c084fc', '#e879f9', '#ffffff'],
+                  length: 12,
+                  lifeMin: 0.16,
+                  lifeRange: 0.14,
+                });
+                if (callbacks.queueNetFx) {
+                  callbacks.queueNetFx({ t: 'burst', x: Math.round(b.x), y: Math.round(b.y), c: '#c084fc', n: 6, sp: 0.85 });
+                }
+              }
+              if (b.phase === 'to_player') {
+                callbacks.spawnPopup(b.x, b.y - 22, 'NẢY LẦN 2!', '#fbbf24', 0.92);
+              }
+            } else if (b.bounces > MAX_ALLOWED_BOUNCES) {
+              spawnRipple(b.x, b.y, '#f87171', 'QUÁ 2 LẦN!');
+              if (callbacks.queueNetFx) {
+                callbacks.queueNetFx({ t: 'ripple', x: Math.round(b.x), y: Math.round(b.y), c: '#f87171', lb: 'QUÁ 2 LẦN!' });
+              }
+              const winner = b.phase === 'to_opponent' ? 'player' : 'ai';
+              callbacks.awardDuelPoint(winner, 'Nảy quá 2 lần');
+              return;
+            }
+          } else {
+            if (b.phase === 'to_player') {
+              b.bounces += 1;
+              sfx.playCourtBounce(b.bounces);
+              callbacks.updateHUD();
+
+              if (b.bounces === 1) {
+                spawnBounceSkillFX(b, '1/2');
+              } else if (b.bounces === 2) {
+                spawnRipple(b.x, b.y, '#fbbf24', '2/2!');
+                callbacks.spawnPopup(b.x, b.y - 22, 'NẢY LẦN 2!', '#fbbf24', 0.92);
+              } else if (b.bounces > MAX_ALLOWED_BOUNCES) {
+                spawnRipple(b.x, b.y, '#f87171', 'QUÁ 2 LẦN!');
+                callbacks.triggerMatchOver(
+                  'NẢY QUÁ 2 LẦN',
+                  'Kết thúc lượt!',
+                  'Bóng đã nảy lần thứ 3 trước khi bạn kịp bấm đánh!',
+                  false
+                );
+                return;
+              }
+            } else {
+              spawnRipple(b.x, b.y, 'rgba(255,255,255,0.65)', '');
+              sfx.playCourtBounce(1);
+            }
+          }
+        } else {
+          // Ball has lost vertical bounce and is rolling dead on the court
+          b.vz = 0;
+          const rollFric = Math.pow(0.92, dt * 60);
+          b.vx *= rollFric;
+          b.vy *= rollFric;
+          b.deadRollTimer = (b.deadRollTimer || 0) + dt;
+          if (b.deadRollTimer >= 0.6) {
+            b.deadRollTimer = 0;
+            if (isDuelLike()) {
+              const winner = b.phase === 'to_opponent' ? 'player' : 'ai';
+              callbacks.awardDuelPoint(winner, 'Bóng tắt nảy trên sân');
+              return;
+            } else {
+              callbacks.triggerMatchOver(
+                'BÓNG TẮT NẢY',
+                'Kết thúc lượt!',
+                'Bóng đã tắt nảy trên sân trước khi bạn kịp đánh!',
+                false
+              );
+              return;
+            }
+          }
+        }
+      }
+
+      // 5. Out of Canvas Bounds
+      if (isDuelLike()) {
+        if (b.y > LOGICAL_H + 26) {
+          callbacks.awardDuelPoint('ai', 'Chạy đỡ không kịp');
+          return;
+        }
+        if (b.y < -26) {
+          callbacks.awardDuelPoint(
+            b.bounces >= 1 ? 'player' : 'ai',
+            b.bounces >= 1 ? `${callbacks.getGuestDisplayName()} đỡ không kịp` : 'Đánh quá sâu'
+          );
+          return;
+        }
+        if (b.x < -28 || b.x > LOGICAL_W + 28) {
+          const winner =
+            b.bounces >= 1
+              ? b.phase === 'to_opponent'
+                ? 'player'
+                : 'ai'
+              : b.phase === 'to_opponent'
+                ? 'ai'
+                : 'player';
+          callbacks.awardDuelPoint(winner, 'Bóng ra ngoài');
+          return;
+        }
+      } else {
+        if (b.phase === 'to_opponent' && (b.x < 18 || b.x > LOGICAL_W - 18)) {
+          callbacks.triggerMatchOver('BÓNG RA NGOÀI BIÊN', 'Kết thúc lượt!', 'Cú đánh bay ra khỏi sân!', false);
+          return;
+        }
+        if (b.y > LOGICAL_H + 26 || b.x < -28 || b.x > LOGICAL_W + 28) {
+          callbacks.triggerMatchOver(
+            'ĐỠ TRƯỢT BÓNG',
+            'Kết thúc lượt!',
+            'Nhân vật chạy tới không kịp đỡ bóng.',
+            false
+          );
+          return;
+        }
+      }
+    }
+
+    function updateEffects(dt) {
+      if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 28);
+      if (state.counterFlash > 0) state.counterFlash = Math.max(0, state.counterFlash - dt * 1.45);
+      if (state.netShake > 0) state.netShake = Math.max(0, state.netShake - dt * 3.5);
+      if (state.netCordFlash.alpha > 0) state.netCordFlash.alpha = Math.max(0, state.netCordFlash.alpha - dt * 3.5);
+      if (state.kitchenFaultFlash > 0) state.kitchenFaultFlash = Math.max(0, state.kitchenFaultFlash - dt * 2.4);
+      if (state.wallFlash.alpha > 0) state.wallFlash.alpha = Math.max(0, state.wallFlash.alpha - dt * 3.8);
+      if (state.lastSmartTarget.alpha > 0) {
+        state.lastSmartTarget.alpha = Math.max(0, state.lastSmartTarget.alpha - dt * 1.4);
+      }
+
+      for (let i = state.ripples.length - 1; i >= 0; i--) {
+        const r = state.ripples[i];
+        if (r.delay > 0) {
+          r.delay = Math.max(0, r.delay - dt);
+          continue;
+        }
+        r.radius += dt * (r.growSpeed !== undefined ? r.growSpeed : 105);
+        r.alpha -= dt * (r.fadeSpeed !== undefined ? r.fadeSpeed : 1.45);
+        if (r.alpha <= 0) state.ripples.splice(i, 1);
+      }
+
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        if (pt.gravityY) pt.vy += pt.gravityY * dt;
+        const dragPow = Math.pow(pt.drag || 0.9, dt * 60);
+        pt.vx *= dragPow;
+        pt.vy *= dragPow;
+        pt.life -= dt;
+        if (pt.life <= 0) state.particles.splice(i, 1);
+      }
+
+      for (let i = state.popups.length - 1; i >= 0; i--) {
+        const pop = state.popups[i];
+        pop.y -= dt * 36;
+        pop.life -= dt;
+        if (pop.life <= 0) state.popups.splice(i, 1);
+      }
+    }
+
+    return {
+      predictBallLanding,
+      getOptimalInterceptSpot,
+      triggerCharDash,
+      applyCharacterMotion,
+      updateControlledAthlete,
+      recordBallHistory,
+      sampleBallHistory,
+      updateBall,
+      updateEffects,
+    };
+  };
+})();

@@ -31,6 +31,11 @@
   const WALL_COURT_RIGHT = WALL_COURT_LEFT + WALL_COURT_W; // 550
   const WALL_COURT_BOTTOM = 670;
   const WALL_NVZ_Y = WALL_BOTTOM + 186; // 260
+  const WALL_READY_Y = 580;
+
+  // Tactical AI ready-position Y anchors
+  const AI_READY_Y = 185;
+  const AI_HOME_Y = 195;
 
   // Realistic Paddle Dimensions
   const PADDLE_BLADE_W = 38;
@@ -431,6 +436,9 @@
     WALL_COURT_RIGHT,
     WALL_COURT_BOTTOM,
     WALL_NVZ_Y,
+    WALL_READY_Y,
+    AI_READY_Y,
+    AI_HOME_Y,
     PADDLE_BLADE_W,
     PADDLE_BLADE_H,
     PADDLE_HANDLE_W,
