@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>Solo Pickleball Pro — 2 Characters, Stamina &amp; QWERF</title>
+  <link rel="stylesheet" href="style.css?v=online1" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud" aria-label="Bảng điểm và điều khiển">
+      <div class="hud-brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <h1>SOLO PICKLEBALL PRO</h1>
+          <p class="subtitle" id="modeSubtitle">1v1 Đối Kháng • Luật Chuẩn</p>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-card stat-match" id="matchScoreCard">
+          <span class="stat-label" id="matchScoreLabel">TỈ SỐ (BẠN - AI)</span>
+          <span class="stat-value">
+            <span id="playerScoreValue" class="score-you">0</span>
+            <span class="score-dash">-</span>
+            <span id="aiScoreValue" class="score-ai">0</span>
+          </span>
+        </div>
+        <div class="stat-card stat-rally">
+          <span class="stat-label" id="rallyLabel">RALLY / COMBO</span>
+          <span class="stat-value" id="rallyValue">0</span>
+        </div>
+        <div class="stat-card stat-best">
+          <span class="stat-label">KỶ LỤC RALLY</span>
+          <span class="stat-value" id="highScoreValue">0</span>
+        </div>
+        <div class="stat-card stat-bounces">
+          <span class="stat-label" id="bouncesLabel">LẦN NẢY</span>
+          <div class="bounce-dots" id="bounceDots" aria-label="Số lần bóng nảy">
+            <span class="bounce-dot" data-bounce="1"></span>
+            <span class="bounce-dot" data-bounce="2"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="modeToggleBtn" class="icon-btn btn-accent" type="button" title="Chuyển chế độ chơi">
+          ⚔️ 1v1 vs AI
+        </button>
+        <button id="rulesToggleBtn" class="icon-btn btn-rules active" type="button" title="Bật/Tắt luật chuẩn (Kitchen, 2 nảy, lưới)" aria-pressed="true">
+          ⚖️ Luật Chuẩn: BẬT
+        </button>
+        <button id="soundToggle" class="icon-btn" type="button" title="Bật/Tắt âm thanh" aria-pressed="true">
+          🔊
+        </button>
+        <button id="restartTopBtn" class="icon-btn" type="button" title="Chơi lại ngay">
+          ↻ Chơi lại
+        </button>
+      </div>
+    </header>
+
+    <main class="arena-layout">
+      <!-- Left Panel: Stamina Bars + 4-Arrow Movement + Height Sensor + AI Difficulty -->
+      <aside class="side-panel move-panel" aria-label="Thể lực và điều khiển di chuyển">
+        <div class="panel-header">
+          <span class="panel-dot"></span>
+          <h2>THỂ LỰC &amp; DI CHUYỂN</h2>
+        </div>
+
+        <!-- Dual Stamina Panel (You & AI) -->
+        <div class="stamina-panel" aria-label="Thanh thể lực chung">
+          <div class="stamina-row">
+            <div class="stamina-meta">
+              <span class="stamina-who who-you" id="playerStaminaWho">⚡ BẠN</span>
+              <span class="stamina-num" id="playerStaminaNum">100%</span>
+            </div>
+            <div class="stamina-track">
+              <div class="stamina-fill fill-you" id="playerStaminaFill"></div>
+            </div>
+            <div class="stamina-status" id="playerStaminaStatus">Sung sức • 100% tốc độ</div>
+          </div>
+
+          <div class="stamina-row" id="aiStaminaRow">
+            <div class="stamina-meta">
+              <span class="stamina-who who-ai" id="aiStaminaWho">🤖 ĐỐI THỦ AI</span>
+              <span class="stamina-num" id="aiStaminaNum">100%</span>
+            </div>
+            <div class="stamina-track">
+              <div class="stamina-fill fill-ai" id="aiStaminaFill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4-Direction Movement Pad (Arrow Keys + Mobile Touch) -->
+        <div class="dpad-zone">
+          <div class="dpad" role="group" aria-label="4 nút di chuyển nhân vật">
+            <button class="dpad-btn dpad-up" type="button" data-move="up" aria-label="Di chuyển lên">
+              <span class="dpad-arrow">▲</span>
+              <span class="dpad-key">↑</span>
+            </button>
+            <button class="dpad-btn dpad-left" type="button" data-move="left" aria-label="Di chuyển trái">
+              <span class="dpad-arrow">◀</span>
+              <span class="dpad-key">←</span>
+            </button>
+            <div class="dpad-center" aria-hidden="true">CHẠY</div>
+            <button class="dpad-btn dpad-right" type="button" data-move="right" aria-label="Di chuyển phải">
+              <span class="dpad-arrow">▶</span>
+              <span class="dpad-key">→</span>
+            </button>
+            <button class="dpad-btn dpad-down" type="button" data-move="down" aria-label="Di chuyển xuống">
+              <span class="dpad-arrow">▼</span>
+              <span class="dpad-key">↓</span>
+            </button>
+          </div>
+          <button id="autoChaseBtn" class="auto-chase-btn" type="button" aria-pressed="false" title="Tự động chạy đón bóng thông minh">
+            🧲 Tự đón bóng: TẮT
+          </button>
+        </div>
+
+        <div class="aim-tip-card">
+          🎯 Tự động nhắm điểm rơi thông minh theo từng Skill (giữ <strong>A/D</strong> hoặc <strong>←/→</strong> để ưu tiên góc)
+        </div>
+
+        <!-- Live Ball Height Sensor -->
+        <div class="height-card" aria-label="Cảm biến độ cao bóng">
+          <div class="height-header">
+            <span class="diff-label">ĐỘ CAO BÓNG</span>
+            <span class="height-zone-badge" id="heightZoneBadge">TRUNG</span>
+          </div>
+          <div class="height-legend">
+            <div class="h-row h-high"><span class="h-swatch"></span><strong>Cao:</strong> Đập Smash (E) cực mạnh</div>
+            <div class="h-row h-mid"><span class="h-swatch"></span><strong>Trung:</strong> Drive / Xoáy (W) / Lob (R)</div>
+            <div class="h-row h-low"><span class="h-swatch"></span><strong>Thấp:</strong> Bỏ nhỏ (Q) / Cắt Slice (F)</div>
+          </div>
+        </div>
+
+        <div class="difficulty-box" id="difficultyBox">
+          <span class="diff-label">ĐỘ KHÓ ĐỐI THỦ AI</span>
+          <div class="diff-pills" role="group" aria-label="Chọn độ khó AI">
+            <button class="diff-btn" type="button" data-diff="easy">Dễ</button>
+            <button class="diff-btn active" type="button" data-diff="medium">Vừa</button>
+            <button class="diff-btn" type="button" data-diff="hard">Khó</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center: Full / Half Pickleball Court Canvas -->
+      <div class="stage-wrap">
+        <div class="canvas-frame">
+          <canvas id="gameCanvas" width="640" height="860" aria-label="Sân Solo Pickleball 2D"></canvas>
+
+          <!-- Start Overlay (Main Menu + Athlete Customizer) -->
+          <div id="startOverlay" class="overlay visible" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+            <div class="overlay-card" id="startMainView">
+              <div class="badge">REAL-FEEL PICKLEBALL • 2 NHÂN VẬT + THỂ LỰC</div>
+              <h2 id="startTitle">Solo Pickleball 1v1</h2>
+              <p class="overlay-desc">
+                Điều khiển <strong>nhân vật thật</strong> đối đầu 1v1 với AI! Quản lý <strong>Thể lực chung</strong>, tập trung di chuyển và tung bộ skill <strong>Q W E R F</strong> với <strong>tự động nhắm điểm rơi thông minh</strong> khắc chế đối thủ.
+              </p>
+
+              <div class="mode-picker" role="group" aria-label="Chọn chế độ chơi">
+                <button class="mode-opt active" type="button" data-mode="duel" id="pickDuelBtn">
+                  ⚔️ 1v1 vs AI
+                </button>
+                <button class="mode-opt" type="button" data-mode="online" id="pickOnlineBtn">
+                  🌐 Online 2P
+                </button>
+                <button class="mode-opt" type="button" data-mode="wall" id="pickWallBtn">
+                  🧱 Đánh Tường
+                </button>
+              </div>
+
+              <div class="controls-grid">
+                <div class="control-item">
+                  <span class="key-pill">↑ ↓ ← →</span>
+                  <span>Di chuyển nhân vật</span> •
+                  <span class="key-pill">A / D</span>
+                  <span>Ưu tiên bẻ góc trái / phải</span>
+                  <p>Hết thể lực nhân vật sẽ chạy chậm, cứu bóng không kịp &amp; dễ hỏng skill!</p>
+                </div>
+                <div class="control-item">
+                  <span class="key-pill">Space</span>
+                  <span class="key-pill">Q Dink</span>
+                  <span class="key-pill">W Xoáy</span>
+                  <span class="key-pill">E Smash</span>
+                  <span class="key-pill">R Lob</span>
+                  <span class="key-pill">F Slice</span>
+                  <p><strong>Đè giữ phím càng lâu lực skill càng mạnh!</strong> Dùng được cả lúc <strong>giao bóng</strong> lẫn trong pha bóng.</p>
+                </div>
+              </div>
+
+              <div class="start-actions">
+                <button id="openCustomizerBtn" class="secondary-btn" type="button">
+                  👤 Tùy chỉnh VĐV (<span id="customizerBtnName">Bạn</span>)
+                </button>
+                <button id="startBtn" class="primary-btn" type="button">
+                  Bắt đầu trận đấu
+                </button>
+              </div>
+            </div>
+
+            <!-- Athlete Customizer View -->
+            <div class="overlay-card customizer-card hidden" id="customizerView" aria-label="Tạo hình và đặt tên vận động viên">
+              <div class="badge">TÙY CHỈNH VẬN ĐỘNG VIÊN</div>
+
+              <div class="customizer-top">
+                <div class="preview-box">
+                  <canvas id="previewCanvas" width="120" height="120" aria-label="Xem trước nhân vật"></canvas>
+                </div>
+                <div class="name-field">
+                  <label for="playerNameInput" class="cust-label">TÊN VẬN ĐỘNG VIÊN</label>
+                  <input
+                    id="playerNameInput"
+                    class="name-input"
+                    type="text"
+                    maxlength="16"
+                    value="Bạn"
+                    placeholder="Nhập tên (tối đa 16 ký tự)"
+                    autocomplete="off"
+                  />
+                  <span class="name-hint">Tự động lưu trên máy của bạn</span>
+                </div>
+              </div>
+
+              <div class="cust-section">
+                <span class="cust-label">MÀU ÁO THI ĐẤU</span>
+                <div class="swatch-row" id="jerseySwatches" role="group" aria-label="Chọn màu áo thi đấu">
+                  <button class="swatch-btn" type="button" data-jersey="neon_green" title="Xanh Neon" style="--sw:#22c55e"></button>
+                  <button class="swatch-btn" type="button" data-jersey="crimson" title="Đỏ Đô" style="--sw:#b91c1c"></button>
+                  <button class="swatch-btn active" type="button" data-jersey="blue" title="Xanh Dương" style="--sw:#0284c7"></button>
+                  <button class="swatch-btn" type="button" data-jersey="orange" title="Cam Cháy" style="--sw:#ea580c"></button>
+                  <button class="swatch-btn" type="button" data-jersey="white" title="Trắng" style="--sw:#f1f5f9"></button>
+                  <button class="swatch-btn" type="button" data-jersey="black" title="Đen" style="--sw:#18181b"></button>
+                </div>
+              </div>
+
+              <div class="cust-section">
+                <span class="cust-label">KIỂU TÓC / MŨ</span>
+                <div class="headgear-row" id="headgearOptions" role="group" aria-label="Chọn kiểu tóc hoặc mũ">
+                  <button class="pill-opt" type="button" data-headgear="black_hair">Tóc Đen</button>
+                  <button class="pill-opt" type="button" data-headgear="blonde_hair">Tóc Vàng</button>
+                  <button class="pill-opt active" type="button" data-headgear="white_cap">Mũ Trắng</button>
+                  <button class="pill-opt" type="button" data-headgear="headband">Băng Đô</button>
+                </div>
+              </div>
+
+              <div class="cust-split">
+                <div class="cust-section">
+                  <span class="cust-label">MÀU DA</span>
+                  <div class="swatch-row" id="skinSwatches" role="group" aria-label="Chọn màu da">
+                    <button class="swatch-btn" type="button" data-skin="light" title="Sáng" style="--sw:#fde2c8"></button>
+                    <button class="swatch-btn active" type="button" data-skin="medium" title="Trung bình" style="--sw:#f1c29b"></button>
+                    <button class="swatch-btn" type="button" data-skin="tan" title="Bánh mật" style="--sw:#c98a5b"></button>
+                    <button class="swatch-btn" type="button" data-skin="deep" title="Nâu trầm" style="--sw:#8d5524"></button>
+                  </div>
+                </div>
+
+                <div class="cust-section">
+                  <span class="cust-label">MÀU MẶT VỢT</span>
+                  <div class="swatch-row" id="paddleSwatches" role="group" aria-label="Chọn màu vợt Pickleball">
+                    <button class="swatch-btn" type="button" data-paddle="lime" title="Vàng Chanh" style="--sw:#d8f83d"></button>
+                    <button class="swatch-btn" type="button" data-paddle="cyan" title="Xanh Cyan" style="--sw:#38bdf8"></button>
+                    <button class="swatch-btn" type="button" data-paddle="pink" title="Hồng Neon" style="--sw:#f472b6"></button>
+                    <button class="swatch-btn active" type="button" data-paddle="carbon" title="Đen Carbon" style="--sw:#1e293b"></button>
+                    <button class="swatch-btn" type="button" data-paddle="purple" title="Tím" style="--sw:#a855f7"></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="cust-footer">
+                <button id="closeCustomizerBtn" class="secondary-btn" type="button">
+                  ✓ Lưu &amp; Quay lại
+                </button>
+                <button id="customizerStartBtn" class="primary-btn" type="button">
+                  Vào sân ngay!
+                </button>
+              </div>
+            </div>
+
+            <!-- Online 2-Player Lobby View (Host / Guest + 180° Camera Mirroring) -->
+            <div class="overlay-card online-card hidden" id="onlineLobbyView" aria-label="Phòng chơi Online 2 Người">
+              <div class="badge">ONLINE 2 NGƯỜI • CAMERA MIRROR 180°</div>
+              <h2>Đấu 1v1 Online</h2>
+
+              <div class="online-section">
+                <span class="cust-label">1. TẠO PHÒNG (CHỦ PHÒNG — HOST)</span>
+                <button id="createRoomBtn" class="primary-btn online-create-btn" type="button">
+                  🏠 Tạo Phòng &amp; Lấy Mã Mời
+                </button>
+                <div class="room-code-box hidden" id="hostRoomBox">
+                  <div>
+                    <span class="room-code-caption">MÃ PHÒNG CỦA BẠN</span>
+                    <strong class="room-code-val" id="hostRoomCode">------</strong>
+                  </div>
+                  <button id="copyInviteLinkBtn" class="secondary-btn copy-link-btn" type="button">
+                    📋 Copy Link
+                  </button>
+                </div>
+              </div>
+
+              <div class="online-section">
+                <span class="cust-label">2. VÀO PHÒNG (KHÁCH — GUEST)</span>
+                <div class="join-row">
+                  <input
+                    id="joinRoomInput"
+                    class="name-input"
+                    type="text"
+                    maxlength="64"
+                    placeholder="Nhập mã phòng (VD: PK4829) hoặc dán link"
+                    autocomplete="off"
+                  />
+                  <button id="joinRoomBtn" class="secondary-btn join-go-btn" type="button">
+                    🚀 Vào
+                  </button>
+                </div>
+              </div>
+
+              <div class="online-status" id="onlineStatusBox">
+                Tạo phòng gửi mã/link cho bạn bè, hoặc nhập mã phòng để vào đấu ngay!
+              </div>
+
+              <p class="mirror-note">
+                🔄 <strong>Guest</strong> tự động <strong>lật góc nhìn đối xứng 180°</strong> (luôn thấy mình ở nửa dưới sân &amp; đánh lên trên) và tự đảo chiều phím di chuyển.
+              </p>
+
+              <div class="cust-footer">
+                <button id="closeOnlineLobbyBtn" class="secondary-btn" type="button">
+                  ← Quay lại
+                </button>
+                <button id="onlineCustomizerBtn" class="secondary-btn" type="button">
+                  👤 Đổi VĐV
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Game Over / Match Result Overlay -->
+          <div id="gameOverOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle">
+            <div class="overlay-card">
+              <div class="badge badge-danger" id="missReasonBadge">KẾT THÚC</div>
+              <h2 id="gameOverTitle">Kết thúc lượt!</h2>
+              <p class="overlay-desc" id="missReasonText">Bóng đã vượt qua tầm với.</p>
+
+              <div class="result-grid">
+                <div class="result-box">
+                  <span class="result-label" id="finalPrimaryLabel">Rally dài nhất</span>
+                  <strong class="result-num" id="finalRally">0</strong>
+                </div>
+                <div class="result-box result-best">
+                  <span class="result-label">Kỷ lục Rally</span>
+                  <strong class="result-num" id="finalHighScore">0</strong>
+                </div>
+              </div>
+
+              <p id="newRecordBanner" class="record-banner hidden">🏆 KỶ LỤC RALLY MỚI!</p>
+
+              <button id="playAgainBtn" class="primary-btn" type="button">
+                Chơi lại
+              </button>
+              <p class="hint-small">Mẹo: Nhấn <kbd>Space</kbd> hoặc <kbd>Enter</kbd> để chơi lại nhanh</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Panel: Q W E R F + Space Skills with Stamina Costs & Live Counter Hints -->
+      <aside class="side-panel skills-panel" aria-label="Bảng skill đánh bóng QWERF">
+        <div class="panel-header">
+          <span class="panel-dot dot-skill"></span>
+          <h2>SKILL (Q W E R F + SPACE)</h2>
+        </div>
+
+        <div class="counter-banner" id="counterBanner">
+          Khắc chế gợi ý: <strong id="counterHintText">Đọc đường bóng...</strong>
+        </div>
+
+        <div class="skill-list">
+          <button class="skill-btn skill-drive" type="button" data-skill="drive" id="skillBtnDrive">
+            <div class="skill-top">
+              <span class="skill-name">⚡ Đánh Thường</span>
+              <div class="skill-tags">
+                <span class="skill-cost">⚡8</span>
+                <span class="skill-key">Space</span>
+              </div>
+            </div>
+            <p class="skill-desc">Nhịp chuẩn • Giữ để nạp lực (+8⚡)</p>
+          </button>
+
+          <button class="skill-btn skill-dink" type="button" data-skill="dink" id="skillBtnDink">
+            <div class="skill-top">
+              <span class="skill-name">🪶 Bỏ Nhỏ (Dink)</span>
+              <div class="skill-tags">
+                <span class="skill-cost cost-low">⚡4</span>
+                <span class="skill-key">Q</span>
+              </div>
+            </div>
+            <p class="skill-desc">Khắc chế <strong>Smash/Drive</strong> • Siêu tiết kiệm sức</p>
+          </button>
+
+          <button class="skill-btn skill-spin" type="button" data-skill="spin" id="skillBtnSpin">
+            <div class="skill-top">
+              <span class="skill-name">🌀 Bóng Xoáy</span>
+              <div class="skill-tags">
+                <span class="skill-cost">⚡18</span>
+                <span class="skill-key">W</span>
+              </div>
+            </div>
+            <p class="skill-desc">Khắc chế <strong>Cắt Slice</strong> • Cong bẻ hướng AI</p>
+          </button>
+
+          <button class="skill-btn skill-smash" type="button" data-skill="smash" id="skillBtnSmash">
+            <div class="skill-top">
+              <span class="skill-name">🔥 Đập Smash</span>
+              <div class="skill-tags">
+                <span class="skill-cost cost-high">⚡28</span>
+                <span class="skill-key">E</span>
+              </div>
+            </div>
+            <p class="skill-desc">Khắc chế <strong>Lob / Bóng cao</strong> • Tốn nhiều sức</p>
+          </button>
+
+          <button class="skill-btn skill-lob" type="button" data-skill="lob" id="skillBtnLob">
+            <div class="skill-top">
+              <span class="skill-name">🌈 Lob Bổng</span>
+              <div class="skill-tags">
+                <span class="skill-cost">⚡18</span>
+                <span class="skill-key">R</span>
+              </div>
+            </div>
+            <p class="skill-desc">Khắc chế <strong>Dink ép lưới</strong> • Câu giờ hồi sức</p>
+          </button>
+
+          <button class="skill-btn skill-slice" type="button" data-skill="slice" id="skillBtnSlice">
+            <div class="skill-top">
+              <span class="skill-name">🔪 Cắt Slice</span>
+              <div class="skill-tags">
+                <span class="skill-cost">⚡14</span>
+                <span class="skill-key">F</span>
+              </div>
+            </div>
+            <p class="skill-desc">Khắc chế <strong>Bóng Xoáy</strong> • Bay thấp nảy ngắn</p>
+          </button>
+        </div>
+
+        <div class="armed-indicator" id="armedIndicator">
+          <strong>⚡ Đè giữ phím skill</strong> để nạp lực mạnh hơn (kể cả lúc giao bóng) • <strong id="armedSkillLabel">Đánh Thường</strong>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="game.js?v=online1"></script>
+</body>
+</html>
