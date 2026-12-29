@@ -61,6 +61,9 @@
   const PLAYER_BASE_SPEED = 450;
 
   const MAX_POPUPS = 3;
+  const MAX_PARTICLES = 90; // Hard cap for smooth 60FPS on mobile devices
+  const MAX_RIPPLES = 24;
+  const MAX_TRAIL_POINTS = 22;
 
   // Troll Text Popups (Cà khịa cho cả Người chơi & Đối thủ AI!)
   const TROLL_LINES = {
@@ -585,6 +588,9 @@
     gameOverTime: -10,
     pointPauseTimer: 0,
     screenShake: 0,
+    hitStopTimer: 0,
+    counterFlash: 0,
+    ballFxTimer: 0,
     netShake: 0,
     netCordFlash: { alpha: 0, x: CENTER_X },
     kitchenFaultFlash: 0,
@@ -655,6 +661,7 @@
       swingBufferTimer: 0,
       swingBufferSkill: 'drive',
       hitFlash: 0,
+      counterAuraTimer: 0,
     },
 
     // AI / ONLINE GUEST CHARACTER (Top half y < 430 on Host authoritative coordinate system!)
@@ -684,6 +691,7 @@
       swingBufferTimer: 0,
       swingBufferSkill: 'drive',
       hitFlash: 0,
+      counterAuraTimer: 0,
       targetX: CENTER_X,
       targetY: 165,
       thinkTimer: 0,
@@ -1369,6 +1377,11 @@
 
     state.rally = 0;
     state.rallyShots = 0;
+    state.hitStopTimer = 0;
+    state.counterFlash = 0;
+    state.ballFxTimer = 0;
+    p.counterAuraTimer = 0;
+    ai.counterAuraTimer = 0;
     b.trail = [];
     b.bounces = 0;
     b.curveAccelX = 0;
@@ -1656,7 +1669,13 @@
     state.screenShake = chosenId === 'smash' ? 5 + chargeAmt * 6 : chargeAmt > 0.7 ? 4 : 1.5;
 
     sfx.playPaddleHit(chargeAmt > 0.5, 0, chosenId, false, chosenId === 'smash' && chargeAmt > 0.7);
-    spawnParticles(b.x, b.y, skill.color, 10 + Math.round(chargeAmt * 14), 0.9 + chargeAmt * 0.5);
+    b.trail = [{ x: b.x, y: b.y, z: b.z, type: chosenId, phase: b.phase }];
+    spawnSkillImpactFX(chosenId, b.x, b.y, b.vx, b.vy, {
+      chargeBoost: chargeAmt,
+      isMegaSmash: chosenId === 'smash' && chargeAmt > 0.7,
+      char: p,
+      isTopSide: false,
+    });
 
     const powerPct = Math.round(chargeAmt * 100);
     const serveLabels = {
@@ -1802,7 +1821,13 @@
 
     sfx.playPaddleHit(chargeAmt > 0.5, 0, chosenId, true, chosenId === 'smash' && chargeAmt > 0.7);
     queueNetSfx('paddle', [chargeAmt > 0.5, 0, chosenId, false, chosenId === 'smash' && chargeAmt > 0.7, false]);
-    spawnParticles(b.x, b.y, skill.color, 10 + Math.round(chargeAmt * 14), 0.9 + chargeAmt * 0.5);
+    b.trail = [{ x: b.x, y: b.y, z: b.z, type: chosenId, phase: b.phase }];
+    spawnSkillImpactFX(chosenId, b.x, b.y, b.vx, b.vy, {
+      chargeBoost: chargeAmt,
+      isMegaSmash: chosenId === 'smash' && chargeAmt > 0.7,
+      char: g,
+      isTopSide: true,
+    });
 
     const powerPct = Math.round(chargeAmt * 100);
     spawnPopup(
@@ -1832,6 +1857,9 @@
     state.bestRallyThisMatch = 0;
     state.newRecordThisRun = false;
     state.screenShake = 0;
+    state.hitStopTimer = 0;
+    state.counterFlash = 0;
+    state.ballFxTimer = 0;
     state.netShake = 0;
     state.kitchenFaultFlash = 0;
     state.ripples = [];
@@ -1849,6 +1877,7 @@
     p.swingHitApplied = false;
     p.swingBufferTimer = 0;
     p.hitFlash = 0;
+    p.counterAuraTimer = 0;
 
     state.ai.stamina = MAX_STAMINA;
     state.ai.charging = false;
@@ -1859,6 +1888,7 @@
     state.ai.swingHitApplied = false;
     state.ai.swingBufferTimer = 0;
     state.ai.hitFlash = 0;
+    state.ai.counterAuraTimer = 0;
     state.online.lastMatchOver = null;
 
     startOverlay.classList.remove('visible');
@@ -1979,25 +2009,475 @@
   }
 
   // =========================================================================
-  // VISUAL FX HELPERS
+  // VISUAL FX HELPERS (Capped for silky 60FPS on Desktop & Mobile!)
   // =========================================================================
-  function spawnRipple(x, y, color, label) {
-    state.ripples.push({ x, y, radius: 7, alpha: 0.95, color, label: label || '' });
+  function pushRipple(r) {
+    if (state.ripples.length >= MAX_RIPPLES) {
+      const nonScorchIdx = state.ripples.findIndex((item) => item.kind !== 'scorch');
+      state.ripples.splice(nonScorchIdx >= 0 ? nonScorchIdx : 0, 1);
+    }
+    state.ripples.push(r);
   }
 
-  function spawnParticles(x, y, color, count, speedScale = 1) {
-    for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2;
+  function pushParticle(pt) {
+    if (state.particles.length >= MAX_PARTICLES) {
+      state.particles.shift();
+    }
+    state.particles.push(pt);
+  }
+
+  function spawnRipple(x, y, color, label, opts = {}) {
+    pushRipple({
+      x,
+      y,
+      radius: opts.radius !== undefined ? opts.radius : 7,
+      maxRadius: opts.maxRadius || 72,
+      growSpeed: opts.growSpeed !== undefined ? opts.growSpeed : 105,
+      alpha: opts.alpha !== undefined ? opts.alpha : 0.95,
+      maxAlpha: opts.alpha !== undefined ? opts.alpha : 0.95,
+      fadeSpeed: opts.fadeSpeed !== undefined ? opts.fadeSpeed : 1.45,
+      color,
+      secondaryColor: opts.secondaryColor || '',
+      label: label || '',
+      kind: opts.kind || 'ring', // 'ring' | 'water' | 'shockwave' | 'scorch' | 'counter_aura' | 'slash'
+      angle: opts.angle || 0,
+      sweep: opts.sweep || 1.5,
+      lineWidth: opts.lineWidth || 2.6,
+      delay: opts.delay || 0,
+    });
+  }
+
+  function spawnParticles(x, y, color, count, speedScale = 1, opts = {}) {
+    const safeCount = Math.min(count, 26);
+    const kind = opts.kind || 'dot';
+    const baseAngle = opts.baseAngle;
+    const spread = opts.spread !== undefined ? opts.spread : Math.PI * 2;
+    const drag = opts.drag !== undefined ? opts.drag : 0.9;
+    const gravityY = opts.gravityY || 0;
+    const lifeMin = opts.lifeMin !== undefined ? opts.lifeMin : 0.24;
+    const lifeRange = opts.lifeRange !== undefined ? opts.lifeRange : 0.22;
+    const sizeMin = opts.sizeMin !== undefined ? opts.sizeMin : 2;
+    const sizeRange = opts.sizeRange !== undefined ? opts.sizeRange : 3.2;
+    const palette = opts.palette || null;
+
+    for (let i = 0; i < safeCount; i++) {
+      const angle =
+        baseAngle !== undefined
+          ? baseAngle + (Math.random() - 0.5) * spread
+          : Math.random() * Math.PI * 2;
       const speed = (60 + Math.random() * 190) * speedScale;
-      state.particles.push({
-        x,
-        y,
+      const maxLife = lifeMin + Math.random() * lifeRange;
+      const chosenColor = palette ? palette[i % palette.length] : color;
+      pushParticle({
+        x: x + (opts.jitter ? (Math.random() - 0.5) * opts.jitter : 0),
+        y: y + (opts.jitter ? (Math.random() - 0.5) * opts.jitter : 0),
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        life: 0.24 + Math.random() * 0.22,
-        maxLife: 0.46,
-        size: 2 + Math.random() * 3.2,
-        color,
+        life: maxLife,
+        maxLife,
+        size: sizeMin + Math.random() * sizeRange,
+        color: chosenColor,
+        kind,
+        drag,
+        gravityY,
+        rot: Math.random() * Math.PI * 2,
+        length: opts.length ? opts.length * (0.75 + Math.random() * 0.5) : 0,
+      });
+    }
+  }
+
+  function spawnSliceSlashFX(char, isTopSide = false) {
+    if (!char) return;
+    const side = char.handSide || 1;
+    const fxX = char.x + side * 12;
+    const fxY = char.y + (isTopSide ? 24 : -24);
+    const baseAng = (isTopSide ? Math.PI * 0.5 : -Math.PI * 0.5) + side * 0.18;
+    spawnRipple(fxX, fxY, '#f472b6', '', {
+      kind: 'slash',
+      secondaryColor: '#fdf2f8',
+      radius: 36,
+      growSpeed: 46,
+      alpha: 0.96,
+      fadeSpeed: 4.2,
+      angle: baseAng,
+      sweep: 1.58,
+      lineWidth: 8,
+    });
+    spawnParticles(fxX, fxY, '#f472b6', 5, 0.85, {
+      kind: 'ray',
+      baseAngle: baseAng,
+      spread: 1.2,
+      palette: ['#f472b6', '#fbcfe8', '#ffffff'],
+      length: 14,
+      lifeMin: 0.16,
+      lifeRange: 0.12,
+      sizeMin: 1.6,
+      sizeRange: 1.4,
+      jitter: 10,
+    });
+  }
+
+  function spawnCounterAuraFX(char, triggerHitStop = true) {
+    if (!char) return;
+    char.counterAuraTimer = 0.52;
+    state.counterFlash = 0.24;
+    if (triggerHitStop) {
+      state.hitStopTimer = 0.055;
+    }
+
+    spawnRipple(char.x, char.y, '#fde047', '', {
+      kind: 'counter_aura',
+      secondaryColor: '#f59e0b',
+      radius: 18,
+      growSpeed: 158,
+      alpha: 1.0,
+      fadeSpeed: 2.05,
+      lineWidth: 5.2,
+    });
+    spawnRipple(char.x, char.y, '#fef08a', '', {
+      kind: 'counter_aura',
+      secondaryColor: '#fbbf24',
+      radius: 10,
+      growSpeed: 118,
+      alpha: 0.92,
+      fadeSpeed: 1.75,
+      lineWidth: 3.0,
+      delay: 0.045,
+    });
+
+    spawnParticles(char.x, char.y, '#fde047', 10, 1.35, {
+      kind: 'ray',
+      palette: ['#fde047', '#fbbf24', '#ffffff'],
+      length: 24,
+      lifeMin: 0.24,
+      lifeRange: 0.18,
+      sizeMin: 2.2,
+      sizeRange: 1.8,
+      drag: 0.89,
+    });
+    spawnParticles(char.x, char.y, '#fef08a', 8, 0.78, {
+      kind: 'star',
+      palette: ['#fef08a', '#fde047', '#f59e0b', '#ffffff'],
+      lifeMin: 0.36,
+      lifeRange: 0.26,
+      sizeMin: 3.0,
+      sizeRange: 2.8,
+      drag: 0.93,
+      gravityY: -22,
+      jitter: 18,
+    });
+  }
+
+  function spawnSkillImpactFX(skillId, x, y, vx, vy, opts = {}) {
+    const {
+      chargeBoost = 0,
+      isMegaSmash = false,
+      isMisfire = false,
+      char = null,
+      isTopSide = false,
+    } = opts;
+
+    if (isMisfire) {
+      spawnParticles(x, y, '#f87171', 8, 0.75, { kind: 'dot', lifeMin: 0.2, lifeRange: 0.16 });
+      spawnRipple(x, y, '#f87171', '', { growSpeed: 85, fadeSpeed: 1.8 });
+      return;
+    }
+
+    const dirAngle = Math.atan2(vy || (isTopSide ? 1 : -1), vx || 0);
+
+    if (skillId === 'drive') {
+      // 1. Drive (Space): Lime-yellow light rays bursting from paddle contact!
+      const rayCount = 9 + Math.round(chargeBoost * 5);
+      spawnParticles(x, y, '#e5ff5c', rayCount, 1.15 + chargeBoost * 0.45, {
+        kind: 'ray',
+        baseAngle: dirAngle,
+        spread: Math.PI * 0.92,
+        palette: ['#e5ff5c', '#f7ffad', '#ffffff'],
+        length: 19 + chargeBoost * 11,
+        lifeMin: 0.2,
+        lifeRange: 0.16,
+        sizeMin: 2.0,
+        sizeRange: 1.8,
+        drag: 0.88,
+      });
+      spawnParticles(x, y, '#e5ff5c', 5, 0.75, {
+        kind: 'dot',
+        palette: ['#e5ff5c', '#f7ffad'],
+        lifeMin: 0.22,
+        lifeRange: 0.18,
+      });
+      spawnRipple(x, y, '#e5ff5c', '', { growSpeed: 120, fadeSpeed: 1.8, lineWidth: 2.8 });
+    } else if (skillId === 'dink') {
+      // 2. Dink (Q): Ice-blue water ripples at paddle contact + slow-falling sparkles!
+      spawnRipple(x, y, '#38bdf8', '', {
+        kind: 'water',
+        secondaryColor: '#bae6fd',
+        radius: 6,
+        growSpeed: 58,
+        alpha: 0.92,
+        fadeSpeed: 1.45,
+        lineWidth: 2.1,
+      });
+      spawnRipple(x, y, '#7dd3fc', '', {
+        kind: 'water',
+        secondaryColor: '#e0f2fe',
+        radius: 5,
+        growSpeed: 50,
+        alpha: 0.78,
+        fadeSpeed: 1.32,
+        lineWidth: 1.6,
+        delay: 0.08,
+      });
+      spawnParticles(x, y, '#38bdf8', 8, 0.42, {
+        kind: 'sparkle',
+        palette: ['#38bdf8', '#7dd3fc', '#e0f2fe', '#ffffff'],
+        drag: 0.94,
+        gravityY: 26,
+        lifeMin: 0.46,
+        lifeRange: 0.3,
+        sizeMin: 2.3,
+        sizeRange: 2.4,
+        jitter: 14,
+      });
+    } else if (skillId === 'spin') {
+      // 3. Spin (W): Swirling purple energy burst!
+      spawnParticles(x, y, '#c084fc', 10 + Math.round(chargeBoost * 4), 1.0 + chargeBoost * 0.3, {
+        kind: 'ray',
+        palette: ['#c084fc', '#e879f9', '#f5d0fe'],
+        length: 15 + chargeBoost * 6,
+        lifeMin: 0.22,
+        lifeRange: 0.18,
+        sizeMin: 2.0,
+        sizeRange: 1.6,
+      });
+      spawnRipple(x, y, '#c084fc', '', { growSpeed: 125, fadeSpeed: 1.75, lineWidth: 2.8 });
+      spawnRipple(x, y, '#e879f9', '', { growSpeed: 96, fadeSpeed: 1.65, lineWidth: 1.9, delay: 0.055 });
+    } else if (skillId === 'smash') {
+      // 4. Smash (E): Massive fiery orange-red explosion & shockwave!
+      const rayCount = isMegaSmash ? 14 : 10 + Math.round(chargeBoost * 4);
+      const emberCount = isMegaSmash ? 10 : 8;
+      spawnParticles(x, y, '#fb923c', rayCount, isMegaSmash ? 1.75 : 1.38 + chargeBoost * 0.35, {
+        kind: 'ray',
+        palette: ['#fb923c', '#ef4444', '#fde047'],
+        length: isMegaSmash ? 28 : 22 + chargeBoost * 6,
+        lifeMin: 0.22,
+        lifeRange: 0.18,
+        sizeMin: 2.4,
+        sizeRange: 2.2,
+        drag: 0.87,
+      });
+      spawnParticles(x, y, '#ef4444', emberCount, isMegaSmash ? 1.35 : 1.05, {
+        kind: 'ember',
+        palette: ['#ef4444', '#fb923c', '#fde047'],
+        drag: 0.92,
+        gravityY: -18,
+        lifeMin: 0.34,
+        lifeRange: 0.24,
+        sizeMin: 2.6,
+        sizeRange: 3.2,
+        jitter: 10,
+      });
+      spawnRipple(x, y, '#fb923c', '', {
+        kind: 'shockwave',
+        secondaryColor: '#ef4444',
+        radius: 10,
+        growSpeed: isMegaSmash ? 210 : 175,
+        alpha: 0.98,
+        fadeSpeed: 2.3,
+        lineWidth: 4.2,
+      });
+    } else if (skillId === 'lob') {
+      // 5. Lob (R): Emerald & rainbow soaring rays + floating shimmer!
+      spawnParticles(x, y, '#34d399', 8, 0.95 + chargeBoost * 0.25, {
+        kind: 'ray',
+        baseAngle: dirAngle,
+        spread: 1.15,
+        palette: ['#34d399', '#6ee7b7', '#38bdf8', '#fde047'],
+        length: 18,
+        lifeMin: 0.24,
+        lifeRange: 0.18,
+        sizeMin: 2.0,
+        sizeRange: 1.6,
+      });
+      spawnParticles(x, y, '#34d399', 8, 0.52, {
+        kind: 'sparkle',
+        palette: ['#34d399', '#38bdf8', '#a78bfa', '#f472b6', '#fde047'],
+        drag: 0.94,
+        gravityY: -22,
+        lifeMin: 0.42,
+        lifeRange: 0.28,
+        sizeMin: 2.3,
+        sizeRange: 2.3,
+        jitter: 12,
+      });
+      spawnRipple(x, y, '#34d399', '', { growSpeed: 108, fadeSpeed: 1.55, lineWidth: 2.6 });
+    } else if (skillId === 'slice') {
+      // 6. Slice (F): Neon-pink crescent slash right at contact + razor streaks!
+      if (char) {
+        spawnSliceSlashFX(char, isTopSide);
+      } else {
+        spawnRipple(x, y, '#f472b6', '', {
+          kind: 'slash',
+          secondaryColor: '#fdf2f8',
+          radius: 36,
+          growSpeed: 46,
+          alpha: 0.96,
+          fadeSpeed: 4.2,
+          angle: dirAngle,
+          sweep: 1.55,
+          lineWidth: 8,
+        });
+      }
+      spawnParticles(x, y, '#f472b6', 9, 1.3 + chargeBoost * 0.3, {
+        kind: 'ray',
+        baseAngle: dirAngle,
+        spread: 0.72,
+        palette: ['#f472b6', '#fbcfe8', '#ffffff'],
+        length: 22,
+        lifeMin: 0.18,
+        lifeRange: 0.14,
+        sizeMin: 1.7,
+        sizeRange: 1.5,
+        drag: 0.87,
+      });
+      spawnRipple(x, y, '#f472b6', '', { growSpeed: 132, fadeSpeed: 2.0, lineWidth: 2.2 });
+    }
+  }
+
+  function spawnBounceSkillFX(b, label = '1/2') {
+    const shot = b.shotType || 'drive';
+    if (shot === 'dink') {
+      // Concentric ice-blue water ripples + slow-falling sparkles at landing spot near net!
+      const nearNet = !isDuelLike() || Math.abs(b.y - NET_Y) <= NVZ_DEPTH + 48;
+      spawnRipple(b.x, b.y, '#38bdf8', label, {
+        kind: 'water',
+        secondaryColor: '#bae6fd',
+        radius: 6,
+        growSpeed: 54,
+        alpha: 0.95,
+        fadeSpeed: 1.2,
+        lineWidth: 2.3,
+      });
+      spawnRipple(b.x, b.y, '#7dd3fc', '', {
+        kind: 'water',
+        secondaryColor: '#e0f2fe',
+        radius: 5,
+        growSpeed: 46,
+        alpha: 0.82,
+        fadeSpeed: 1.12,
+        lineWidth: 1.8,
+        delay: 0.085,
+      });
+      if (nearNet) {
+        spawnRipple(b.x, b.y, '#38bdf8', '', {
+          kind: 'water',
+          secondaryColor: '#ffffff',
+          radius: 4,
+          growSpeed: 38,
+          alpha: 0.68,
+          fadeSpeed: 1.05,
+          lineWidth: 1.4,
+          delay: 0.17,
+        });
+      }
+      spawnParticles(b.x, b.y, '#38bdf8', nearNet ? 9 : 6, 0.38, {
+        kind: 'sparkle',
+        palette: ['#38bdf8', '#7dd3fc', '#e0f2fe', '#ffffff'],
+        drag: 0.94,
+        gravityY: 26,
+        lifeMin: 0.5,
+        lifeRange: 0.32,
+        sizeMin: 2.3,
+        sizeRange: 2.5,
+        jitter: 12,
+      });
+    } else if (shot === 'spin') {
+      // Purple spark burst when Spin ball bounces!
+      const spinDir = b.curveAccelX !== 0 ? Math.sign(b.curveAccelX) : b.spinX >= 0 ? 1 : -1;
+      spawnRipple(b.x, b.y, '#c084fc', label, { growSpeed: 118, fadeSpeed: 1.55, lineWidth: 2.8 });
+      spawnParticles(b.x, b.y, '#c084fc', 10, 1.08, {
+        kind: 'ray',
+        baseAngle: spinDir > 0 ? 0 : Math.PI,
+        spread: Math.PI * 1.4,
+        palette: ['#c084fc', '#e879f9', '#f5d0fe', '#ffffff'],
+        length: 16,
+        lifeMin: 0.22,
+        lifeRange: 0.18,
+        sizeMin: 1.9,
+        sizeRange: 1.7,
+      });
+      spawnParticles(b.x, b.y, '#e879f9', 4, 0.72, {
+        kind: 'dot',
+        palette: ['#c084fc', '#f5d0fe'],
+        lifeMin: 0.24,
+        lifeRange: 0.16,
+      });
+    } else if (shot === 'smash') {
+      // Scorch mark + fiery shockwave + sparks + impact screen shake!
+      spawnRipple(b.x, b.y, '#fb923c', '', {
+        kind: 'scorch',
+        secondaryColor: '#ef4444',
+        radius: 24,
+        growSpeed: 5,
+        alpha: 0.9,
+        fadeSpeed: 0.42,
+      });
+      spawnRipple(b.x, b.y, '#fb923c', label, {
+        kind: 'shockwave',
+        secondaryColor: '#ef4444',
+        radius: 10,
+        growSpeed: 190,
+        alpha: 0.98,
+        fadeSpeed: 2.1,
+        lineWidth: 4.2,
+      });
+      spawnParticles(b.x, b.y, '#fb923c', 10, 1.25, {
+        kind: 'ember',
+        palette: ['#ef4444', '#fb923c', '#fde047'],
+        drag: 0.9,
+        gravityY: -14,
+        lifeMin: 0.3,
+        lifeRange: 0.22,
+        sizeMin: 2.5,
+        sizeRange: 3.0,
+      });
+      state.screenShake = Math.max(state.screenShake, 5.8);
+    } else if (shot === 'lob') {
+      spawnRipple(b.x, b.y, '#34d399', label, { growSpeed: 105, fadeSpeed: 1.45, lineWidth: 2.6 });
+      spawnParticles(b.x, b.y, '#34d399', 7, 0.55, {
+        kind: 'sparkle',
+        palette: ['#34d399', '#38bdf8', '#fde047', '#f472b6'],
+        drag: 0.93,
+        gravityY: -18,
+        lifeMin: 0.36,
+        lifeRange: 0.24,
+        sizeMin: 2.2,
+        sizeRange: 2.2,
+      });
+    } else if (shot === 'slice') {
+      const skidAng = Math.atan2(b.vy, b.vx);
+      spawnRipple(b.x, b.y, '#f472b6', label, { growSpeed: 120, fadeSpeed: 1.65, lineWidth: 2.4 });
+      spawnParticles(b.x, b.y, '#f472b6', 8, 1.05, {
+        kind: 'ray',
+        baseAngle: skidAng,
+        spread: 0.85,
+        palette: ['#f472b6', '#fbcfe8', '#ffffff'],
+        length: 17,
+        lifeMin: 0.18,
+        lifeRange: 0.14,
+        sizeMin: 1.6,
+        sizeRange: 1.4,
+      });
+    } else {
+      spawnRipple(b.x, b.y, '#e5ff5c', label, { growSpeed: 105, fadeSpeed: 1.45, lineWidth: 2.6 });
+      spawnParticles(b.x, b.y, '#e5ff5c', 5, 0.65, {
+        kind: 'ray',
+        palette: ['#e5ff5c', '#f7ffad'],
+        length: 11,
+        lifeMin: 0.18,
+        lifeRange: 0.12,
+        sizeMin: 1.6,
+        sizeRange: 1.4,
       });
     }
   }
@@ -2180,6 +2660,9 @@
     p.swingDir = b.x >= p.x ? 1 : -1;
     p.handSide = p.swingDir;
     sfx.playSwingWhoosh(skillId);
+    if (skillId === 'slice') {
+      spawnSliceSlashFX(p, false);
+    }
 
     tryPlayerSwingHit();
   }
@@ -2837,6 +3320,7 @@
       swingDir: c.swingDir,
       swingSkill: c.swingSkill,
       hitFlash: Math.round(c.hitFlash * 100) / 100,
+      counterAuraTimer: Math.round((c.counterAuraTimer || 0) * 100) / 100,
     });
 
     const b = state.ball;
@@ -2895,21 +3379,34 @@
       },
       kitchenFaultFlash: Math.round(state.kitchenFaultFlash * 100) / 100,
       screenShake: Math.round(state.screenShake * 10) / 10,
-      ripples: state.ripples.map((r) => ({
+      counterFlash: Math.round(state.counterFlash * 100) / 100,
+      ripples: state.ripples.slice(0, 18).map((r) => ({
         x: Math.round(r.x),
         y: Math.round(r.y),
         radius: Math.round(r.radius),
         alpha: Math.round(r.alpha * 100) / 100,
+        maxAlpha: r.maxAlpha || 0.95,
         color: r.color,
+        secondaryColor: r.secondaryColor || '',
         label: r.label,
+        kind: r.kind || 'ring',
+        angle: r.angle ? Math.round(r.angle * 100) / 100 : 0,
+        sweep: r.sweep || 1.5,
+        lineWidth: r.lineWidth || 2.6,
+        delay: r.delay ? Math.round(r.delay * 100) / 100 : 0,
       })),
-      particles: state.particles.slice(0, 36).map((pt) => ({
+      particles: state.particles.slice(0, 48).map((pt) => ({
         x: Math.round(pt.x),
         y: Math.round(pt.y),
+        vx: Math.round(pt.vx || 0),
+        vy: Math.round(pt.vy || 0),
         life: Math.round(pt.life * 100) / 100,
         maxLife: pt.maxLife,
         size: pt.size,
         color: pt.color,
+        kind: pt.kind || 'dot',
+        rot: pt.rot ? Math.round(pt.rot * 100) / 100 : 0,
+        length: pt.length ? Math.round(pt.length) : 0,
       })),
       popups: state.popups.map((pop) => ({
         x: Math.round(pop.x),
@@ -2980,6 +3477,7 @@
     if (snap.netCordFlash) state.netCordFlash = snap.netCordFlash;
     state.kitchenFaultFlash = snap.kitchenFaultFlash || 0;
     state.screenShake = snap.screenShake || 0;
+    state.counterFlash = snap.counterFlash || 0;
     state.ripples = snap.ripples || [];
     state.particles = snap.particles || [];
     state.popups = snap.popups || [];
@@ -3446,15 +3944,17 @@
               ? 4.5
               : 2.5;
 
-    const hitColor = isMisfire ? '#f87171' : matchup.status === 'counter' ? '#4ade80' : skill.color;
-    spawnParticles(
-      b.x,
-      b.y,
-      hitColor,
-      isMegaSmash ? 28 : isHighCharge ? 22 : isMisfire ? 9 : 14,
-      isMegaSmash || isHighCharge ? 1.5 : 1.0
-    );
-    spawnRipple(b.x, b.y, hitColor, '');
+    b.trail = [{ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase }];
+    spawnSkillImpactFX(skillId, b.x, b.y, b.vx, b.vy, {
+      chargeBoost,
+      isMegaSmash,
+      isMisfire,
+      char: p,
+      isTopSide: false,
+    });
+    if (matchup.status === 'counter' && !isMisfire) {
+      spawnCounterAuraFX(p, true);
+    }
 
     if (isMisfire) {
       spawnPopup(b.x, b.y - 26, misfireTag, '#f87171', 1.04);
@@ -3631,6 +4131,7 @@
     }
 
     if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt * 5.5);
+    if (p.counterAuraTimer > 0) p.counterAuraTimer = Math.max(0, p.counterAuraTimer - dt);
     if (p.swingTimer > 0) p.swingTimer = Math.max(0, p.swingTimer - dt);
     if (p.swingCooldown > 0) p.swingCooldown = Math.max(0, p.swingCooldown - dt);
     if (p.swingBufferTimer > 0) {
@@ -3758,6 +4259,9 @@
     g.handSide = g.swingDir;
     sfx.playSwingWhoosh(skillId);
     queueNetSfx('whoosh', [skillId]);
+    if (skillId === 'slice') {
+      spawnSliceSlashFX(g, true);
+    }
 
     tryGuestSwingHit(worldBias);
   }
@@ -3996,15 +4500,17 @@
               ? 4.5
               : 2.5;
 
-    const hitColor = isMisfire ? '#f87171' : matchup.status === 'counter' ? '#4ade80' : skill.color;
-    spawnParticles(
-      b.x,
-      b.y,
-      hitColor,
-      isMegaSmash ? 28 : isHighCharge ? 22 : isMisfire ? 9 : 14,
-      isMegaSmash || isHighCharge ? 1.5 : 1.0
-    );
-    spawnRipple(b.x, b.y, hitColor, '');
+    b.trail = [{ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase }];
+    spawnSkillImpactFX(skillId, b.x, b.y, b.vx, b.vy, {
+      chargeBoost,
+      isMegaSmash,
+      isMisfire,
+      char: g,
+      isTopSide: true,
+    });
+    if (matchup.status === 'counter' && !isMisfire) {
+      spawnCounterAuraFX(g, true);
+    }
 
     if (isMisfire) {
       spawnPopup(b.x, b.y + 26, misfireTag, '#f87171', 1.04);
@@ -4151,6 +4657,7 @@
     }
 
     if (g.hitFlash > 0) g.hitFlash = Math.max(0, g.hitFlash - dt * 5.5);
+    if (g.counterAuraTimer > 0) g.counterAuraTimer = Math.max(0, g.counterAuraTimer - dt);
     if (g.swingTimer > 0) g.swingTimer = Math.max(0, g.swingTimer - dt);
     if (g.swingCooldown > 0) g.swingCooldown = Math.max(0, g.swingCooldown - dt);
     if (g.swingBufferTimer > 0) {
@@ -4172,6 +4679,7 @@
     const preset = AI_PRESETS[state.difficulty] || AI_PRESETS.medium;
 
     if (ai.hitFlash > 0) ai.hitFlash = Math.max(0, ai.hitFlash - dt * 5);
+    if (ai.counterAuraTimer > 0) ai.counterAuraTimer = Math.max(0, ai.counterAuraTimer - dt);
     if (ai.swingTimer > 0) ai.swingTimer = Math.max(0, ai.swingTimer - dt);
     if (ai.swingCooldown > 0) ai.swingCooldown = Math.max(0, ai.swingCooldown - dt);
     if (ai.regenDelay > 0) ai.regenDelay = Math.max(0, ai.regenDelay - dt);
@@ -4389,7 +4897,20 @@
     b.bounces = 0;
 
     sfx.playPaddleHit(aiSkillId === 'smash', state.rally, aiSkillId, true, false, aiMisfire);
-    spawnParticles(b.x, b.y, '#fb7185', aiSkillId === 'smash' ? 16 : 9, 0.9);
+    b.trail = [{ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase }];
+    if (aiSkillId === 'smash' && !aiMisfire) {
+      state.screenShake = Math.max(state.screenShake, 6.5);
+    }
+    spawnSkillImpactFX(b.shotType, b.x, b.y, b.vx, b.vy, {
+      chargeBoost: aiSkillId === 'smash' ? 0.55 : 0.25,
+      isMegaSmash: aiSkillId === 'smash' && aiMatchup.status === 'counter' && !aiMisfire,
+      isMisfire: aiMisfire,
+      char: ai,
+      isTopSide: true,
+    });
+    if (aiMatchup.status === 'counter' && !aiMisfire && !isPopUp) {
+      spawnCounterAuraFX(ai, true);
+    }
     if (aiMisfire) {
       spawnPopup(ai.x, ai.y + 38, 'AI HỤT HƠI!', '#fbbf24', 0.95);
     } else if (isPopUp) {
@@ -4437,7 +4958,81 @@
 
     b.prevY = b.y;
     b.trail.push({ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase });
-    if (b.trail.length > 16) b.trail.shift();
+    if (b.trail.length > MAX_TRAIL_POINTS) b.trail.shift();
+
+    // Lightweight throttled in-flight ambient particles (capped by MAX_PARTICLES for 60FPS!)
+    state.ballFxTimer += dt;
+    if (state.ballFxTimer >= 0.032) {
+      state.ballFxTimer = 0;
+      const elevY = b.y - Math.min(b.z, 300) * 0.42;
+      if (b.shotType === 'smash') {
+        pushParticle({
+          x: b.x + (Math.random() - 0.5) * 10,
+          y: elevY + (Math.random() - 0.5) * 8,
+          vx: -b.vx * 0.12 + (Math.random() - 0.5) * 40,
+          vy: -b.vy * 0.12 + (Math.random() - 0.5) * 40,
+          life: 0.24 + Math.random() * 0.16,
+          maxLife: 0.4,
+          size: 2.2 + Math.random() * 2.6,
+          color: Math.random() < 0.5 ? '#fb923c' : '#ef4444',
+          kind: 'ember',
+          drag: 0.93,
+          gravityY: -18,
+          rot: Math.random() * Math.PI * 2,
+          length: 0,
+        });
+      } else if (b.shotType === 'dink' && b.z > 6 && Math.random() < 0.45) {
+        pushParticle({
+          x: b.x + (Math.random() - 0.5) * 10,
+          y: elevY + (Math.random() - 0.5) * 6,
+          vx: (Math.random() - 0.5) * 18,
+          vy: 14 + Math.random() * 14,
+          life: 0.44 + Math.random() * 0.24,
+          maxLife: 0.68,
+          size: 2.0 + Math.random() * 1.8,
+          color: Math.random() < 0.5 ? '#38bdf8' : '#e0f2fe',
+          kind: 'sparkle',
+          drag: 0.95,
+          gravityY: 22,
+          rot: Math.random() * Math.PI * 2,
+          length: 0,
+        });
+      } else if (b.shotType === 'lob' && b.z > 45 && Math.random() < 0.55) {
+        const lobPal = ['#34d399', '#38bdf8', '#a78bfa', '#f472b6', '#fde047'];
+        pushParticle({
+          x: b.x + (Math.random() - 0.5) * 12,
+          y: elevY + (Math.random() - 0.5) * 8,
+          vx: (Math.random() - 0.5) * 24,
+          vy: -12 + (Math.random() - 0.5) * 18,
+          life: 0.36 + Math.random() * 0.22,
+          maxLife: 0.58,
+          size: 2.2 + Math.random() * 1.8,
+          color: lobPal[Math.floor(Math.random() * lobPal.length)],
+          kind: 'sparkle',
+          drag: 0.95,
+          gravityY: 12,
+          rot: Math.random() * Math.PI * 2,
+          length: 0,
+        });
+      } else if (b.shotType === 'spin' && Math.random() < 0.5) {
+        const orbitAng = state.time * 16;
+        pushParticle({
+          x: b.x + Math.cos(orbitAng) * 10,
+          y: elevY + Math.sin(orbitAng) * 7,
+          vx: -Math.sin(orbitAng) * 32,
+          vy: Math.cos(orbitAng) * 32,
+          life: 0.2 + Math.random() * 0.12,
+          maxLife: 0.32,
+          size: 1.9 + Math.random() * 1.5,
+          color: Math.random() < 0.5 ? '#c084fc' : '#e879f9',
+          kind: 'dot',
+          drag: 0.92,
+          gravityY: 0,
+          rot: 0,
+          length: 0,
+        });
+      }
+    }
 
     if (b.curveAccelX !== 0) {
       b.vx += b.curveAccelX * dt;
@@ -4607,9 +5202,18 @@
               return;
             }
           }
-          spawnRipple(b.x, b.y, '#e5ff5c', '1/2');
+          spawnBounceSkillFX(b, '1/2');
         } else if (b.bounces === 2) {
           spawnRipple(b.x, b.y, '#fbbf24', '2/2!');
+          if (b.shotType === 'spin') {
+            spawnParticles(b.x, b.y, '#c084fc', 6, 0.85, {
+              kind: 'ray',
+              palette: ['#c084fc', '#e879f9', '#ffffff'],
+              length: 12,
+              lifeMin: 0.16,
+              lifeRange: 0.14,
+            });
+          }
           if (b.phase === 'to_player') {
             spawnPopup(b.x, b.y - 22, 'NẢY LẦN 2!', '#fbbf24', 0.92);
           }
@@ -4626,7 +5230,7 @@
           updateHUD();
 
           if (b.bounces === 1) {
-            spawnRipple(b.x, b.y, '#e5ff5c', '1/2');
+            spawnBounceSkillFX(b, '1/2');
           } else if (b.bounces === 2) {
             spawnRipple(b.x, b.y, '#fbbf24', '2/2!');
             spawnPopup(b.x, b.y - 22, 'NẢY LẦN 2!', '#fbbf24', 0.92);
@@ -4686,6 +5290,7 @@
 
   function updateEffects(dt) {
     if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 28);
+    if (state.counterFlash > 0) state.counterFlash = Math.max(0, state.counterFlash - dt * 1.45);
     if (state.netShake > 0) state.netShake = Math.max(0, state.netShake - dt * 3.5);
     if (state.netCordFlash.alpha > 0) state.netCordFlash.alpha = Math.max(0, state.netCordFlash.alpha - dt * 3.5);
     if (state.kitchenFaultFlash > 0) state.kitchenFaultFlash = Math.max(0, state.kitchenFaultFlash - dt * 2.4);
@@ -4696,8 +5301,12 @@
 
     for (let i = state.ripples.length - 1; i >= 0; i--) {
       const r = state.ripples[i];
-      r.radius += dt * 105;
-      r.alpha -= dt * 1.45;
+      if (r.delay > 0) {
+        r.delay = Math.max(0, r.delay - dt);
+        continue;
+      }
+      r.radius += dt * (r.growSpeed !== undefined ? r.growSpeed : 105);
+      r.alpha -= dt * (r.fadeSpeed !== undefined ? r.fadeSpeed : 1.45);
       if (r.alpha <= 0) state.ripples.splice(i, 1);
     }
 
@@ -4705,8 +5314,10 @@
       const pt = state.particles[i];
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vx *= Math.pow(0.9, dt * 60);
-      pt.vy *= Math.pow(0.9, dt * 60);
+      if (pt.gravityY) pt.vy += pt.gravityY * dt;
+      const dragPow = Math.pow(pt.drag || 0.9, dt * 60);
+      pt.vx *= dragPow;
+      pt.vy *= dragPow;
       pt.life -= dt;
       if (pt.life <= 0) state.particles.splice(i, 1);
     }
@@ -5421,22 +6032,125 @@
         }
       }
 
-      // 2. Swing Swoosh Arc
+      // 1b. Radiant Golden Counter Aura around Character (matchup.status === 'counter')
+      if (char.counterAuraTimer > 0) {
+        const auraP = Math.min(1, char.counterAuraTimer / 0.52);
+        const pulse = 1 + Math.sin(state.time * 32) * 0.08;
+        c.save();
+        c.translate(char.x, char.y);
+
+        // Soft golden inner radiance
+        c.fillStyle = `rgba(253, 224, 71, ${0.26 * auraP})`;
+        c.beginPath();
+        c.arc(0, 0, 38 * pulse, 0, Math.PI * 2);
+        c.fill();
+
+        // Outer golden ring
+        c.strokeStyle = '#fde047';
+        c.globalAlpha = auraP * 0.95;
+        c.lineWidth = 4.2 * auraP + 1.2;
+        c.beginPath();
+        c.arc(0, 0, (34 + (1 - auraP) * 14) * pulse, 0, Math.PI * 2);
+        c.stroke();
+
+        // Crisp white-gold inner flare ring
+        c.strokeStyle = '#ffffff';
+        c.globalAlpha = auraP * 0.78;
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.arc(0, 0, 29 * pulse, 0, Math.PI * 2);
+        c.stroke();
+
+        // 6 rotating golden energy flare spokes
+        c.rotate(state.time * 5.5);
+        c.strokeStyle = '#fbbf24';
+        c.globalAlpha = auraP * 0.85;
+        c.lineWidth = 2.4;
+        c.lineCap = 'round';
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3;
+          c.beginPath();
+          c.moveTo(Math.cos(a) * 26, Math.sin(a) * 26);
+          c.lineTo(Math.cos(a) * (42 + auraP * 10), Math.sin(a) * (42 + auraP * 10));
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      // 2. Swing Swoosh Arc (Skill-Styled: Razor Crescent for Slice, Flame for Smash, Rays for Drive!)
       if (char.swingTimer > 0 && swingProgress < 0.78) {
         c.save();
-        const swooshAlpha = (1 - swingProgress / 0.78) * 0.62;
-        c.strokeStyle = paddleAccent;
-        c.globalAlpha = swooshAlpha;
-        c.lineWidth = (char.swingSkill === 'smash' ? 16 : 11) * (1 - swingProgress * 0.45);
-        c.lineCap = 'round';
-        if (isPlayer) {
+        const swooshAlpha = (1 - swingProgress / 0.78) * 0.78;
+        const arcX = char.x;
+        const arcY = isPlayer ? char.y - 8 : char.y + 8;
+        const startA = isPlayer ? Math.PI * 1.1 : Math.PI * 0.1;
+        const endA = isPlayer ? Math.PI * 1.9 : Math.PI * 0.9;
+
+        if (char.swingSkill === 'slice') {
+          // Razor-sharp neon-pink crescent blade right in front of the paddle!
+          const dir = isPlayer ? -1 : 1;
+          const bladeR = 48 + swingProgress * 8;
+          c.globalAlpha = swooshAlpha * 0.4;
+          c.strokeStyle = '#f472b6';
+          c.lineWidth = 14 * (1 - swingProgress * 0.45);
+          c.lineCap = 'round';
           c.beginPath();
-          c.arc(char.x, char.y - 6, 48, Math.PI * 1.1, Math.PI * 1.9);
+          c.arc(arcX, arcY, bladeR, startA, endA);
+          c.stroke();
+
+          // Geometric crescent shape (two offset arcs forming razor tips)
+          c.globalAlpha = Math.min(1, swooshAlpha * 1.15);
+          c.fillStyle = '#f472b6';
+          c.beginPath();
+          c.arc(arcX, arcY, bladeR + 4, startA, endA, false);
+          c.arc(arcX, arcY - dir * 7.5, bladeR - 1, endA, startA, true);
+          c.closePath();
+          c.fill();
+
+          // White-hot gleaming razor edge
+          c.strokeStyle = '#fdf2f8';
+          c.lineWidth = 2.4 * (1 - swingProgress * 0.35);
+          c.beginPath();
+          c.arc(arcX, arcY, bladeR + 3, startA + 0.08, endA - 0.08);
+          c.stroke();
+        } else if (char.swingSkill === 'smash') {
+          c.globalAlpha = swooshAlpha * 0.72;
+          c.strokeStyle = '#ef4444';
+          c.lineWidth = 19 * (1 - swingProgress * 0.42);
+          c.lineCap = 'round';
+          c.beginPath();
+          c.arc(arcX, arcY, 50, startA, endA);
+          c.stroke();
+
+          c.globalAlpha = swooshAlpha * 0.92;
+          c.strokeStyle = '#fb923c';
+          c.lineWidth = 11 * (1 - swingProgress * 0.45);
+          c.beginPath();
+          c.arc(arcX, arcY, 50, startA + 0.06, endA - 0.06);
+          c.stroke();
+
+          c.strokeStyle = '#fde047';
+          c.lineWidth = 4 * (1 - swingProgress * 0.45);
+          c.beginPath();
+          c.arc(arcX, arcY, 50, startA + 0.14, endA - 0.14);
           c.stroke();
         } else {
+          c.strokeStyle = paddleAccent;
+          c.globalAlpha = swooshAlpha * 0.8;
+          c.lineWidth = 11 * (1 - swingProgress * 0.45);
+          c.lineCap = 'round';
           c.beginPath();
-          c.arc(char.x, char.y + 8, 46, Math.PI * 0.1, Math.PI * 0.9);
+          c.arc(arcX, arcY, 47, startA, endA);
           c.stroke();
+
+          if (char.swingSkill === 'drive') {
+            c.strokeStyle = '#f7ffad';
+            c.globalAlpha = swooshAlpha * 0.7;
+            c.lineWidth = 3.2 * (1 - swingProgress * 0.4);
+            c.beginPath();
+            c.arc(arcX, arcY, 49, startA + 0.1, endA - 0.1);
+            c.stroke();
+          }
         }
         c.restore();
       }
@@ -5642,17 +6356,130 @@
 
   function drawRipples() {
     for (const r of state.ripples) {
+      if (r.delay > 0 || r.kind === 'slash') continue;
       const rx = viewX(r.x);
       const ry = viewY(r.y);
+      const alpha = Math.max(0, r.alpha);
+      if (alpha <= 0.01) continue;
+
       ctx.save();
-      ctx.globalAlpha = Math.max(0, r.alpha);
-      ctx.strokeStyle = r.color;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(rx, ry, r.radius, 0, Math.PI * 2);
-      ctx.stroke();
+      if (r.kind === 'scorch') {
+        // Smash ground scorch mark: dark charred crater + cooling orange-red ember cracks
+        const scorchGrad = ctx.createRadialGradient(rx, ry, 2, rx, ry, r.radius * 1.18);
+        scorchGrad.addColorStop(0, `rgba(15, 10, 8, ${0.72 * alpha})`);
+        scorchGrad.addColorStop(0.55, `rgba(38, 18, 12, ${0.46 * alpha})`);
+        scorchGrad.addColorStop(1, 'rgba(38, 18, 12, 0)');
+        ctx.fillStyle = scorchGrad;
+        ctx.beginPath();
+        ctx.arc(rx, ry, r.radius * 1.18, 0, Math.PI * 2);
+        ctx.fill();
+
+        const heatAlpha = Math.max(0, (alpha - 0.18) / 0.72);
+        if (heatAlpha > 0.02) {
+          ctx.globalAlpha = heatAlpha * 0.85;
+          ctx.strokeStyle = r.color || '#fb923c';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(rx, ry, r.radius * 0.56, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = r.secondaryColor || '#ef4444';
+          ctx.lineWidth = 1.6;
+          for (let k = 0; k < 6; k++) {
+            const a = k * 1.047 + 0.35;
+            ctx.beginPath();
+            ctx.moveTo(rx + Math.cos(a) * 4, ry + Math.sin(a) * 4);
+            ctx.lineTo(rx + Math.cos(a + 0.12) * r.radius * 0.62, ry + Math.sin(a + 0.12) * r.radius * 0.62);
+            ctx.lineTo(rx + Math.cos(a - 0.08) * r.radius * 0.96, ry + Math.sin(a - 0.08) * r.radius * 0.96);
+            ctx.stroke();
+          }
+        }
+      } else if (r.kind === 'water') {
+        // Dink ice-blue delicate water ripple
+        ctx.globalAlpha = alpha * 0.12;
+        ctx.fillStyle = r.color || '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(rx, ry, r.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.strokeStyle = r.color || '#38bdf8';
+        ctx.lineWidth = r.lineWidth || 2.1;
+        ctx.beginPath();
+        ctx.arc(rx, ry, r.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha * 0.6;
+        ctx.strokeStyle = r.secondaryColor || '#bae6fd';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(rx, ry, Math.max(2, r.radius * 0.72), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (r.kind === 'shockwave') {
+        // Smash circular fiery shockwave
+        ctx.globalAlpha = alpha * 0.14;
+        ctx.fillStyle = r.color || '#fb923c';
+        ctx.beginPath();
+        ctx.arc(rx, ry, r.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = alpha * 0.95;
+        ctx.strokeStyle = r.secondaryColor || '#ef4444';
+        ctx.lineWidth = (r.lineWidth || 4.0) * (0.45 + 0.55 * alpha);
+        ctx.beginPath();
+        ctx.arc(rx, ry, r.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha * 0.88;
+        ctx.strokeStyle = r.color || '#fb923c';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(rx, ry, Math.max(3, r.radius * 0.85), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (r.kind === 'counter_aura') {
+        // Counter radiant golden aura ring on court around character
+        ctx.globalAlpha = alpha * 0.18;
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(rx, ry, r.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = r.color || '#fde047';
+        ctx.lineWidth = (r.lineWidth || 4.8) * (0.5 + 0.5 * alpha);
+        ctx.beginPath();
+        ctx.arc(rx, ry, r.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(rx, ry, Math.max(4, r.radius * 0.84), 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 8 golden sunburst rays protruding from the ring
+        ctx.strokeStyle = r.secondaryColor || '#f59e0b';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4 + state.time * 2.5;
+          ctx.beginPath();
+          ctx.moveTo(rx + Math.cos(a) * (r.radius * 0.88), ry + Math.sin(a) * (r.radius * 0.88));
+          ctx.lineTo(rx + Math.cos(a) * (r.radius + 11 * alpha), ry + Math.sin(a) * (r.radius + 11 * alpha));
+          ctx.stroke();
+        }
+      } else {
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = r.color;
+        ctx.lineWidth = r.lineWidth || 2.6;
+        ctx.beginPath();
+        ctx.arc(rx, ry, r.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       if (r.label) {
+        ctx.globalAlpha = Math.min(1, alpha * 1.15);
         ctx.fillStyle = r.color;
         ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = 'center';
@@ -5663,27 +6490,97 @@
     }
   }
 
+  function drawForegroundEffects() {
+    const mirrored = isMirroredView();
+
+    // Neon-pink Slice Crescent Slashes right in front of the paddle!
+    for (const r of state.ripples) {
+      if (r.delay > 0 || r.kind !== 'slash') continue;
+      const alpha = Math.max(0, r.alpha);
+      if (alpha <= 0.01) continue;
+
+      const rx = viewX(r.x);
+      const ry = viewY(r.y);
+      const ang = mirrored ? (r.angle || 0) + Math.PI : r.angle || 0;
+      const halfSweep = (r.sweep || 1.55) * 0.5;
+      const rad = r.radius;
+
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(ang);
+
+      // Outer neon-pink glow band
+      ctx.globalAlpha = alpha * 0.36;
+      ctx.strokeStyle = r.color || '#f472b6';
+      ctx.lineWidth = (r.lineWidth || 8) * 1.75;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, -halfSweep, halfSweep);
+      ctx.stroke();
+
+      // Razor-sharp crescent silhouette (two offset arcs meeting at pointed tips)
+      ctx.globalAlpha = Math.min(1, alpha * 1.05);
+      ctx.fillStyle = r.color || '#f472b6';
+      ctx.beginPath();
+      ctx.arc(0, 0, rad + 4, -halfSweep, halfSweep, false);
+      ctx.arc(-8.5, 0, rad - 1, halfSweep, -halfSweep, true);
+      ctx.closePath();
+      ctx.fill();
+
+      // White-hot neon inner blade edge
+      ctx.strokeStyle = r.secondaryColor || '#fdf2f8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad + 3, -halfSweep * 0.88, halfSweep * 0.88);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // Subtle golden rim flash during Counter Hit-Stop / Counter Burst!
+    if (state.counterFlash > 0.01) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(253, 224, 71, ${Math.min(0.45, state.counterFlash * 1.4)})`;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, LOGICAL_W - 10, LOGICAL_H - 10);
+      ctx.restore();
+    }
+  }
+
   function drawBallAndShadow() {
     const b = state.ball;
     const mirrored = isMirroredView();
     const zone = getHeightZone(b.z);
+    const shot = b.shotType || 'drive';
+    const isLobBall = shot === 'lob';
+    const isSmashBall = shot === 'smash';
+    const isSpinBall = shot === 'spin';
+    const isSliceBall = shot === 'slice';
+    const isDinkBall = shot === 'dink';
 
     const bx = viewX(b.x);
     const by = viewY(b.y);
-    const visualZ = Math.min(b.z, 260);
-    const scale = 1 + visualZ * 0.0066;
+    // Lob Bổng (R): Enhanced 3D altitude lift & zoom scale for genuine height sensation!
+    const visualZ = Math.min(b.z, isLobBall ? 340 : 270);
+    const scale = 1 + visualZ * (isLobBall ? 0.0088 : 0.0066);
     const r = BALL_RADIUS * scale;
     const drawX = bx;
-    const drawY = by - visualZ * 0.42;
+    const drawY = Math.max(16 + r, by - visualZ * (isLobBall ? 0.48 : 0.42));
 
-    const shadowX = bx + visualZ * 0.16;
-    const shadowY = by + visualZ * 0.12;
-    const heightNorm = Math.min(1, visualZ / 220);
-    const shadowRx = BALL_RADIUS * (1.05 + heightNorm * 0.72);
-    const shadowRy = BALL_RADIUS * (0.76 + heightNorm * 0.52);
-    const shadowAlpha = Math.max(0.08, 0.5 - heightNorm * 0.36);
+    const shadowX = bx + visualZ * (isLobBall ? 0.2 : 0.16);
+    const shadowY = by + visualZ * (isLobBall ? 0.14 : 0.12);
+    const heightNorm = Math.min(1, visualZ / (isLobBall ? 280 : 220));
+    const shadowRx = BALL_RADIUS * (1.05 + heightNorm * (isLobBall ? 1.15 : 0.72));
+    const shadowRy = BALL_RADIUS * (0.76 + heightNorm * (isLobBall ? 0.82 : 0.52));
+    const shadowAlpha = Math.max(0.05, 0.48 * Math.pow(1 - heightNorm * 0.82, 1.3));
 
     ctx.save();
+    // Soft feathered outer shadow (creates realistic 3D fading blur as Lob rises high!)
+    ctx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha * 0.42})`;
+    ctx.beginPath();
+    ctx.ellipse(shadowX, shadowY, shadowRx * 1.32, shadowRy * 1.32, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha})`;
     ctx.beginPath();
     ctx.ellipse(shadowX, shadowY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
@@ -5691,14 +6588,15 @@
 
     // Vertical Altitude Stem connecting ground position to elevated ball
     if (b.z > 10) {
-      const stemColor =
-        zone === 'high'
+      const stemColor = isLobBall
+        ? 'rgba(52, 211, 153, 0.72)'
+        : zone === 'high' || isSmashBall
           ? 'rgba(251, 146, 60, 0.72)'
-          : zone === 'low'
-            ? 'rgba(56, 189, 248, 0.5)'
-            : 'rgba(229, 255, 92, 0.42)';
+          : zone === 'low' || isDinkBall
+            ? 'rgba(56, 189, 248, 0.55)'
+            : 'rgba(229, 255, 92, 0.45)';
       ctx.strokeStyle = stemColor;
-      ctx.lineWidth = zone === 'high' ? 2.2 : 1.5;
+      ctx.lineWidth = isLobBall || zone === 'high' ? 2.1 : 1.5;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(bx, by);
@@ -5714,32 +6612,273 @@
     }
     ctx.restore();
 
-    // Skill-colored Trail (180° mirrored on Guest!)
+    // =========================================================================
+    // SKILL-SPECIFIC BALL TRAILS (Zero shadowBlur -> Silky 60FPS on Mobile!)
+    // =========================================================================
     if (b.trail.length > 2) {
-      ctx.save();
-      for (let i = 1; i < b.trail.length; i++) {
+      const pts = [];
+      for (let i = 0; i < b.trail.length; i++) {
         const pt = b.trail[i];
-        const ratio = i / b.trail.length;
-        const vzClamped = Math.min(pt.z, 260);
-        const tScale = 1 + vzClamped * 0.0064;
-        const tr = BALL_RADIUS * tScale * ratio * 0.78;
+        if (pt.phase !== b.phase) continue;
+        const ptLob = pt.type === 'lob';
+        const vzClamped = Math.min(pt.z, ptLob ? 340 : 270);
+        const tScale = 1 + vzClamped * (ptLob ? 0.0086 : 0.0064);
         const tx = viewX(pt.x);
         const ty = viewY(pt.y);
-        const tDrawY = ty - vzClamped * 0.42;
-        const trailSkill = SKILLS[pt.type] || SKILLS.drive;
-        const isMyShot = mirrored ? pt.phase === 'to_player' : pt.phase === 'to_opponent';
-
-        ctx.globalAlpha = ratio * (isMyShot ? 0.34 : 0.22);
-        ctx.fillStyle = isMyShot ? trailSkill.color : '#fda4af';
-        ctx.beginPath();
-        ctx.arc(tx, tDrawY, tr, 0, Math.PI * 2);
-        ctx.fill();
+        const tDrawY = Math.max(16, ty - vzClamped * (ptLob ? 0.48 : 0.42));
+        pts.push({ x: tx, y: tDrawY, scale: tScale, type: pt.type });
       }
-      ctx.restore();
+      // Connect smoothly right up to the live ball center
+      pts.push({ x: drawX, y: drawY, scale, type: shot });
+
+      const n = pts.length;
+      if (n >= 2) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if (isSmashBall) {
+          // 4. SMASH (E): Extended blazing red-orange-yellow fire tail!
+          for (let i = 1; i < n; i++) {
+            const p0 = pts[i - 1];
+            const p1 = pts[i];
+            const ratio = i / (n - 1);
+            const flicker = Math.sin(i * 1.9 + state.time * 38) * 3.4 * (1 - ratio * 0.65);
+
+            // Outer crimson flame
+            ctx.globalAlpha = ratio * 0.48;
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = Math.max(2, BALL_RADIUS * p1.scale * ratio * 2.1);
+            ctx.beginPath();
+            ctx.moveTo(p0.x + flicker, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+
+            // Mid blazing orange flame
+            ctx.globalAlpha = ratio * 0.72;
+            ctx.strokeStyle = '#fb923c';
+            ctx.lineWidth = Math.max(1.5, BALL_RADIUS * p1.scale * ratio * 1.32);
+            ctx.beginPath();
+            ctx.moveTo(p0.x + flicker * 0.5, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+
+            // Hot yellow core
+            if (ratio > 0.25) {
+              ctx.globalAlpha = ratio * 0.85;
+              ctx.strokeStyle = '#fde047';
+              ctx.lineWidth = Math.max(1, BALL_RADIUS * p1.scale * ratio * 0.56);
+              ctx.beginPath();
+              ctx.moveTo(p0.x, p0.y);
+              ctx.lineTo(p1.x, p1.y);
+              ctx.stroke();
+            }
+          }
+        } else if (isSpinBall) {
+          // 3. SPIN (W): Helical double-strand purple energy wave trail!
+          // Soft purple center glow
+          for (let i = 1; i < n; i++) {
+            const ratio = i / (n - 1);
+            ctx.globalAlpha = ratio * 0.22;
+            ctx.strokeStyle = '#c084fc';
+            ctx.lineWidth = Math.max(2, BALL_RADIUS * pts[i].scale * ratio * 1.2);
+            ctx.beginPath();
+            ctx.moveTo(pts[i - 1].x, pts[i - 1].y);
+            ctx.lineTo(pts[i].x, pts[i].y);
+            ctx.stroke();
+          }
+
+          // Two intertwined helical strands
+          const strandA = [];
+          const strandB = [];
+          for (let i = 0; i < n; i++) {
+            const prev = pts[Math.max(0, i - 1)];
+            const next = pts[Math.min(n - 1, i + 1)];
+            const dx = next.x - prev.x;
+            const dy = next.y - prev.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const nx = -dy / len;
+            const ny = dx / len;
+            const ratio = i / (n - 1);
+            const wave = Math.sin(i * 0.92 - state.time * 22) * (4.5 + 8.5 * ratio);
+            strandA.push({ x: pts[i].x + nx * wave, y: pts[i].y + ny * wave });
+            strandB.push({ x: pts[i].x - nx * wave, y: pts[i].y - ny * wave });
+          }
+
+          for (let i = 1; i < n; i++) {
+            const ratio = i / (n - 1);
+            ctx.globalAlpha = ratio * 0.88;
+            ctx.strokeStyle = '#c084fc';
+            ctx.lineWidth = 1.4 + ratio * 2.2;
+            ctx.beginPath();
+            ctx.moveTo(strandA[i - 1].x, strandA[i - 1].y);
+            ctx.lineTo(strandA[i].x, strandA[i].y);
+            ctx.stroke();
+
+            ctx.globalAlpha = ratio * 0.78;
+            ctx.strokeStyle = '#f0abfc';
+            ctx.lineWidth = 1.1 + ratio * 1.8;
+            ctx.beginPath();
+            ctx.moveTo(strandB[i - 1].x, strandB[i - 1].y);
+            ctx.lineTo(strandB[i].x, strandB[i].y);
+            ctx.stroke();
+          }
+        } else if (isLobBall) {
+          // 5. LOB (R): Luminous emerald + soaring rainbow light ribbon!
+          const rainbow = ['#34d399', '#38bdf8', '#a78bfa', '#f472b6', '#fde047'];
+          for (let i = 1; i < n; i++) {
+            const p0 = pts[i - 1];
+            const p1 = pts[i];
+            const ratio = i / (n - 1);
+            const dx = p1.x - p0.x;
+            const dy = p1.y - p0.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const nx = -dy / len;
+            const ny = dx / len;
+
+            // Emerald glowing halo band
+            ctx.globalAlpha = ratio * 0.34;
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = Math.max(3, BALL_RADIUS * p1.scale * ratio * 1.75);
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+
+            // 5 delicate parallel spectral rainbow strands
+            const bandStep = (2.1 + p1.scale * 1.35) * ratio;
+            for (let k = 0; k < rainbow.length; k++) {
+              const offset = (k - 2) * bandStep;
+              ctx.globalAlpha = ratio * (k === 0 ? 0.75 : 0.48);
+              ctx.strokeStyle = rainbow[k];
+              ctx.lineWidth = 1.5 + ratio * 1.2;
+              ctx.beginPath();
+              ctx.moveTo(p0.x + nx * offset * 0.85, p0.y + ny * offset * 0.85);
+              ctx.lineTo(p1.x + nx * offset, p1.y + ny * offset);
+              ctx.stroke();
+            }
+          }
+        } else if (isSliceBall) {
+          // 6. SLICE (F): Razor-thin sharp aerodynamic slipstream lines!
+          for (let i = 1; i < n; i++) {
+            const p0 = pts[i - 1];
+            const p1 = pts[i];
+            const ratio = i / (n - 1);
+            const dx = p1.x - p0.x;
+            const dy = p1.y - p0.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const nx = -dy / len;
+            const ny = dx / len;
+            const wingOff = BALL_RADIUS * p1.scale * 0.74 * ratio;
+
+            // Two razor-thin flanking aerodynamic slipstream lines
+            ctx.globalAlpha = ratio * 0.68;
+            ctx.strokeStyle = '#f472b6';
+            ctx.lineWidth = 0.8 + ratio * 1.1;
+            ctx.beginPath();
+            ctx.moveTo(p0.x + nx * wingOff * 0.85, p0.y + ny * wingOff * 0.85);
+            ctx.lineTo(p1.x + nx * wingOff, p1.y + ny * wingOff);
+            ctx.moveTo(p0.x - nx * wingOff * 0.85, p0.y - ny * wingOff * 0.85);
+            ctx.lineTo(p1.x - nx * wingOff, p1.y - ny * wingOff);
+            ctx.stroke();
+
+            // Center sharp neon-pink & white needle streak
+            ctx.globalAlpha = ratio * 0.52;
+            ctx.strokeStyle = '#f472b6';
+            ctx.lineWidth = 1.2 + ratio * 3.0;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+
+            ctx.globalAlpha = ratio * 0.92;
+            ctx.strokeStyle = '#fdf2f8';
+            ctx.lineWidth = 0.7 + ratio * 1.1;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
+        } else if (isDinkBall) {
+          // 2. DINK (Q): Gentle ice-blue misty ribbon + frosty glints
+          for (let i = 1; i < n; i++) {
+            const p0 = pts[i - 1];
+            const p1 = pts[i];
+            const ratio = i / (n - 1);
+            ctx.globalAlpha = ratio * 0.34;
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = Math.max(1.5, BALL_RADIUS * p1.scale * ratio * 1.25);
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+
+            ctx.globalAlpha = ratio * 0.65;
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = Math.max(0.8, BALL_RADIUS * p1.scale * ratio * 0.36);
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
+        } else {
+          // 1. DRIVE (Space): Smooth tapered lime-yellow (#e5ff5c) light stream!
+          for (let i = 1; i < n; i++) {
+            const p0 = pts[i - 1];
+            const p1 = pts[i];
+            const ratio = i / (n - 1);
+            ctx.globalAlpha = ratio * 0.36;
+            ctx.strokeStyle = '#e5ff5c';
+            ctx.lineWidth = Math.max(2, BALL_RADIUS * p1.scale * ratio * 1.48);
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+
+            ctx.globalAlpha = ratio * 0.78;
+            ctx.strokeStyle = '#f7ffad';
+            ctx.lineWidth = Math.max(1, BALL_RADIUS * p1.scale * ratio * 0.52);
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    // =========================================================================
+    // IN-FLIGHT SKILL AURAS AROUND THE BALL
+    // =========================================================================
+    ctx.save();
+    if (isSmashBall && state.mode === 'playing') {
+      // Blazing fire corona enveloping Smash ball!
+      const flamePulse = 1 + Math.sin(state.time * 42) * 0.14;
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
+      ctx.beginPath();
+      ctx.arc(drawX, drawY, r * 1.72 * flamePulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.56)';
+      ctx.beginPath();
+      ctx.arc(drawX, drawY, r * 1.32 * flamePulse, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (isLobBall && b.z > 25 && state.mode === 'playing') {
+      // Radiant emerald sky halo on high Lob
+      ctx.fillStyle = `rgba(52, 211, 153, ${0.14 + heightNorm * 0.22})`;
+      ctx.beginPath();
+      ctx.arc(drawX, drawY, r * 1.48, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (isDinkBall && state.mode === 'playing') {
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(drawX, drawY, r + 3.2, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     // Ball Body
-    ctx.save();
     const incomingPhase = mirrored ? 'to_opponent' : 'to_player';
     const showSmashCue =
       state.mode === 'playing' && b.phase === incomingPhase && zone === 'high' && by > NET_Y - 80;
@@ -5775,9 +6914,15 @@
       drawY,
       r
     );
-    ballGrad.addColorStop(0, showSmashCue ? '#fff5b8' : '#fcff9e');
-    ballGrad.addColorStop(0.55, showSmashCue ? '#facc15' : '#d9f93b');
-    ballGrad.addColorStop(1, showSmashCue ? '#ea580c' : '#93b80c');
+    if (isSmashBall && state.mode === 'playing') {
+      ballGrad.addColorStop(0, '#fef9c3');
+      ballGrad.addColorStop(0.5, '#fb923c');
+      ballGrad.addColorStop(1, '#dc2626');
+    } else {
+      ballGrad.addColorStop(0, showSmashCue ? '#fff5b8' : '#fcff9e');
+      ballGrad.addColorStop(0.55, showSmashCue ? '#facc15' : '#d9f93b');
+      ballGrad.addColorStop(1, showSmashCue ? '#ea580c' : '#93b80c');
+    }
 
     ctx.fillStyle = ballGrad;
     ctx.beginPath();
@@ -5806,7 +6951,9 @@
         const hy = drawY + y2 * r * 0.85;
         const holeRadius = r * 0.155 * Math.pow(z2, 0.55);
 
-        ctx.fillStyle = `rgba(42, 62, 12, ${0.45 + z2 * 0.38})`;
+        ctx.fillStyle = isSmashBall
+          ? `rgba(124, 25, 12, ${0.42 + z2 * 0.35})`
+          : `rgba(42, 62, 12, ${0.45 + z2 * 0.38})`;
         ctx.beginPath();
         ctx.ellipse(
           hx,
@@ -5822,8 +6969,8 @@
     }
     ctx.restore();
 
-    ctx.strokeStyle = 'rgba(55, 78, 12, 0.55)';
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = isSmashBall ? 'rgba(254, 240, 138, 0.85)' : 'rgba(55, 78, 12, 0.55)';
+    ctx.lineWidth = isSmashBall ? 1.8 : 1.3;
     ctx.beginPath();
     ctx.arc(drawX, drawY, r, 0, Math.PI * 2);
     ctx.stroke();
@@ -5833,22 +6980,144 @@
     ctx.ellipse(drawX - r * 0.3, drawY - r * 0.32, r * 0.25, r * 0.14, -0.6, 0, Math.PI * 2);
     ctx.fill();
 
+    // Foreground in-flight energy overlays (Spin purple vortex rings + Slice aero bow shock!)
+    if (isSpinBall && state.mode === 'playing') {
+      // 3. SPIN (W): Rotating purple energy vortex rings whirling around the ball!
+      const spinRot = state.time * 15;
+      ctx.save();
+      ctx.translate(drawX, drawY);
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 2; k++) {
+        ctx.save();
+        ctx.rotate(spinRot * (k === 0 ? 1 : -1.25) + k * 1.1);
+        ctx.strokeStyle = k === 0 ? '#c084fc' : '#f0abfc';
+        ctx.globalAlpha = k === 0 ? 0.92 : 0.78;
+        ctx.lineWidth = k === 0 ? 2.5 : 1.8;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * (1.58 + k * 0.22), r * 0.88, 0, 0, Math.PI * 1.25);
+        ctx.stroke();
+
+        // Bright leading energy orb on the vortex tip
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(r * (1.58 + k * 0.22), 0, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    } else if (isSliceBall && state.mode === 'playing') {
+      // 6. SLICE (F): Sharp neon-pink aerodynamic bow shock at ball's leading edge!
+      const mvx = mirrored ? -b.vx : b.vx;
+      const mvy = mirrored ? -b.vy : b.vy;
+      if (Math.hypot(mvx, mvy) > 40) {
+        const flyAng = Math.atan2(mvy, mvx);
+        ctx.save();
+        ctx.translate(drawX, drawY);
+        ctx.rotate(flyAng);
+        ctx.strokeStyle = '#f472b6';
+        ctx.globalAlpha = 0.88;
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 4.5, -0.82, 0.82);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fdf2f8';
+        ctx.globalAlpha = 0.92;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 4.5, -0.5, 0.5);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     ctx.restore();
   }
 
   function drawParticlesAndPopups() {
     const mirrored = isMirroredView();
 
+    ctx.save();
     for (const pt of state.particles) {
       const alpha = Math.max(0, pt.life / pt.maxLife);
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.arc(viewX(pt.x), viewY(pt.y), pt.size * alpha, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      if (alpha <= 0.01) continue;
+      const px = viewX(pt.x);
+      const py = viewY(pt.y);
+      const kind = pt.kind || 'dot';
+
+      if (kind === 'ray') {
+        const mvx = mirrored ? -(pt.vx || 0) : pt.vx || 0;
+        const mvy = mirrored ? -(pt.vy || 0) : pt.vy || 0;
+        const ang = Math.atan2(mvy, mvx);
+        const len = (pt.length || 14) * (0.45 + 0.55 * alpha);
+        const tx = px - Math.cos(ang) * len;
+        const ty = py - Math.sin(ang) * len;
+
+        ctx.globalAlpha = alpha * 0.92;
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = Math.max(1.2, pt.size * alpha);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(0.8, pt.size * 0.35 * alpha);
+        ctx.beginPath();
+        ctx.moveTo(px - Math.cos(ang) * len * 0.55, py - Math.sin(ang) * len * 0.55);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+      } else if (kind === 'sparkle' || kind === 'star') {
+        const twinkle =
+          kind === 'star'
+            ? 0.72 + 0.28 * Math.sin(state.time * 24 + (pt.rot || 0))
+            : 0.55 + 0.45 * Math.sin(state.time * 18 + (pt.rot || 0));
+        const rad = pt.size * (0.45 + 0.65 * alpha) * (kind === 'star' ? 1.45 : 1.25);
+        ctx.globalAlpha = alpha * twinkle;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.moveTo(px, py - rad);
+        ctx.lineTo(px + rad * 0.28, py - rad * 0.28);
+        ctx.lineTo(px + rad, py);
+        ctx.lineTo(px + rad * 0.28, py + rad * 0.28);
+        ctx.lineTo(px, py + rad);
+        ctx.lineTo(px - rad * 0.28, py + rad * 0.28);
+        ctx.lineTo(px - rad, py);
+        ctx.lineTo(px - rad * 0.28, py - rad * 0.28);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.globalAlpha = alpha * twinkle * 0.9;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(px, py, Math.max(0.8, rad * 0.24), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (kind === 'ember') {
+        const rad = Math.max(1, pt.size * (0.4 + 0.6 * alpha));
+        ctx.globalAlpha = alpha * 0.42;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 1.65, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = alpha * 0.95;
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 0.68, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const rad = Math.max(0.9, pt.size * alpha);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+    ctx.restore();
 
     for (const pop of state.popups) {
       const elapsed = Math.max(0, pop.maxLife - pop.life);
@@ -5976,6 +7245,7 @@
       drawAltitudeGauge();
     }
 
+    drawForegroundEffects();
     drawParticlesAndPopups();
     ctx.restore();
   }
@@ -6007,16 +7277,23 @@
       }
       updateStaminaAndLiveUI();
     } else if (state.mode === 'playing') {
-      updatePlayer(dt);
-      if (isOnlineHost()) {
-        updateOnlineGuestOnHost(dt);
+      if (state.hitStopTimer > 0) {
+        // Crisp ~0.05s Counter Hit-Stop: freeze physics for dramatic impact while FX pulse softly!
+        state.hitStopTimer = Math.max(0, state.hitStopTimer - dt);
+        updateEffects(dt * 0.25);
+        if (isOnlineHost()) broadcastHostState(false);
       } else {
-        updateAI(dt);
+        updatePlayer(dt);
+        if (isOnlineHost()) {
+          updateOnlineGuestOnHost(dt);
+        } else {
+          updateAI(dt);
+        }
+        updateBall(dt);
+        updateEffects(dt);
+        updateStaminaAndLiveUI();
+        if (isOnlineHost()) broadcastHostState(false);
       }
-      updateBall(dt);
-      updateEffects(dt);
-      updateStaminaAndLiveUI();
-      if (isOnlineHost()) broadcastHostState(false);
     } else if (state.mode === 'serve_ready') {
       updatePlayer(dt);
       if (isOnlineHost()) updateOnlineGuestOnHost(dt);
