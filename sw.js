@@ -1,13 +1,13 @@
-const CACHE_NAME = 'solo-pickleball-pro-v5';
+const CACHE_NAME = 'solo-pickleball-pro-v6';
 const APP_ASSETS = [
   './',
   './index.html',
-  './style.css?v=pro5',
-  './js/constants.js?v=pro5',
-  './js/audio.js?v=pro5',
-  './js/court-cache.js?v=pro5',
-  './js/vfx.js?v=pro5',
-  './game.js?v=pro5',
+  './style.css?v=pro6',
+  './js/constants.js?v=pro6',
+  './js/audio.js?v=pro6',
+  './js/court-cache.js?v=pro6',
+  './js/vfx.js?v=pro6',
+  './game.js?v=pro6',
   './manifest.webmanifest',
   './icon.svg',
 ];

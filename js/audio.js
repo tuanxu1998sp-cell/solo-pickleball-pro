@@ -7,76 +7,10 @@
   // PROCEDURAL WEB AUDIO ENGINE (Zero external audio assets!)
   // =========================================================================
   class SoundFX {
-    constructor(skills, trollConfig = {}) {
+    constructor(skills) {
       this.ctx = null;
       this.enabled = true;
       this.skills = skills || {};
-      this.enTrollLines = trollConfig.enTrollLines || (PB.CONSTANTS && PB.CONSTANTS.EN_TROLL_LINES) || {};
-      this.viTrollLines = trollConfig.viTrollLines || (PB.CONSTANTS && PB.CONSTANTS.TROLL_LINES) || {};
-      this.speechUnlocked = false;
-      this.viVoice = null;
-      this.enVoice = null;
-      this._viToCategory = this._buildViToCategoryMap();
-      this._initVoices();
-    }
-
-    _buildViToCategoryMap() {
-      const map = Object.create(null);
-      const vi = this.viTrollLines;
-      if (!vi) return map;
-      const skillIds = ['drive', 'dink', 'spin', 'smash', 'lob', 'slice'];
-      for (const id of skillIds) {
-        for (const line of (vi.playerSkill && vi.playerSkill[id]) || []) map[line] = id;
-        for (const line of (vi.aiSkill && vi.aiSkill[id]) || []) map[line] = id;
-      }
-      for (const line of vi.playerCounter || []) map[line] = 'counter';
-      for (const line of vi.aiCounter || []) map[line] = 'counter';
-      for (const line of vi.playerWinPoint || []) map[line] = 'winPoint';
-      for (const line of vi.aiTaunt || []) map[line] = 'aiTaunt';
-      return map;
-    }
-
-    _pickVoices() {
-      if (!('speechSynthesis' in window)) return;
-      try {
-        const voices = window.speechSynthesis.getVoices() || [];
-        // Tier 1: Strictly match a real Vietnamese voice (voice.lang.includes('vi'))
-        const viVoices = voices.filter((v) => v && v.lang && v.lang.toLowerCase().includes('vi'));
-        this.viVoice =
-          viVoices.find((v) => /HoaiMy|NamMinh|Google|Natural|Online/i.test(v.name || '')) ||
-          viVoices[0] ||
-          null;
-
-        // Tier 2: Crisp English voice for fallback when no vi-VN voice exists
-        const enVoices = voices.filter((v) => v && v.lang && v.lang.toLowerCase().startsWith('en'));
-        this.enVoice =
-          enVoices.find((v) => /en-US/i.test(v.lang) && /Google|Natural|Aria|Guy|Zira|David/i.test(v.name || '')) ||
-          enVoices.find((v) => /en-US/i.test(v.lang)) ||
-          enVoices[0] ||
-          null;
-      } catch {
-        this.viVoice = null;
-        this.enVoice = null;
-      }
-    }
-
-    _initVoices() {
-      if (!('speechSynthesis' in window)) return;
-      this._pickVoices();
-      try {
-        window.speechSynthesis.onvoiceschanged = () => this._pickVoices();
-        if (typeof window.speechSynthesis.addEventListener === 'function') {
-          window.speechSynthesis.addEventListener('voiceschanged', () => this._pickVoices());
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    _resolveEnglishFallback(viText, isAI, category) {
-      const cat = category || this._viToCategory[viText] || (isAI ? 'aiTaunt' : 'drive');
-      const pool = this.enTrollLines[cat] || (isAI ? ['Noob!', 'Try harder!'] : ['Take that!', 'Nice try!']);
-      return pool[Math.floor(Math.random() * pool.length)];
     }
 
     ensureContext() {
@@ -88,66 +22,166 @@
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
-      // Unlock Web Speech API on iOS/Android during the user's Start/tap gesture
-      if (
-        !this.speechUnlocked &&
-        'speechSynthesis' in window &&
-        typeof SpeechSynthesisUtterance !== 'undefined'
-      ) {
-        try {
-          this._pickVoices();
-          const unlock = new SpeechSynthesisUtterance('');
-          unlock.lang = this.viVoice ? 'vi-VN' : 'en-US';
-          unlock.volume = 0;
-          window.speechSynthesis.speak(unlock);
-          this.speechUnlocked = true;
-        } catch {
-          // ignore browser speech restrictions
-        }
-      }
       return this.ctx;
     }
 
-    stopSpeech() {
-      if ('speechSynthesis' in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // ignore
-        }
-      }
-    }
+    // Procedural Web Audio API Comedy Troll SFX (Boing, Duck Quack, Frying Pan, Slide Whistle, Sad Trombone!)
+    playTrollSound(category = 'drive') {
+      const c = this.ensureContext();
+      if (!c) return;
+      const now = c.currentTime;
 
-    speakTroll(text, isAI = false, category = null) {
-      if (!this.enabled || !text) return;
-      if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
-      try {
-        // Always refresh voice list if viVoice hasn't been found yet (handles async voice loading)
-        if (!this.viVoice) this._pickVoices();
-
-        window.speechSynthesis.cancel();
-
-        let utterance;
-        if (this.viVoice) {
-          // Tier 1: Authentic Vietnamese voice found -> speak Vietnamese troll line directly!
-          utterance = new SpeechSynthesisUtterance(String(text));
-          utterance.voice = this.viVoice;
-          utterance.lang = 'vi-VN';
-        } else {
-          // Tier 2: NO Vietnamese voice installed -> NEVER mangle Vietnamese with an English voice!
-          // Automatically speak the matching funny English troll line instead.
-          const enLine = this._resolveEnglishFallback(String(text), isAI, category);
-          utterance = new SpeechSynthesisUtterance(enLine);
-          if (this.enVoice) utterance.voice = this.enVoice;
-          utterance.lang = 'en-US';
-        }
-
-        utterance.rate = 1.25;
-        utterance.pitch = isAI ? 0.85 : 1.15;
-        utterance.volume = 0.85;
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        // ignore speech synthesis restrictions
+      if (category === 'dink') {
+        // Bouncy cartoon BOING!
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(175, now);
+        osc.frequency.exponentialRampToValueAtTime(510, now + 0.08);
+        osc.frequency.exponentialRampToValueAtTime(240, now + 0.16);
+        osc.frequency.exponentialRampToValueAtTime(430, now + 0.24);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + 0.28);
+      } else if (category === 'smash') {
+        // Metallic Frying Pan BONK ("Ăn chảo nè!")
+        [310, 585, 920, 1290].forEach((freq, idx) => {
+          const osc = c.createOscillator();
+          const gain = c.createGain();
+          osc.type = idx === 0 ? 'triangle' : 'square';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.92, now + 0.22);
+          gain.gain.setValueAtTime(idx === 0 ? 0.16 : 0.055, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+          osc.connect(gain);
+          gain.connect(c.destination);
+          osc.start(now);
+          osc.stop(now + 0.24);
+        });
+      } else if (category === 'lob') {
+        // Cartoon Slide Whistle UP ("Bay lên nóc nhà!")
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(1320, now + 0.24);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + 0.27);
+      } else if (category === 'spin') {
+        // Dizzy Cartoon Warble ("Chóng mặt chưa?")
+        const osc = c.createOscillator();
+        const lfo = c.createOscillator();
+        const lfoGain = c.createGain();
+        const gain = c.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.linearRampToValueAtTime(760, now + 0.2);
+        lfo.frequency.setValueAtTime(28, now);
+        lfoGain.gain.setValueAtTime(95, now);
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        lfo.start(now);
+        osc.stop(now + 0.23);
+        lfo.stop(now + 0.23);
+      } else if (category === 'slice') {
+        // Crisp Razor Shing ("Cắt ngọt như dao lam!")
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1650, now);
+        osc.frequency.exponentialRampToValueAtTime(2850, now + 0.09);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      } else if (category === 'drive' || category === 'quack') {
+        // Playful Duck Quack ("Quạc!")
+        const osc = c.createOscillator();
+        const filter = c.createBiquadFilter();
+        const gain = c.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.exponentialRampToValueAtTime(185, now + 0.13);
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(950, now);
+        filter.frequency.exponentialRampToValueAtTime(1550, now + 0.05);
+        filter.frequency.exponentialRampToValueAtTime(680, now + 0.13);
+        filter.Q.value = 4.2;
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      } else if (category === 'counter') {
+        // Punchy Victory Counter Ding-Ding!
+        [880, 1175, 1568].forEach((freq, i) => {
+          const osc = c.createOscillator();
+          const gain = c.createGain();
+          osc.type = 'triangle';
+          const t = now + i * 0.04;
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.15, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+          osc.connect(gain);
+          gain.connect(c.destination);
+          osc.start(t);
+          osc.stop(t + 0.13);
+        });
+      } else if (category === 'aiTaunt') {
+        // Classic Comedy Sad Trombone ("Wah - Wah - Wah - Waaah!")
+        const notes = [311.13, 293.66, 277.18, 261.63];
+        notes.forEach((freq, i) => {
+          const osc = c.createOscillator();
+          const filter = c.createBiquadFilter();
+          const gain = c.createGain();
+          const t = now + i * 0.13;
+          const dur = i === 3 ? 0.34 : 0.12;
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, t);
+          if (i === 3) {
+            osc.frequency.linearRampToValueAtTime(freq * 0.94, t + dur);
+          }
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(920, t);
+          gain.gain.setValueAtTime(0.14, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(c.destination);
+          osc.start(t);
+          osc.stop(t + dur + 0.02);
+        });
+      } else if (category === 'winPoint') {
+        // Upbeat Victory Pop Arpeggio ("Đỉnh nóc kịch trần!")
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+          const osc = c.createOscillator();
+          const gain = c.createGain();
+          osc.type = 'triangle';
+          const t = now + i * 0.055;
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.15, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+          osc.connect(gain);
+          gain.connect(c.destination);
+          osc.start(t);
+          osc.stop(t + 0.15);
+        });
       }
     }
 

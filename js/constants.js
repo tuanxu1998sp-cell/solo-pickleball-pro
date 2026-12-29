@@ -74,41 +74,125 @@
   const HIGH_SCORE_KEY = 'solo_pickleball_2d_high_score_v1';
   const PROFILE_STORAGE_KEY = 'solo_pickleball_profile_v1';
 
-  // Troll Text Popups
+  // Expanded Vietnamese Troll Taunts (5–6 unique lines per category, never repeats back-to-back!)
   const TROLL_LINES = {
     playerSkill: {
-      drive: ['Đỡ hộ cái!', 'Nhẹ nhàng thôi nha!', 'Tập thể dục đi AI!'],
-      dink: ['Lêu lêu chạy kịp không?', 'Tặng trái xoài nè!', 'Sát lưới luôn nha cưng!'],
-      spin: ['Chóng mặt chưa?', 'Bóng đi đường quyền nè!', 'Lắt léo như con lươn!'],
-      smash: ['Ăn chảo nè!', 'Né ra không u đầu!', 'Tắt điện nha AI!'],
-      lob: ['Ngước cổ lên trời!', 'Hái sao đi bạn ơi!', 'Bay lên nóc nhà!'],
-      slice: ['Xì lốp rồi!', 'Cứa nhẹ cái nè!', 'Bóng lăn như bánh xe!'],
+      drive: [
+        'Đỡ hộ cái!',
+        'Nhẹ nhàng tình cảm nha!',
+        'Tập thể dục đi bạn ơi!',
+        'Bóng tới kìa, đừng ngủ!',
+        'Giao lưu nhẹ cái nè!',
+      ],
+      dink: [
+        'Lêu lêu chạy kịp không?',
+        'Tặng trái xoài sát lưới!',
+        'Cúi xuống nhặt bóng đi cưng!',
+        'Nhẹ tựa lông hồng!',
+        'Hụt hơi chưa?',
+      ],
+      spin: [
+        'Chóng mặt chưa?',
+        'Bóng đi đường quyền nè!',
+        'Lắt léo như con lươn!',
+        'Đoán xem bóng rẽ đâu?',
+        'Tiền đình chưa bạn ơi?',
+      ],
+      smash: [
+        'Ăn chảo nè!',
+        'Né ra không u đầu!',
+        'Tắt điện nha AI!',
+        'Dán mặt xuống sân đi!',
+        'Uy lực 1000 công lực!',
+      ],
+      lob: [
+        'Ngước cổ lên trời!',
+        'Hái sao đi bạn ơi!',
+        'Bay lên nóc nhà!',
+        'Mỏi cổ chưa?',
+        'Chào tạm biệt quả bóng!',
+      ],
+      slice: [
+        'Xì lốp rồi!',
+        'Cứa nhẹ cái nè!',
+        'Bóng lăn sát đất luôn!',
+        'Cắt ngọt như dao lam!',
+        'Nảy được mới lạ!',
+      ],
     },
     aiSkill: {
-      drive: ['Đỡ hộ cái bạn ơi!', 'Tập thể dục đi bạn!', 'Nhẹ nhàng thôi nha!'],
-      dink: ['Lêu lêu chạy kịp không?', 'Tặng trái xoài sát lưới nè!', 'Lên bếp đi cưng!'],
-      spin: ['Chóng mặt chưa bạn?', 'Bóng đi đường quyền nè!', 'Lắt léo như con lươn!'],
-      smash: ['Ăn chảo nè bạn ơi!', 'Né ra không u đầu!', 'Tắt điện đi nha!'],
-      lob: ['Ngước cổ lên trời đi!', 'Hái sao đi bạn ơi!', 'Bay lên nóc nhà luôn!'],
-      slice: ['Xì lốp rồi nha!', 'Cứa nhẹ cái nè!', 'Bóng lăn như bánh xe!'],
+      drive: [
+        'Đỡ hộ cái bạn ơi!',
+        'Nhẹ nhàng tình cảm nha!',
+        'Tập thể dục đi bạn ơi!',
+        'Bóng tới kìa, đừng ngủ!',
+        'Giao lưu nhẹ cái nè!',
+      ],
+      dink: [
+        'Lêu lêu chạy kịp không?',
+        'Tặng trái xoài sát lưới!',
+        'Cúi xuống nhặt bóng đi cưng!',
+        'Nhẹ tựa lông hồng!',
+        'Hụt hơi chưa?',
+      ],
+      spin: [
+        'Chóng mặt chưa?',
+        'Bóng đi đường quyền nè!',
+        'Lắt léo như con lươn!',
+        'Đoán xem bóng rẽ đâu?',
+        'Tiền đình chưa bạn ơi?',
+      ],
+      smash: [
+        'Ăn chảo nè bạn ơi!',
+        'Né ra không u đầu!',
+        'Tắt điện đi nha!',
+        'Dán mặt xuống sân đi!',
+        'Uy lực 1000 công lực!',
+      ],
+      lob: [
+        'Ngước cổ lên trời!',
+        'Hái sao đi bạn ơi!',
+        'Bay lên nóc nhà!',
+        'Mỏi cổ chưa?',
+        'Chào tạm biệt quả bóng!',
+      ],
+      slice: [
+        'Xì lốp rồi!',
+        'Cứa nhẹ cái nè!',
+        'Bóng lăn sát đất luôn!',
+        'Cắt ngọt như dao lam!',
+        'Nảy được mới lạ!',
+      ],
     },
-    playerCounter: ['Bắt bài rồi con trai!', 'Đọc vị 100%!', 'Tuổi gì qua mặt anh!'],
-    aiCounter: ['Bắt bài rồi nha bạn!', 'AI đọc vị 100%!', 'Tuổi gì qua mặt AI!'],
-    aiTaunt: ['Gà quá bạn ơi!', 'Cần tôi chấp 1 tay không?', 'Về luyện thêm đi!', 'Dễ như ăn kẹo!'],
-    playerWinPoint: ['Quá đẳng cấp!', 'AI chỉ là cái tên!', 'Out trình hoàn toàn!'],
-  };
-
-  // Tier-2 Automatic English Fallback Voice Lines (when browser has no vi-VN voice pack)
-  const EN_TROLL_LINES = {
-    drive: ['Take that!', 'Too easy!', 'Nice try!'],
-    dink: ['Drop shot!', 'Catch this!', 'So soft!'],
-    spin: ['Dizzy yet?', 'Spinning!', 'Curve ball!'],
-    smash: ['Boom! Smash!', 'Eat this!', 'Game over!'],
-    lob: ['To the moon!', 'Look up!', 'Bye bye!'],
-    slice: ['Sliced!', 'Flat tire!', 'Cut it!'],
-    counter: ['Read you like a book!', 'Countered!'],
-    winPoint: ['Too good!'],
-    aiTaunt: ['Noob!', 'Try harder!'],
+    playerCounter: [
+      'Bắt bài rồi con trai!',
+      'Đọc vị 100%!',
+      'Tuổi gì qua mặt anh!',
+      'Đi guốc trong bụng nha!',
+      'Phản đòn cực gắt!',
+    ],
+    aiCounter: [
+      'Bắt bài rồi nha bạn!',
+      'Đọc vị 100%!',
+      'Tuổi gì qua mặt AI!',
+      'Đi guốc trong bụng nha!',
+      'Phản đòn cực gắt!',
+    ],
+    aiTaunt: [
+      'Gà quá bạn ơi!',
+      'Cần chấp 1 tay không?',
+      'Về luyện thêm đi!',
+      'Dễ như ăn kẹo!',
+      'Mạng lag hay tại tay?',
+      'Ngủ gật à?',
+    ],
+    playerWinPoint: [
+      'Quá đẳng cấp!',
+      'Out trình hoàn toàn!',
+      'Khóc đi AI ơi!',
+      'Cho xin cái tuổi!',
+      'Đỉnh nóc kịch trần!',
+    ],
   };
 
   // Athlete Customization Presets
@@ -249,8 +333,23 @@
     return dirs;
   })();
 
+  const lastTauntByList = new WeakMap();
+
   function pickRandom(list) {
     return list[Math.floor(Math.random() * list.length)];
+  }
+
+  // Remembers the previous pick per list so the exact same taunt NEVER appears twice in a row!
+  function pickRandomTaunt(list) {
+    if (!Array.isArray(list) || list.length === 0) return '';
+    if (list.length === 1) return list[0];
+    const prevIdx = lastTauntByList.get(list);
+    let idx = Math.floor(Math.random() * list.length);
+    if (idx === prevIdx) {
+      idx = (idx + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
+    }
+    lastTauntByList.set(list, idx);
+    return list[idx];
   }
 
   function getDefaultProfile() {
@@ -362,7 +461,6 @@
     MAX_RIPPLES,
     MAX_TRAIL_POINTS,
     TROLL_LINES,
-    EN_TROLL_LINES,
     PROFILE_PRESETS,
     AI_PRESETS,
     SKILLS,
@@ -371,6 +469,7 @@
 
   PB.utils = {
     pickRandom,
+    pickRandomTaunt,
     getDefaultProfile,
     loadPlayerProfile,
     savePlayerProfile,

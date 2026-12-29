@@ -66,6 +66,7 @@
 
   const {
     pickRandom,
+    pickRandomTaunt,
     getDefaultProfile,
     loadPlayerProfile,
     savePlayerProfile,
@@ -1514,7 +1515,7 @@
       spawnTrollPopup(
         char.x,
         char.y - (isTop ? 44 : 54),
-        pickRandom(TROLL_LINES.playerSkill[chosenId]),
+        pickRandomTaunt(TROLL_LINES.playerSkill[chosenId]),
         '#ffffff',
         1.04,
         isTop,
@@ -1539,7 +1540,6 @@
     state.paused = Boolean(pausedVal);
     if (state.paused) {
       clearAllMovementInputs();
-      sfx.stopSpeech();
     }
     if (pauseOverlay) pauseOverlay.classList.toggle('visible', state.paused);
     updateHUD();
@@ -1550,10 +1550,7 @@
   }
 
   function returnToMenu() {
-    // 1. Stop speech synthesis immediately
-    sfx.stopSpeech();
-
-    // 2. Disconnect any active Online P2P / BroadcastChannel room cleanly
+    // 1. Disconnect any active Online P2P / BroadcastChannel room cleanly
     if (
       state.gameType === 'online' ||
       state.online.role ||
@@ -1714,12 +1711,12 @@
       1.05
     );
 
-    // Character Troll Popup + Voice (2-tier vi-VN / en-US fallback) on Point Won / Lost!
+    // Character Troll Popup + Comedy Web Audio SFX on Point Won / Lost!
     if (playerWon) {
       spawnTrollPopup(
         state.player.x,
         state.player.y - 52,
-        pickRandom(TROLL_LINES.playerWinPoint),
+        pickRandomTaunt(TROLL_LINES.playerWinPoint),
         '#fde047',
         1.16,
         false,
@@ -1729,7 +1726,7 @@
       spawnTrollPopup(
         state.ai.x,
         state.ai.y - 44,
-        pickRandom(TROLL_LINES.aiTaunt),
+        pickRandomTaunt(TROLL_LINES.aiTaunt),
         '#fda4af',
         1.14,
         true,
@@ -1897,13 +1894,13 @@
     triggerCharDash(state.player, raw.dx, raw.dy, false);
   }
 
-  function spawnTrollPopup(x, y, text, color = '#ffffff', scale = 1.06, isAI = false, category = null) {
+  function spawnTrollPopup(x, y, text, color = '#ffffff', scale = 1.06, isAI = false, category = 'drive') {
     spawnPopup(x, y, text, color, scale, {
       bouncy: true,
       speaker: isAI ? 'ai' : 'player',
     });
-    sfx.speakTroll(text, isAI, category);
-    queueNetSfx('troll', [text, !isAI, category]);
+    sfx.playTrollSound(category);
+    queueNetSfx('trollSfx', [category]);
   }
 
   function spawnPopup(x, y, text, color = '#ffffff', scale = 1, options = {}) {
@@ -3140,7 +3137,7 @@
         else if (ev.k === 'point') sfx.playPointSound(...ev.a);
         else if (ev.k === 'counter') sfx.playCounterChime();
         else if (ev.k === 'whoosh') sfx.playSwingWhoosh(...ev.a);
-        else if (ev.k === 'troll') sfx.speakTroll(...ev.a);
+        else if (ev.k === 'trollSfx') sfx.playTrollSound(...ev.a);
       }
     }
 
@@ -3304,9 +3301,7 @@
 
   soundToggleBtn.addEventListener('click', () => {
     sfx.enabled = !sfx.enabled;
-    if (!sfx.enabled) {
-      sfx.stopSpeech();
-    } else {
+    if (sfx.enabled) {
       sfx.ensureContext();
     }
     soundToggleBtn.textContent = sfx.enabled ? '🔊' : '🔇';
@@ -3621,17 +3616,17 @@
     if (isMisfire) {
       spawnPopup(b.x, b.y + popYOff, misfireTag, '#f87171', 1.04);
       if (isTop) {
-        spawnTrollPopup(state.player.x, state.player.y - 52, pickRandom(TROLL_LINES.playerWinPoint), '#fde047', 1.1, false, 'winPoint');
+        spawnTrollPopup(state.player.x, state.player.y - 52, pickRandomTaunt(TROLL_LINES.playerWinPoint), '#fde047', 1.1, false, 'winPoint');
       } else if (isDuelLike()) {
-        spawnTrollPopup(state.ai.x, state.ai.y - 44, pickRandom(TROLL_LINES.aiTaunt), '#fda4af', 1.12, true, 'aiTaunt');
+        spawnTrollPopup(state.ai.x, state.ai.y - 44, pickRandomTaunt(TROLL_LINES.aiTaunt), '#fda4af', 1.12, true, 'quack');
       }
     } else if (matchup.status === 'counter') {
-      spawnTrollPopup(char.x, char.y + headYOff, pickRandom(TROLL_LINES.playerCounter), '#fde047', 1.24, isTop, 'counter');
+      spawnTrollPopup(char.x, char.y + headYOff, pickRandomTaunt(TROLL_LINES.playerCounter), '#fde047', 1.24, isTop, 'counter');
       spawnPopup(b.x, b.y + (isTop ? 22 : -22), `${matchup.label}${pctTag} (+40%⚡)`, '#4ade80', 1.0);
     } else if (matchup.status === 'mismatch') {
       spawnPopup(b.x, b.y + popYOff, matchup.label, '#fbbf24', 1.02);
       if (!isTop && isDuelLike() && Math.random() < 0.7) {
-        spawnTrollPopup(state.ai.x, state.ai.y - 44, pickRandom(TROLL_LINES.aiTaunt), '#fda4af', 1.08, true, 'aiTaunt');
+        spawnTrollPopup(state.ai.x, state.ai.y - 44, pickRandomTaunt(TROLL_LINES.aiTaunt), '#fda4af', 1.08, true, 'quack');
       }
     } else {
       if (skillId === 'smash') {
@@ -3651,7 +3646,7 @@
       }
 
       if (Math.random() < 0.7 && TROLL_LINES.playerSkill[skillId]) {
-        spawnTrollPopup(char.x, char.y + headYOff, pickRandom(TROLL_LINES.playerSkill[skillId]), skill.color, 1.06, isTop, skillId);
+        spawnTrollPopup(char.x, char.y + headYOff, pickRandomTaunt(TROLL_LINES.playerSkill[skillId]), skill.color, 1.06, isTop, skillId);
       }
     }
 
@@ -4324,23 +4319,23 @@
     } else if (isPopUp) {
       spawnPopup(ai.x, ai.y + 38, 'BÓNG CAO! BẤM E SMASH!', '#fb923c', 0.94);
     } else if (aiMatchup.status === 'counter') {
-      // AI Counter Troll Popup + Voice right above AI's head!
+      // AI Counter Troll Popup + Comedy SFX right above AI's head!
       spawnTrollPopup(
         ai.x,
         ai.y - 44,
-        pickRandom(TROLL_LINES.aiCounter),
+        pickRandomTaunt(TROLL_LINES.aiCounter),
         '#fde047',
         1.2,
         true,
         'counter'
       );
     } else {
-      // AI Skill Troll Popup + Voice (70% chance) right above AI's head!
+      // AI Skill Troll Popup + Comedy SFX (70% chance) right above AI's head!
       if (Math.random() < 0.7 && TROLL_LINES.aiSkill[aiSkillId]) {
         spawnTrollPopup(
           ai.x,
           ai.y - 44,
-          pickRandom(TROLL_LINES.aiSkill[aiSkillId]),
+          pickRandomTaunt(TROLL_LINES.aiSkill[aiSkillId]),
           '#fda4af',
           1.04,
           true,
@@ -6738,8 +6733,11 @@
         bounceScale = 0.65 + Math.sin(t * Math.PI * 0.85) * 0.58;
       }
 
-      // Always keep Troll Popups UPRIGHT & floating UPWARD even on Guest's 180° mirrored screen!
-      const px = Math.max(118, Math.min(LOGICAL_W - 118, viewX(pop.x)));
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.font = `800 ${Math.round(15.5 * pop.scale)}px "Segoe UI", system-ui, sans-serif`;
+      const halfW = Math.min(LOGICAL_W * 0.45, ctx.measureText(pop.text).width * 0.5 * bounceScale);
+      const px = Math.max(halfW + 14, Math.min(LOGICAL_W - halfW - 14, viewX(pop.x)));
       let py;
       if (mirrored) {
         if (pop.speaker === 'player') {
@@ -6755,16 +6753,14 @@
         py = pop.y;
       }
 
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, alpha);
       ctx.translate(px, py);
       ctx.scale(bounceScale, bounceScale);
-      ctx.font = `800 ${Math.round(15.5 * pop.scale)}px "Segoe UI", system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = 4.6;
-      ctx.strokeStyle = '#000000';
+      ctx.miterLimit = 2;
+      ctx.lineWidth = 4.8;
+      ctx.strokeStyle = 'rgba(7, 13, 22, 0.96)';
       ctx.strokeText(pop.text, 0, 0);
       ctx.fillStyle = pop.color;
       ctx.fillText(pop.text, 0, 0);
