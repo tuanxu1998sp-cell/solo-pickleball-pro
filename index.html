@@ -6,8 +6,13 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
+  <meta name="theme-color" content="#0b1623" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Solo Pickleball Pro — 2 Characters, Stamina &amp; QWERF</title>
-  <link rel="stylesheet" href="style.css?v=online1" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="style.css?v=pro2" />
 </head>
 <body>
   <div class="app-shell">
@@ -47,11 +52,15 @@
       </div>
 
       <div class="hud-actions">
+        <span id="onlinePingBadge" class="ping-badge hidden" title="Độ trễ mạng Online P2P">📶 P2P</span>
         <button id="modeToggleBtn" class="icon-btn btn-accent" type="button" title="Chuyển chế độ chơi">
           ⚔️ 1v1 vs AI
         </button>
         <button id="rulesToggleBtn" class="icon-btn btn-rules active" type="button" title="Bật/Tắt luật chuẩn (Kitchen, 2 nảy, lưới)" aria-pressed="true">
           ⚖️ Luật Chuẩn: BẬT
+        </button>
+        <button id="pauseBtn" class="icon-btn hidden" type="button" title="Tạm dừng trận đấu (Phím P / Esc)">
+          ⏸
         </button>
         <button id="soundToggle" class="icon-btn" type="button" title="Bật/Tắt âm thanh" aria-pressed="true">
           🔊
@@ -94,9 +103,9 @@
           </div>
         </div>
 
-        <!-- 4-Direction Movement Pad (Arrow Keys + Mobile Touch) -->
+        <!-- 4-Direction / 360° Slide Movement Pad + Quick Dash Center + Smart Toggles -->
         <div class="dpad-zone">
-          <div class="dpad" role="group" aria-label="4 nút di chuyển nhân vật">
+          <div class="dpad" id="dpadPad" role="group" aria-label="Điều khiển di chuyển 360 độ và Lướt nhanh">
             <button class="dpad-btn dpad-up" type="button" data-move="up" aria-label="Di chuyển lên">
               <span class="dpad-arrow">▲</span>
               <span class="dpad-key">↑</span>
@@ -105,7 +114,10 @@
               <span class="dpad-arrow">◀</span>
               <span class="dpad-key">←</span>
             </button>
-            <div class="dpad-center" aria-hidden="true">CHẠY</div>
+            <button class="dpad-center dpad-dash-btn" id="dashBtn" type="button" title="Lướt nhanh cứu bóng (Shift / Nhấn đúp phím mũi tên)" aria-label="Lướt nhanh cứu bóng">
+              <span class="dash-icon">⚡</span>
+              <span class="dash-label">LƯỚT</span>
+            </button>
             <button class="dpad-btn dpad-right" type="button" data-move="right" aria-label="Di chuyển phải">
               <span class="dpad-arrow">▶</span>
               <span class="dpad-key">→</span>
@@ -115,13 +127,20 @@
               <span class="dpad-key">↓</span>
             </button>
           </div>
-          <button id="autoChaseBtn" class="auto-chase-btn" type="button" aria-pressed="false" title="Tự động chạy đón bóng thông minh">
-            🧲 Tự đón bóng: TẮT
-          </button>
+          <div class="move-toggles-row">
+            <button id="autoChaseBtn" class="auto-chase-btn" type="button" aria-pressed="false" title="Tự động chạy đón bóng thông minh (Phím C)">
+              🧲 Tự đón (C): TẮT
+            </button>
+            <button id="moveGuideBtn" class="auto-chase-btn guide-toggle-btn active" type="button" aria-pressed="true" title="Bật/Tắt mũi tên chỉ dẫn di chuyển trên sân (Phím H)">
+              💡 Chỉ dẫn (H): BẬT
+            </button>
+          </div>
         </div>
 
-        <div class="aim-tip-card">
-          🎯 Tự động nhắm điểm rơi thông minh theo từng Skill (giữ <strong>A/D</strong> hoặc <strong>←/→</strong> để ưu tiên góc)
+        <div class="aim-tip-card move-guide-card">
+          <div class="mg-row"><kbd>↑↓←→</kbd> / <strong>Kéo trượt D-Pad 360°</strong>: Chạy mượt 8 hướng</div>
+          <div class="mg-row"><kbd>Shift</kbd> / <strong>⚡ LƯỚT</strong>: Bước lướt cứu bóng xa (-12⚡)</div>
+          <div class="mg-row"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> lúc đánh: <strong>Bẻ góc trái / phải</strong> <em>(W là Xoáy)</em></div>
         </div>
 
         <!-- Live Ball Height Sensor -->
@@ -176,10 +195,12 @@
               <div class="controls-grid">
                 <div class="control-item">
                   <span class="key-pill">↑ ↓ ← →</span>
-                  <span>Di chuyển nhân vật</span> •
-                  <span class="key-pill">A / D</span>
-                  <span>Ưu tiên bẻ góc trái / phải</span>
-                  <p>Hết thể lực nhân vật sẽ chạy chậm, cứu bóng không kịp &amp; dễ hỏng skill!</p>
+                  <span>Chạy 8 hướng</span> •
+                  <span class="key-pill">Shift</span>
+                  <span>Lướt nhanh cứu bóng</span> •
+                  <span class="key-pill">C</span>
+                  <span>Tự đón bóng</span>
+                  <p>Trên điện thoại có thể <strong>kéo trượt 360° trên D-Pad</strong> &amp; bấm nút giữa <strong>⚡ LƯỚT</strong>. Giữ <strong>A/D</strong> hoặc <strong>←/→</strong> lúc đánh để bẻ góc. <em>(Lưu ý: phím W là skill Bóng Xoáy!)</em></p>
                 </div>
                 <div class="control-item">
                   <span class="key-pill">Space</span>
@@ -188,7 +209,7 @@
                   <span class="key-pill">E Smash</span>
                   <span class="key-pill">R Lob</span>
                   <span class="key-pill">F Slice</span>
-                  <p><strong>Đè giữ phím càng lâu lực skill càng mạnh!</strong> Dùng được cả lúc <strong>giao bóng</strong> lẫn trong pha bóng.</p>
+                  <p><strong>Đè giữ phím càng lâu lực skill càng mạnh!</strong> Theo dõi <strong>mũi tên chỉ dẫn trên sân</strong> (phím <strong>H</strong>) để vào đúng tầm đánh &amp; tránh lỗi Kitchen.</p>
                 </div>
               </div>
 
@@ -337,6 +358,26 @@
             </div>
           </div>
 
+          <!-- Pause Overlay (Offline 1v1 vs AI & Wall Drill) -->
+          <div id="pauseOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+            <div class="overlay-card pause-card">
+              <div class="badge">TRẬN ĐẤU ĐANG TẠM DỪNG</div>
+              <h2 id="pauseTitle">Tạm Dừng</h2>
+              <p class="overlay-desc">
+                Game tự động tạm dừng khi bạn chuyển tab để không bị mất điểm oan.
+              </p>
+              <div class="start-actions">
+                <button id="pauseRestartBtn" class="secondary-btn" type="button">
+                  ↻ Chơi lại
+                </button>
+                <button id="resumeBtn" class="primary-btn" type="button">
+                  ▶ Tiếp tục thi đấu
+                </button>
+              </div>
+              <p class="hint-small">Phím tắt: <kbd>P</kbd> hoặc <kbd>Esc</kbd> để tạm dừng / tiếp tục</p>
+            </div>
+          </div>
+
           <!-- Game Over / Match Result Overlay -->
           <div id="gameOverOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle">
             <div class="overlay-card">
@@ -352,6 +393,25 @@
                 <div class="result-box result-best">
                   <span class="result-label">Kỷ lục Rally</span>
                   <strong class="result-num" id="finalHighScore">0</strong>
+                </div>
+              </div>
+
+              <div class="match-stats-grid" id="matchStatsGrid" aria-label="Thống kê trận đấu">
+                <div class="mstat-item">
+                  <span class="mstat-label">🛡️ Counter chuẩn</span>
+                  <strong class="mstat-val" id="statCounters">0</strong>
+                </div>
+                <div class="mstat-item">
+                  <span class="mstat-label">🔥 Cú Smash</span>
+                  <strong class="mstat-val" id="statSmashes">0</strong>
+                </div>
+                <div class="mstat-item">
+                  <span class="mstat-label">📊 Rally TB</span>
+                  <strong class="mstat-val" id="statAvgRally">0</strong>
+                </div>
+                <div class="mstat-item">
+                  <span class="mstat-label">⚠️ Lỗi luật</span>
+                  <strong class="mstat-val" id="statFaults">0</strong>
                 </div>
               </div>
 
@@ -453,6 +513,10 @@
   </div>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="game.js?v=online1"></script>
+  <script src="js/constants.js?v=pro2"></script>
+  <script src="js/audio.js?v=pro2"></script>
+  <script src="js/court-cache.js?v=pro2"></script>
+  <script src="js/vfx.js?v=pro2"></script>
+  <script src="game.js?v=pro2"></script>
 </body>
 </html>

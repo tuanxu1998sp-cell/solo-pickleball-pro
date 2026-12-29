@@ -402,16 +402,67 @@ button {
 .dpad-down { grid-column: 2; grid-row: 3; }
 
 .dpad-center {
+  appearance: none;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px dashed rgba(255, 255, 255, 0.14);
+  background: rgba(216, 248, 61, 0.12);
+  border: 1px solid rgba(216, 248, 61, 0.38);
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-size: 0.6rem;
+  gap: 0;
+  font-size: 0.56rem;
   font-weight: 800;
-  letter-spacing: 0.07em;
-  color: var(--text-muted);
+  letter-spacing: 0.05em;
+  color: var(--accent-lime);
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 0.08s ease, background 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+}
+
+.dpad-dash-btn:hover {
+  background: rgba(216, 248, 61, 0.24);
+  box-shadow: 0 0 12px rgba(216, 248, 61, 0.35);
+}
+
+.dpad-dash-btn:active,
+.dpad-dash-btn.dashing {
+  transform: scale(0.93);
+  background: rgba(251, 146, 60, 0.32);
+  border-color: #fb923c;
+  color: #fff7ed;
+  box-shadow: 0 0 14px rgba(251, 146, 60, 0.6);
+}
+
+.dpad-dash-btn.cooldown {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}
+
+.dash-icon { font-size: 0.78rem; line-height: 1; }
+.dash-label { font-size: 0.52rem; line-height: 1.05; }
+
+.dpad.sliding {
+  outline: 1.5px solid rgba(56, 189, 248, 0.48);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+.move-toggles-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.move-toggles-row .auto-chase-btn {
+  padding: 5px 4px;
+  font-size: 0.62rem;
+}
+
+.guide-toggle-btn.active {
+  background: rgba(216, 248, 61, 0.16);
+  border-color: rgba(216, 248, 61, 0.55);
+  color: #ecff70;
 }
 
 .dpad-arrow { font-size: 0.82rem; line-height: 1; }
@@ -423,12 +474,43 @@ button {
   border-radius: 10px;
   background: rgba(56, 189, 248, 0.09);
   border: 1px solid rgba(56, 189, 248, 0.25);
-  font-size: 0.67rem;
-  line-height: 1.35;
+  font-size: 0.66rem;
+  line-height: 1.38;
   color: var(--text-muted);
 }
 
 .aim-tip-card strong { color: var(--text-main); }
+
+.move-guide-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.move-guide-card .mg-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.move-guide-card kbd {
+  display: inline-block;
+  padding: 1px 4.5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.6rem;
+  font-weight: 800;
+}
+
+.move-guide-card em {
+  font-style: normal;
+  color: #c084fc;
+  font-weight: 700;
+}
 
 /* Height Sensor Card */
 .height-card {
@@ -1387,12 +1469,17 @@ kbd {
   }
 
   .dpad-center {
-    font-size: 0.56rem;
+    font-size: 0.54rem;
+  }
+
+  .move-toggles-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
   }
 
   .auto-chase-btn {
-    font-size: 0.64rem;
-    padding: 5px 4px;
+    font-size: 0.58rem;
+    padding: 5px 3px;
     border-radius: 8px;
   }
 
@@ -1541,5 +1628,94 @@ kbd {
 
   .mirror-note {
     font-size: 0.64rem;
+  }
+}
+
+/* =========================================================================
+   ONLINE PING BADGE, PAUSE OVERLAY & MATCH STATS GRID
+   ========================================================================= */
+.ping-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.ping-badge.hidden,
+.icon-btn.hidden {
+  display: none;
+}
+
+.ping-badge.ping-good {
+  border-color: rgba(74, 222, 128, 0.6);
+  color: #86efac;
+  background: rgba(20, 83, 45, 0.42);
+}
+
+.ping-badge.ping-warn {
+  border-color: rgba(251, 191, 36, 0.65);
+  color: #fde68a;
+  background: rgba(120, 53, 15, 0.42);
+}
+
+.ping-badge.ping-bad {
+  border-color: rgba(248, 113, 113, 0.72);
+  color: #fecaca;
+  background: rgba(127, 29, 29, 0.45);
+}
+
+.pause-card {
+  max-width: 390px;
+}
+
+.match-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.mstat-item {
+  padding: 7px 5px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.mstat-label {
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.mstat-val {
+  font-size: 0.96rem;
+  font-weight: 900;
+  color: var(--accent-lime);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+  .match-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+  }
+
+  .ping-badge {
+    padding: 3px 6px;
+    font-size: 0.62rem;
   }
 }

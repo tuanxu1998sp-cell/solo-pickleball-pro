@@ -1,0 +1,18 @@
+{
+  "name": "Solo Pickleball Pro 2D",
+  "short_name": "Pickleball Pro",
+  "description": "Game Pickleball 2D đối kháng 1v1 vs AI, Online 2P Camera Mirror 180° và Đánh Tường với bộ kỹ năng QWERF & luật chuẩn.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1623",
+  "theme_color": "#0b1623",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

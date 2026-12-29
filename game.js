@@ -2,260 +2,76 @@
   'use strict';
 
   // =========================================================================
-  // CONSTANTS & COURT GEOMETRY (Logical: 640 x 860)
-  // 2 Full Top-Down Characters + Shared Stamina Economy + Q W E R F + Space
-  // 4-Arrow Movement + Mouse/Keyboard Aiming + Skill Counter-Play + Pro Rules
+  // MODULAR IMPORTS (Loaded from js/constants.js, js/audio.js, js/court-cache.js, js/vfx.js)
   // =========================================================================
-  const LOGICAL_W = 640;
-  const LOGICAL_H = 860;
-  const CENTER_X = LOGICAL_W / 2; // 320
+  const PB = window.PB;
+  const C = PB.CONSTANTS;
+  const {
+    LOGICAL_W,
+    LOGICAL_H,
+    CENTER_X,
+    COURT_W,
+    COURT_LEFT,
+    COURT_RIGHT,
+    COURT_TOP,
+    COURT_BOTTOM,
+    COURT_H,
+    NET_Y,
+    NVZ_DEPTH,
+    TOP_NVZ_Y,
+    BOT_NVZ_Y,
+    WALL_TOP,
+    WALL_HEIGHT,
+    WALL_BOTTOM,
+    WALL_COURT_W,
+    WALL_COURT_LEFT,
+    WALL_COURT_RIGHT,
+    WALL_COURT_BOTTOM,
+    WALL_NVZ_Y,
+    PADDLE_BLADE_W,
+    PADDLE_BLADE_H,
+    PADDLE_HANDLE_W,
+    PADDLE_HANDLE_H,
+    GRAVITY,
+    BALL_RADIUS,
+    GROUND_RESTITUTION,
+    GROUND_FRICTION,
+    AIR_DRAG,
+    MAX_ALLOWED_BOUNCES,
+    WIN_SCORE,
+    NET_FAULT_Z,
+    NET_CORD_Z,
+    HEIGHT_SMASH_Z,
+    HEIGHT_LOW_Z,
+    MAX_STAMINA,
+    STAMINA_REGEN_IDLE,
+    STAMINA_DRAIN_RUN,
+    STAMINA_REGEN_DELAY,
+    PLAYER_BASE_SPEED,
+    DASH_STAMINA_COST,
+    DASH_MIN_STAMINA,
+    DASH_DURATION,
+    DASH_COOLDOWN,
+    DASH_SPEED_MULT,
+    MAX_POPUPS,
+    MAX_PARTICLES,
+    MAX_RIPPLES,
+    MAX_TRAIL_POINTS,
+    TROLL_LINES,
+    PROFILE_PRESETS,
+    AI_PRESETS,
+    SKILLS,
+    PICKLEBALL_HOLES,
+  } = C;
 
-  // Full 1v1 Court
-  const COURT_W = 396;
-  const COURT_LEFT = (LOGICAL_W - COURT_W) / 2; // 122
-  const COURT_RIGHT = COURT_LEFT + COURT_W; // 518
-  const COURT_TOP = 54;
-  const COURT_BOTTOM = 806;
-  const COURT_H = COURT_BOTTOM - COURT_TOP; // 752
-  const NET_Y = (COURT_TOP + COURT_BOTTOM) / 2; // 430
-  const NVZ_DEPTH = 120; // 7 ft Non-Volley Zone (Kitchen) each side of net
-  const TOP_NVZ_Y = NET_Y - NVZ_DEPTH; // 310
-  const BOT_NVZ_Y = NET_Y + NVZ_DEPTH; // 550
-
-  // Wall Drill mode
-  const WALL_TOP = 18;
-  const WALL_HEIGHT = 56;
-  const WALL_BOTTOM = WALL_TOP + WALL_HEIGHT; // 74
-  const WALL_COURT_W = 460;
-  const WALL_COURT_LEFT = (LOGICAL_W - WALL_COURT_W) / 2; // 90
-  const WALL_COURT_RIGHT = WALL_COURT_LEFT + WALL_COURT_W; // 550
-  const WALL_COURT_BOTTOM = 670;
-  const WALL_NVZ_Y = WALL_BOTTOM + 186; // 260
-
-  // Realistic Paddle Dimensions (8" x 11" blade + 5" handle relative to 20px ball)
-  const PADDLE_BLADE_W = 38;
-  const PADDLE_BLADE_H = 52;
-  const PADDLE_HANDLE_W = 8.5;
-  const PADDLE_HANDLE_H = 22;
-
-  // Physics & Rules
-  const GRAVITY = 1240;
-  const BALL_RADIUS = 10;
-  const GROUND_RESTITUTION = 0.72;
-  const GROUND_FRICTION = 0.94;
-  const AIR_DRAG = 0.996;
-  const MAX_ALLOWED_BOUNCES = 2;
-  const WIN_SCORE = 11;
-
-  // Net & Height Thresholds
-  const NET_FAULT_Z = 22;
-  const NET_CORD_Z = 36;
-  const HEIGHT_SMASH_Z = 66;
-  const HEIGHT_LOW_Z = 28;
-
-  // Stamina Economy Constants
-  const MAX_STAMINA = 100;
-  const STAMINA_REGEN_IDLE = 21; // per sec when standing/recovering
-  const STAMINA_DRAIN_RUN = 16; // per sec when actively running
-  const STAMINA_REGEN_DELAY = 0.32; // brief delay after burning stamina on a shot or sprint
-  const PLAYER_BASE_SPEED = 450;
-
-  const MAX_POPUPS = 3;
-  const MAX_PARTICLES = 90; // Hard cap for smooth 60FPS on mobile devices
-  const MAX_RIPPLES = 24;
-  const MAX_TRAIL_POINTS = 22;
-
-  // Troll Text Popups (Cà khịa cho cả Người chơi & Đối thủ AI!)
-  const TROLL_LINES = {
-    playerSkill: {
-      drive: ['Đỡ hộ cái!', 'Nhẹ nhàng thôi nha!', 'Tập thể dục đi AI!'],
-      dink: ['Lêu lêu chạy kịp không?', 'Tặng trái xoài nè!', 'Sát lưới luôn nha cưng!'],
-      spin: ['Chóng mặt chưa?', 'Bóng đi đường quyền nè!', 'Lắt léo như con lươn!'],
-      smash: ['Ăn chảo nè!', 'Né ra không u đầu!', 'Tắt điện nha AI!'],
-      lob: ['Ngước cổ lên trời!', 'Hái sao đi bạn ơi!', 'Bay lên nóc nhà!'],
-      slice: ['Xì lốp rồi!', 'Cứa nhẹ cái nè!', 'Bóng lăn như bánh xe!'],
-    },
-    aiSkill: {
-      drive: ['Đỡ hộ cái bạn ơi!', 'Tập thể dục đi bạn!', 'Nhẹ nhàng thôi nha!'],
-      dink: ['Lêu lêu chạy kịp không?', 'Tặng trái xoài sát lưới nè!', 'Lên bếp đi cưng!'],
-      spin: ['Chóng mặt chưa bạn?', 'Bóng đi đường quyền nè!', 'Lắt léo như con lươn!'],
-      smash: ['Ăn chảo nè bạn ơi!', 'Né ra không u đầu!', 'Tắt điện đi nha!'],
-      lob: ['Ngước cổ lên trời đi!', 'Hái sao đi bạn ơi!', 'Bay lên nóc nhà luôn!'],
-      slice: ['Xì lốp rồi nha!', 'Cứa nhẹ cái nè!', 'Bóng lăn như bánh xe!'],
-    },
-    playerCounter: ['Bắt bài rồi con trai!', 'Đọc vị 100%!', 'Tuổi gì qua mặt anh!'],
-    aiCounter: ['Bắt bài rồi nha bạn!', 'AI đọc vị 100%!', 'Tuổi gì qua mặt AI!'],
-    aiTaunt: ['Gà quá bạn ơi!', 'Cần tôi chấp 1 tay không?', 'Về luyện thêm đi!', 'Dễ như ăn kẹo!'],
-    playerWinPoint: ['Quá đẳng cấp!', 'AI chỉ là cái tên!', 'Out trình hoàn toàn!'],
-  };
-
-  function pickRandom(list) {
-    return list[Math.floor(Math.random() * list.length)];
-  }
-
-  const HIGH_SCORE_KEY = 'solo_pickleball_2d_high_score_v1';
-  const PROFILE_STORAGE_KEY = 'solo_pickleball_profile_v1';
-
-  // Athlete Customization Presets (6 Jerseys, 4 Headgear, 4 Skin Tones, 5 Paddle Face Colors)
-  const PROFILE_PRESETS = {
-    jersey: {
-      neon_green: { fill: '#22c55e', stroke: '#15803d', stripe: 'rgba(255, 255, 255, 0.85)' },
-      crimson: { fill: '#b91c1c', stroke: '#7f1d1d', stripe: 'rgba(255, 255, 255, 0.85)' },
-      blue: { fill: '#0284c7', stroke: '#075985', stripe: 'rgba(255, 255, 255, 0.85)' },
-      orange: { fill: '#ea580c', stroke: '#9a3412', stripe: 'rgba(255, 255, 255, 0.85)' },
-      white: { fill: '#f1f5f9', stroke: '#94a3b8', stripe: 'rgba(15, 23, 42, 0.55)' },
-      black: { fill: '#18181b', stroke: '#52525b', stripe: 'rgba(229, 255, 92, 0.88)' },
-    },
-    skin: {
-      light: '#fde2c8',
-      medium: '#f1c29b',
-      tan: '#c98a5b',
-      deep: '#8d5524',
-    },
-    headgear: ['black_hair', 'blonde_hair', 'white_cap', 'headband'],
-    paddle: {
-      lime: { top: '#ecff70', mid: '#d8f83d', bot: '#9cc210', dot: '#0f172a' },
-      cyan: { top: '#7dd3fc', mid: '#38bdf8', bot: '#0284c7', dot: '#ffffff' },
-      pink: { top: '#f9a8d4', mid: '#f472b6', bot: '#db2777', dot: '#ffffff' },
-      carbon: { top: '#0f172a', mid: '#1e334d', bot: '#0c1524', dot: '#e5ff5c' },
-      purple: { top: '#c084fc', mid: '#a855f7', bot: '#7e22ce', dot: '#ffffff' },
-    },
-  };
-
-  function getDefaultProfile() {
-    return {
-      name: 'Bạn',
-      jersey: 'blue',
-      headgear: 'white_cap',
-      skin: 'medium',
-      paddle: 'carbon',
-    };
-  }
-
-  function loadPlayerProfile() {
-    const def = getDefaultProfile();
-    try {
-      const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
-      if (!raw) return def;
-      const parsed = JSON.parse(raw);
-      const cleanName =
-        typeof parsed.name === 'string' && parsed.name.trim().length > 0
-          ? parsed.name.trim().slice(0, 16)
-          : def.name;
-      return {
-        name: cleanName,
-        jersey: PROFILE_PRESETS.jersey[parsed.jersey] ? parsed.jersey : def.jersey,
-        headgear: PROFILE_PRESETS.headgear.includes(parsed.headgear) ? parsed.headgear : def.headgear,
-        skin: PROFILE_PRESETS.skin[parsed.skin] ? parsed.skin : def.skin,
-        paddle: PROFILE_PRESETS.paddle[parsed.paddle] ? parsed.paddle : def.paddle,
-      };
-    } catch {
-      return def;
-    }
-  }
-
-  function savePlayerProfile(profile) {
-    try {
-      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
-    } catch {
-      // ignore storage restrictions
-    }
-  }
-
-  // AI Difficulty Presets (AI also has real Stamina + footwork inertia!)
-  const AI_PRESETS = {
-    easy: {
-      speed: 270,
-      accel: 1200,
-      reactionDelay: 0.14,
-      aimError: 50,
-      counterIQ: 0.35,
-      returnPace: 0.88,
-      popUpChance: 0.3,
-    },
-    medium: {
-      speed: 365,
-      accel: 1750,
-      reactionDelay: 0.08,
-      aimError: 24,
-      counterIQ: 0.65,
-      returnPace: 1.0,
-      popUpChance: 0.2,
-    },
-    hard: {
-      speed: 445,
-      accel: 2300,
-      reactionDelay: 0.03,
-      aimError: 10,
-      counterIQ: 0.88,
-      returnPace: 1.12,
-      popUpChance: 0.12,
-    },
-  };
-
-  // 6 Authentic Pickleball Skills (Q W E R F + Space) — Powered by Stamina (NO MOBA cooldowns!)
-  const SKILLS = {
-    drive: {
-      id: 'drive',
-      keyLabel: 'Space',
-      label: 'Đánh Thường',
-      color: '#e5ff5c',
-      cost: 8,
-      speedMult: 1.0,
-      curveAccel: 0,
-      soundPitch: 460,
-    },
-    dink: {
-      id: 'dink',
-      keyLabel: 'Q',
-      label: 'Bỏ Nhỏ (Dink)',
-      color: '#38bdf8',
-      cost: 4,
-      speedMult: 0.64,
-      curveAccel: 0,
-      soundPitch: 350,
-    },
-    spin: {
-      id: 'spin',
-      keyLabel: 'W',
-      label: 'Bóng Xoáy',
-      color: '#c084fc',
-      cost: 18,
-      speedMult: 1.06,
-      curveAccel: 490,
-      soundPitch: 540,
-    },
-    smash: {
-      id: 'smash',
-      keyLabel: 'E',
-      label: 'Đập Smash',
-      color: '#fb923c',
-      cost: 28,
-      speedMult: 1.44,
-      curveAccel: 0,
-      soundPitch: 660,
-    },
-    lob: {
-      id: 'lob',
-      keyLabel: 'R',
-      label: 'Lob Bổng',
-      color: '#34d399',
-      cost: 18,
-      speedMult: 0.62,
-      curveAccel: 0,
-      soundPitch: 390,
-    },
-    slice: {
-      id: 'slice',
-      keyLabel: 'F',
-      label: 'Cắt Slice',
-      color: '#f472b6',
-      cost: 14,
-      speedMult: 0.94,
-      curveAccel: 140,
-      soundPitch: 510,
-    },
-  };
+  const {
+    pickRandom,
+    getDefaultProfile,
+    loadPlayerProfile,
+    savePlayerProfile,
+    loadHighScore,
+    saveHighScore,
+  } = PB.utils;
 
   // =========================================================================
   // DOM REFERENCES
@@ -276,7 +92,12 @@
 
   const modeToggleBtn = document.getElementById('modeToggleBtn');
   const rulesToggleBtn = document.getElementById('rulesToggleBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const onlinePingBadge = document.getElementById('onlinePingBadge');
   const startOverlay = document.getElementById('startOverlay');
+  const pauseOverlay = document.getElementById('pauseOverlay');
+  const resumeBtn = document.getElementById('resumeBtn');
+  const pauseRestartBtn = document.getElementById('pauseRestartBtn');
   const gameOverOverlay = document.getElementById('gameOverOverlay');
   const startBtn = document.getElementById('startBtn');
   const playAgainBtn = document.getElementById('playAgainBtn');
@@ -287,6 +108,9 @@
   const pickOnlineBtn = document.getElementById('pickOnlineBtn');
   const pickWallBtn = document.getElementById('pickWallBtn');
   const autoChaseBtn = document.getElementById('autoChaseBtn');
+  const moveGuideBtn = document.getElementById('moveGuideBtn');
+  const dpadPadEl = document.getElementById('dpadPad');
+  const dashBtn = document.getElementById('dashBtn');
   const difficultyBox = document.getElementById('difficultyBox');
   const diffButtons = Array.from(document.querySelectorAll('.diff-btn'));
   const heightZoneBadgeEl = document.getElementById('heightZoneBadge');
@@ -336,6 +160,10 @@
   const finalRallyEl = document.getElementById('finalRally');
   const finalHighScoreEl = document.getElementById('finalHighScore');
   const newRecordBanner = document.getElementById('newRecordBanner');
+  const statCountersEl = document.getElementById('statCounters');
+  const statSmashesEl = document.getElementById('statSmashes');
+  const statFaultsEl = document.getElementById('statFaults');
+  const statAvgRallyEl = document.getElementById('statAvgRally');
 
   const dpadButtons = {
     up: document.querySelector('[data-move="up"]'),
@@ -354,222 +182,30 @@
   };
 
   // =========================================================================
-  // AUDIO ENGINE (Procedural Web Audio API)
+  // AUDIO ENGINE (Imported from js/audio.js)
   // =========================================================================
-  class SoundFX {
-    constructor() {
-      this.ctx = null;
-      this.enabled = true;
-    }
-
-    ensureContext() {
-      if (!this.enabled) return null;
-      if (!this.ctx) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) this.ctx = new AudioCtx();
-      }
-      if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
-      }
-      return this.ctx;
-    }
-
-    playPaddleHit(isSweetSpot, combo, skillId = 'drive', isAI = false, megaSmash = false, misfire = false) {
-      const c = this.ensureContext();
-      if (!c) return;
-      const now = c.currentTime;
-      const skill = SKILLS[skillId] || SKILLS.drive;
-
-      const osc = c.createOscillator();
-      const gain = c.createGain();
-      const pitchBoost = Math.min(combo * 9, 130);
-      const baseFreq = misfire
-        ? 190
-        : (isAI ? skill.soundPitch * 0.88 : skill.soundPitch) +
-          (megaSmash ? 150 : isSweetSpot ? 90 : 0) +
-          pitchBoost;
-
-      osc.type = misfire ? 'sawtooth' : skillId === 'smash' ? 'sawtooth' : skillId === 'slice' ? 'sine' : 'triangle';
-      osc.frequency.setValueAtTime(baseFreq, now);
-      osc.frequency.exponentialRampToValueAtTime(
-        misfire ? 90 : skillId === 'dink' ? 190 : skillId === 'lob' ? 540 : 135,
-        now + (megaSmash ? 0.13 : 0.085)
-      );
-
-      gain.gain.setValueAtTime(megaSmash ? 0.42 : misfire ? 0.22 : isSweetSpot ? 0.32 : 0.24, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + (megaSmash ? 0.14 : 0.095));
-
-      osc.connect(gain);
-      gain.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + (megaSmash ? 0.15 : 0.1));
-
-      if (!misfire) {
-        const clickOsc = c.createOscillator();
-        const clickGain = c.createGain();
-        clickOsc.type = 'sine';
-        clickOsc.frequency.setValueAtTime(
-          skillId === 'spin' ? 1650 : megaSmash ? 1850 : isSweetSpot ? 1320 : 950,
-          now
-        );
-        clickOsc.frequency.exponentialRampToValueAtTime(420, now + 0.032);
-        clickGain.gain.setValueAtTime(megaSmash ? 0.28 : isSweetSpot ? 0.2 : 0.13, now);
-        clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
-        clickOsc.connect(clickGain);
-        clickGain.connect(c.destination);
-        clickOsc.start(now);
-        clickOsc.stop(now + 0.042);
-      }
-    }
-
-    playCounterChime() {
-      const c = this.ensureContext();
-      if (!c) return;
-      const now = c.currentTime;
-      [660, 880].forEach((freq, i) => {
-        const osc = c.createOscillator();
-        const gain = c.createGain();
-        osc.type = 'sine';
-        const t = now + i * 0.045;
-        osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.14, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-        osc.connect(gain);
-        gain.connect(c.destination);
-        osc.start(t);
-        osc.stop(t + 0.1);
-      });
-    }
-
-    playNetSound(isFault) {
-      const c = this.ensureContext();
-      if (!c) return;
-      const now = c.currentTime;
-      const osc = c.createOscillator();
-      const gain = c.createGain();
-      osc.type = isFault ? 'sawtooth' : 'triangle';
-      osc.frequency.setValueAtTime(isFault ? 130 : 480, now);
-      osc.frequency.exponentialRampToValueAtTime(isFault ? 60 : 210, now + 0.12);
-      gain.gain.setValueAtTime(0.24, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-      osc.connect(gain);
-      gain.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + 0.14);
-    }
-
-    playWallBounce() {
-      const c = this.ensureContext();
-      if (!c) return;
-      const now = c.currentTime;
-      const osc = c.createOscillator();
-      const gain = c.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(240, now);
-      osc.frequency.exponentialRampToValueAtTime(95, now + 0.07);
-      gain.gain.setValueAtTime(0.24, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
-      osc.connect(gain);
-      gain.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + 0.08);
-    }
-
-    playCourtBounce(bounceNum) {
-      const c = this.ensureContext();
-      if (!c) return;
-      const now = c.currentTime;
-      const osc = c.createOscillator();
-      const gain = c.createGain();
-      osc.type = 'sine';
-      const freq = bounceNum === 1 ? 320 : bounceNum === 2 ? 250 : 170;
-      osc.frequency.setValueAtTime(freq, now);
-      osc.frequency.exponentialRampToValueAtTime(110, now + 0.055);
-      gain.gain.setValueAtTime(0.17, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-      osc.connect(gain);
-      gain.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + 0.065);
-    }
-
-    playSwingWhoosh(skillId = 'drive') {
-      const c = this.ensureContext();
-      if (!c) return;
-      const now = c.currentTime;
-      const bufferSize = Math.floor(c.sampleRate * 0.08);
-      const buffer = c.createBuffer(1, bufferSize, c.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
-        data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
-      }
-      const noise = c.createBufferSource();
-      noise.buffer = buffer;
-
-      const filter = c.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(skillId === 'smash' ? 960 : 680, now);
-      filter.frequency.exponentialRampToValueAtTime(skillId === 'smash' ? 2200 : 1520, now + 0.075);
-      filter.Q.value = 1.6;
-
-      const gain = c.createGain();
-      gain.gain.setValueAtTime(skillId === 'smash' ? 0.19 : 0.11, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-
-      noise.connect(filter);
-      filter.connect(gain);
-      gain.connect(c.destination);
-      noise.start(now);
-    }
-
-    playPointSound(playerWon) {
-      const c = this.ensureContext();
-      if (!c) return;
-      const now = c.currentTime;
-      const notes = playerWon ? [440, 587, 740] : [310, 235, 175];
-      notes.forEach((freq, idx) => {
-        const osc = c.createOscillator();
-        const gain = c.createGain();
-        osc.type = 'triangle';
-        const t = now + idx * 0.095;
-        osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.18, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
-        osc.connect(gain);
-        gain.connect(c.destination);
-        osc.start(t);
-        osc.stop(t + 0.14);
-      });
-    }
-  }
-
-  const sfx = new SoundFX();
+  const sfx = new PB.SoundFX(SKILLS);
 
   // =========================================================================
   // GAME STATE
   // =========================================================================
-  function loadHighScore() {
-    try {
-      const val = parseInt(localStorage.getItem(HIGH_SCORE_KEY) || '0', 10);
-      return Number.isFinite(val) && val > 0 ? val : 0;
-    } catch {
-      return 0;
-    }
-  }
-
-  function saveHighScore(score) {
-    try {
-      localStorage.setItem(HIGH_SCORE_KEY, String(score));
-    } catch {
-      // ignore
-    }
+  function createEmptyStats() {
+    return {
+      counters: 0,
+      smashes: 0,
+      faults: 0,
+      pointsPlayed: 0,
+      totalRallySum: 0,
+    };
   }
 
   const state = {
-    gameType: 'duel', // 'duel' | 'wall'
+    gameType: 'duel', // 'duel' | 'wall' | 'online'
     proRules: true,
     difficulty: 'medium',
     mode: 'start', // 'start' | 'serve_ready' | 'playing' | 'point_pause' | 'gameover'
+    paused: false,
+    stats: createEmptyStats(),
 
     // Scoring
     playerScore: 0,
@@ -596,10 +232,13 @@
     kitchenFaultFlash: 0,
     wallFlash: { alpha: 0, x: CENTER_X, color: '#e5ff5c' },
 
-    // Input (4 Arrow movement + Optional A/D or Arrow angle bias + QWERF + Space + Mobile Auto-Chase)
+    // Input (4 Arrow movement + 360° Slide D-Pad + Quick Dash + Optional A/D bias + QWERF + Space + Mobile Auto-Chase)
     keys: Object.create(null),
     virtualMove: { up: false, down: false, left: false, right: false },
+    analogMove: { active: false, dx: 0, dy: 0 },
+    lastMoveTap: { code: null, timeMs: 0 },
     autoChase: window.innerWidth <= 768,
+    showMovementGuide: true,
     lastSmartTarget: { x: CENTER_X, y: 180, color: '#e5ff5c', alpha: 0 },
 
     armedSkill: 'drive',
@@ -632,6 +271,18 @@
       pendingSfx: [],
       lastMatchOver: null,
       returnToLobbyFromCustomizer: false,
+      pingMs: null,
+      lastPingSentMs: 0,
+      interp: {
+        active: false,
+        ballX: CENTER_X,
+        ballY: 180,
+        ballZ: 65,
+        playerX: CENTER_X + 90,
+        playerY: COURT_BOTTOM - 20,
+        aiX: CENTER_X - 90,
+        aiY: COURT_TOP + 22,
+      },
     },
 
     // PLAYER CHARACTER (Full top-down athlete with Stamina & Forehand/Backhand paddle!)
@@ -662,6 +313,10 @@
       swingBufferSkill: 'drive',
       hitFlash: 0,
       counterAuraTimer: 0,
+      dashTimer: 0,
+      dashCooldown: 0,
+      dashDirX: 0,
+      dashDirY: 0,
     },
 
     // AI / ONLINE GUEST CHARACTER (Top half y < 430 on Host authoritative coordinate system!)
@@ -692,6 +347,10 @@
       swingBufferSkill: 'drive',
       hitFlash: 0,
       counterAuraTimer: 0,
+      dashTimer: 0,
+      dashCooldown: 0,
+      dashDirX: 0,
+      dashDirY: 0,
       targetX: CENTER_X,
       targetY: 165,
       thinkTimer: 0,
@@ -702,6 +361,7 @@
       x: CENTER_X,
       y: 180,
       prevY: 180,
+      prevZ: 65,
       z: 65,
       vx: 0,
       vy: 260,
@@ -730,28 +390,30 @@
     popups: [],
   };
 
-  // Precomputed 3D unit-sphere holes
-  const PICKLEBALL_HOLES = (() => {
-    const dirs = [];
-    const count = 26;
-    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-    for (let i = 0; i < count; i++) {
-      const y = 1 - (i / (count - 1)) * 2;
-      const r = Math.sqrt(Math.max(0, 1 - y * y));
-      const theta = goldenAngle * i;
-      dirs.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r });
-    }
-    return dirs;
-  })();
+  // =========================================================================
+  // CANVAS HI-DPI SETUP & OFFSCREEN COURT CACHE (60FPS Mobile Optimization!)
+  // =========================================================================
+  let currentDpr = Math.min(window.devicePixelRatio || 1, 2);
+  const courtCache = PB.createCourtCache(C);
+  const vfx = PB.createVFX(state, C, () => state.gameType === 'duel' || state.gameType === 'online');
+  const {
+    pushRipple,
+    pushParticle,
+    spawnRipple,
+    spawnParticles,
+    spawnSliceSlashFX,
+    spawnCounterAuraFX,
+    spawnSkillImpactFX,
+    spawnBounceSkillFX,
+    spawnDashFX,
+  } = vfx;
 
-  // =========================================================================
-  // CANVAS HI-DPI SETUP
-  // =========================================================================
   function setupCanvasResolution() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(LOGICAL_W * dpr);
-    canvas.height = Math.round(LOGICAL_H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    currentDpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(LOGICAL_W * currentDpr);
+    canvas.height = Math.round(LOGICAL_H * currentDpr);
+    ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+    courtCache.ensure(currentDpr);
   }
 
   setupCanvasResolution();
@@ -884,7 +546,37 @@
     if (state.virtualMove.right || state.keys['ArrowRight'] || state.keys['KeyD']) dx += 1;
     if (state.virtualMove.up || state.keys['ArrowUp']) dy -= 1;
     if (state.virtualMove.down || state.keys['ArrowDown'] || state.keys['KeyS']) dy += 1;
-    return { dx, dy };
+
+    if (dx === 0 && dy === 0 && state.analogMove.active) {
+      dx = state.analogMove.dx;
+      dy = state.analogMove.dy;
+    }
+
+    const len = Math.hypot(dx, dy);
+    if (len > 1) {
+      dx /= len;
+      dy /= len;
+    }
+    return {
+      dx: Math.round(dx * 100) / 100,
+      dy: Math.round(dy * 100) / 100,
+    };
+  }
+
+  function clearAllMovementInputs() {
+    for (const k of Object.keys(state.keys)) {
+      state.keys[k] = false;
+    }
+    state.virtualMove.up = false;
+    state.virtualMove.down = false;
+    state.virtualMove.left = false;
+    state.virtualMove.right = false;
+    state.analogMove.active = false;
+    state.analogMove.dx = 0;
+    state.analogMove.dy = 0;
+    if (dpadPadEl) dpadPadEl.classList.remove('sliding');
+    if (isOnlineGuest()) sendGuestInput(true);
+    updateControlsUI();
   }
 
   // Automatic Guest input vector inversion (dx = -dx, dy = -dy) before sending to Host!
@@ -927,8 +619,18 @@
   }
 
   function getDirectionBias() {
-    const left = Boolean(state.keys['ArrowLeft'] || state.keys['KeyA'] || state.virtualMove.left);
-    const right = Boolean(state.keys['ArrowRight'] || state.keys['KeyD'] || state.virtualMove.right);
+    const left = Boolean(
+      state.keys['ArrowLeft'] ||
+        state.keys['KeyA'] ||
+        state.virtualMove.left ||
+        (state.analogMove.active && state.analogMove.dx < -0.35)
+    );
+    const right = Boolean(
+      state.keys['ArrowRight'] ||
+        state.keys['KeyD'] ||
+        state.virtualMove.right ||
+        (state.analogMove.active && state.analogMove.dx > 0.35)
+    );
     if (left && !right) return -1;
     if (right && !left) return 1;
     return 0;
@@ -1194,16 +896,48 @@
     rulesToggleBtn.setAttribute('aria-pressed', String(state.proRules));
     rulesToggleBtn.classList.toggle('hidden', !isDuel);
 
+    if (pauseBtn) {
+      const canPause =
+        state.gameType !== 'online' && (state.mode === 'playing' || state.mode === 'serve_ready');
+      pauseBtn.classList.toggle('hidden', !canPause);
+      pauseBtn.textContent = state.paused ? '▶ Tiếp tục' : '⏸';
+      pauseBtn.classList.toggle('active', state.paused);
+    }
+
+    if (onlinePingBadge) {
+      const showPing = state.gameType === 'online' && state.online.connected;
+      onlinePingBadge.classList.toggle('hidden', !showPing);
+      if (showPing) {
+        const ms = state.online.pingMs;
+        onlinePingBadge.textContent = ms !== null ? `📶 ${ms}ms` : '📶 P2P';
+        onlinePingBadge.classList.remove('ping-good', 'ping-warn', 'ping-bad');
+        if (ms !== null) {
+          onlinePingBadge.classList.add(ms < 65 ? 'ping-good' : ms < 145 ? 'ping-warn' : 'ping-bad');
+        }
+      }
+    }
+
     if (autoChaseBtn) {
       autoChaseBtn.textContent = isMobile
         ? state.autoChase
           ? '🧲 Tự đón: BẬT'
           : '🧲 Tự đón: TẮT'
         : state.autoChase
-          ? '🧲 Tự đón bóng: BẬT'
-          : '🧲 Tự đón bóng: TẮT';
+          ? '🧲 Tự đón (C): BẬT'
+          : '🧲 Tự đón (C): TẮT';
       autoChaseBtn.classList.toggle('active', state.autoChase);
       autoChaseBtn.setAttribute('aria-pressed', String(state.autoChase));
+    }
+    if (moveGuideBtn) {
+      moveGuideBtn.textContent = isMobile
+        ? state.showMovementGuide
+          ? '💡 Chỉ dẫn: BẬT'
+          : '💡 Chỉ dẫn: TẮT'
+        : state.showMovementGuide
+          ? '💡 Chỉ dẫn (H): BẬT'
+          : '💡 Chỉ dẫn (H): TẮT';
+      moveGuideBtn.classList.toggle('active', state.showMovementGuide);
+      moveGuideBtn.setAttribute('aria-pressed', String(state.showMovementGuide));
     }
 
     matchScoreCard.classList.toggle('hidden', !isDuel);
@@ -1233,6 +967,19 @@
     });
   }
 
+  // Dirty-check cache so 60FPS loop performs ZERO redundant DOM writes!
+  const uiCache = {
+    pStam: -1,
+    pTier: '',
+    aiStam: -1,
+    aiTier: '',
+    zone: '',
+    recText: '',
+    dashDashing: null,
+    dashCooldown: null,
+    skills: Object.create(null),
+  };
+
   function updateStaminaAndLiveUI() {
     const mirrored = isMirroredView();
     const myChar = mirrored ? state.ai : state.player;
@@ -1242,54 +989,71 @@
     const pTier = getStaminaTier(myChar.stamina);
     const aiTier = getStaminaTier(oppChar.stamina);
 
-    if (playerStaminaNumEl) playerStaminaNumEl.textContent = `${pStam}%`;
-    if (playerStaminaFillEl) {
-      playerStaminaFillEl.style.width = `${pStam}%`;
-      playerStaminaFillEl.classList.toggle('low', pTier === 'low');
-      playerStaminaFillEl.classList.toggle('exhausted', pTier === 'exhausted');
+    if (pStam !== uiCache.pStam) {
+      uiCache.pStam = pStam;
+      if (playerStaminaNumEl) playerStaminaNumEl.textContent = `${pStam}%`;
+      if (playerStaminaFillEl) playerStaminaFillEl.style.width = `${pStam}%`;
     }
-    if (playerStaminaStatusEl) {
-      playerStaminaStatusEl.classList.remove('low', 'exhausted');
-      if (pTier === 'exhausted') {
-        playerStaminaStatusEl.textContent = 'Kiệt sức! 50% tốc độ • Dễ hỏng skill';
-        playerStaminaStatusEl.classList.add('exhausted');
-      } else if (pTier === 'low') {
-        playerStaminaStatusEl.textContent = 'Đuối sức • 76% tốc độ • Dùng Q hồi nhịp';
-        playerStaminaStatusEl.classList.add('low');
-      } else {
-        playerStaminaStatusEl.textContent = 'Sung sức • 100% tốc độ';
+    if (pTier !== uiCache.pTier) {
+      uiCache.pTier = pTier;
+      if (playerStaminaFillEl) {
+        playerStaminaFillEl.classList.toggle('low', pTier === 'low');
+        playerStaminaFillEl.classList.toggle('exhausted', pTier === 'exhausted');
+      }
+      if (playerStaminaStatusEl) {
+        playerStaminaStatusEl.classList.remove('low', 'exhausted');
+        if (pTier === 'exhausted') {
+          playerStaminaStatusEl.textContent = 'Kiệt sức! 50% tốc độ • Dễ hỏng skill';
+          playerStaminaStatusEl.classList.add('exhausted');
+        } else if (pTier === 'low') {
+          playerStaminaStatusEl.textContent = 'Đuối sức • 76% tốc độ • Dùng Q hồi nhịp';
+          playerStaminaStatusEl.classList.add('low');
+        } else {
+          playerStaminaStatusEl.textContent = 'Sung sức • 100% tốc độ';
+        }
       }
     }
 
-    if (aiStaminaNumEl) aiStaminaNumEl.textContent = `${aiStam}%`;
-    if (aiStaminaFillEl) {
-      aiStaminaFillEl.style.width = `${aiStam}%`;
-      aiStaminaFillEl.classList.toggle('low', aiTier === 'low');
-      aiStaminaFillEl.classList.toggle('exhausted', aiTier === 'exhausted');
+    if (aiStam !== uiCache.aiStam) {
+      uiCache.aiStam = aiStam;
+      if (aiStaminaNumEl) aiStaminaNumEl.textContent = `${aiStam}%`;
+      if (aiStaminaFillEl) aiStaminaFillEl.style.width = `${aiStam}%`;
+    }
+    if (aiTier !== uiCache.aiTier) {
+      uiCache.aiTier = aiTier;
+      if (aiStaminaFillEl) {
+        aiStaminaFillEl.classList.toggle('low', aiTier === 'low');
+        aiStaminaFillEl.classList.toggle('exhausted', aiTier === 'exhausted');
+      }
     }
 
     // Height sensor UI
     const b = state.ball;
     const zone = getHeightZone(b.z);
     b.heightZone = zone;
-    if (heightZoneBadgeEl) {
-      heightZoneBadgeEl.classList.remove('zone-high', 'zone-low');
-      if (zone === 'high') {
-        heightZoneBadgeEl.textContent = 'CAO • SMASH!';
-        heightZoneBadgeEl.classList.add('zone-high');
-      } else if (zone === 'low') {
-        heightZoneBadgeEl.textContent = 'THẤP • DINK/SLICE';
-        heightZoneBadgeEl.classList.add('zone-low');
-      } else {
-        heightZoneBadgeEl.textContent = 'TRUNG • DRIVE';
+    if (zone !== uiCache.zone) {
+      uiCache.zone = zone;
+      if (heightZoneBadgeEl) {
+        heightZoneBadgeEl.classList.remove('zone-high', 'zone-low');
+        if (zone === 'high') {
+          heightZoneBadgeEl.textContent = 'CAO • SMASH!';
+          heightZoneBadgeEl.classList.add('zone-high');
+        } else if (zone === 'low') {
+          heightZoneBadgeEl.textContent = 'THẤP • DINK/SLICE';
+          heightZoneBadgeEl.classList.add('zone-low');
+        } else {
+          heightZoneBadgeEl.textContent = 'TRUNG • DRIVE';
+        }
       }
     }
 
     // Live Counter suggestion + Low-Stamina risk highlights on each skill button
     const rec = getRecommendedCounterForPlayer();
     state.recommendedCounter = rec;
-    if (counterHintTextEl) {
-      counterHintTextEl.textContent = rec ? rec.text : 'Chờ giao bóng...';
+    const recText = rec ? rec.text : 'Chờ giao bóng...';
+    if (recText !== uiCache.recText) {
+      uiCache.recText = recText;
+      if (counterHintTextEl) counterHintTextEl.textContent = recText;
     }
 
     const incomingPhase = mirrored ? 'to_opponent' : 'to_player';
@@ -1300,26 +1064,62 @@
       zone === 'high' &&
       ballViewY > NET_Y - 120;
 
+    if (dashBtn) {
+      const isDashing = (myChar.dashTimer || 0) > 0;
+      const isDashCd = (myChar.dashCooldown || 0) > 0 || myChar.stamina < DASH_MIN_STAMINA;
+      if (isDashing !== uiCache.dashDashing) {
+        uiCache.dashDashing = isDashing;
+        dashBtn.classList.toggle('dashing', isDashing);
+      }
+      if (isDashCd !== uiCache.dashCooldown) {
+        uiCache.dashCooldown = isDashCd;
+        dashBtn.classList.toggle('cooldown', isDashCd);
+      }
+    }
+
     for (const id of Object.keys(SKILLS)) {
       const btn = skillButtons[id];
       if (!btn) continue;
       const skill = SKILLS[id];
       const serveLocked = isSkillBlockedForServe(id);
       const risky = !serveLocked && (myChar.stamina < skill.cost || (pTier === 'exhausted' && skill.cost >= 14));
-      btn.classList.toggle('serve-locked', serveLocked);
-      btn.classList.toggle('low-stamina-risk', risky);
-      btn.classList.toggle('counter-pick', !serveLocked && Boolean(rec && rec.skill === id && id !== 'drive'));
-      if (id === 'smash') {
-        btn.classList.toggle('smash-opportunity', !serveLocked && smashOpp && !risky);
+      const isPick = !serveLocked && Boolean(rec && rec.skill === id && id !== 'drive');
+      const isSmashOpp = id === 'smash' && !serveLocked && smashOpp && !risky;
+      const sig = `${serveLocked ? 1 : 0}${risky ? 1 : 0}${isPick ? 1 : 0}${isSmashOpp ? 1 : 0}`;
+      if (uiCache.skills[id] !== sig) {
+        uiCache.skills[id] = sig;
+        btn.classList.toggle('serve-locked', serveLocked);
+        btn.classList.toggle('low-stamina-risk', risky);
+        btn.classList.toggle('counter-pick', isPick);
+        if (id === 'smash') btn.classList.toggle('smash-opportunity', isSmashOpp);
       }
     }
   }
 
   function updateControlsUI() {
-    const upActive = Boolean(state.virtualMove.up || state.keys['ArrowUp']);
-    const downActive = Boolean(state.virtualMove.down || state.keys['ArrowDown'] || state.keys['KeyS']);
-    const leftActive = Boolean(state.virtualMove.left || state.keys['ArrowLeft'] || state.keys['KeyA']);
-    const rightActive = Boolean(state.virtualMove.right || state.keys['ArrowRight'] || state.keys['KeyD']);
+    const upActive = Boolean(
+      state.virtualMove.up ||
+        state.keys['ArrowUp'] ||
+        (state.analogMove.active && state.analogMove.dy < -0.28)
+    );
+    const downActive = Boolean(
+      state.virtualMove.down ||
+        state.keys['ArrowDown'] ||
+        state.keys['KeyS'] ||
+        (state.analogMove.active && state.analogMove.dy > 0.28)
+    );
+    const leftActive = Boolean(
+      state.virtualMove.left ||
+        state.keys['ArrowLeft'] ||
+        state.keys['KeyA'] ||
+        (state.analogMove.active && state.analogMove.dx < -0.28)
+    );
+    const rightActive = Boolean(
+      state.virtualMove.right ||
+        state.keys['ArrowRight'] ||
+        state.keys['KeyD'] ||
+        (state.analogMove.active && state.analogMove.dx > 0.28)
+    );
 
     if (dpadButtons.up) dpadButtons.up.classList.toggle('active', upActive);
     if (dpadButtons.down) dpadButtons.down.classList.toggle('active', downActive);
@@ -1381,7 +1181,11 @@
     state.counterFlash = 0;
     state.ballFxTimer = 0;
     p.counterAuraTimer = 0;
+    p.dashTimer = 0;
+    p.dashCooldown = 0;
     ai.counterAuraTimer = 0;
+    ai.dashTimer = 0;
+    ai.dashCooldown = 0;
     b.trail = [];
     b.bounces = 0;
     b.curveAccelX = 0;
@@ -1543,44 +1347,46 @@
     updateStaminaAndLiveUI();
   }
 
-  function launchPlayerServe(chargeAmt = 0, skillId = 'drive') {
+  // Unified Underhand Serve for BOTH Host/Player ('player') and Online Guest ('ai')!
+  function launchServeForSide(side, chargeAmt = 0, skillId = 'drive', bias = 0) {
+    const isTop = side === 'ai';
     if (state.mode !== 'serve_ready') return;
-    const p = state.player;
+    if (isTop && (state.server !== 'ai' || !isOnlineHost())) return;
+
+    const char = isTop ? state.ai : state.player;
     const b = state.ball;
     let chosenId = SKILLS[skillId] ? skillId : 'drive';
-    // Enforce Official Underhand Serve under Pro Rules (No Smash E or Kitchen Dink Q!)
     if (state.proRules && (chosenId === 'smash' || chosenId === 'dink')) {
       chosenId = 'drive';
     }
     const skill = SKILLS[chosenId];
 
     state.mode = 'playing';
-    p.charging = false;
-    p.chargeAmount = 0;
-    p.chargeKeyCode = null;
-    p.swingTimer = p.swingDuration;
-    p.swingCooldown = 0.22;
-    p.swingDir = -state.serveSide;
-    p.swingSkill = chosenId;
-    p.swingHitApplied = true;
-    p.hitFlash = 1;
+    char.charging = false;
+    char.chargeAmount = 0;
+    char.chargeKeyCode = null;
+    char.swingTimer = char.swingDuration;
+    char.swingCooldown = 0.22;
+    char.swingDir = -state.serveSide;
+    char.swingSkill = chosenId;
+    char.swingHitApplied = true;
+    char.hitFlash = 1;
 
     const baseServeCost = Math.max(4, Math.round(skill.cost * 0.75));
     const serveCost = baseServeCost + Math.round(baseServeCost * 0.45 * chargeAmt);
-    p.stamina = Math.max(0, p.stamina - serveCost);
-    p.regenDelay = STAMINA_REGEN_DELAY;
+    char.stamina = Math.max(0, char.stamina - serveCost);
+    char.regenDelay = STAMINA_REGEN_DELAY;
 
-    // Contact strictly behind baseline & below waist height (Underhand Serve: z = 30 < 42!)
-    const startX = p.x;
-    const startY = Math.max(COURT_BOTTOM + 2, Math.min(LOGICAL_H - 22, p.y));
+    const startX = char.x;
+    const startY = isTop
+      ? Math.min(COURT_TOP - 2, Math.max(22, char.y))
+      : Math.max(COURT_BOTTOM + 2, Math.min(LOGICAL_H - 22, char.y));
     const contactZ = 30;
 
-    // Valid diagonal service box on AI's side (strictly past TOP_NVZ_Y!)
     const tBox = state.serveTargetBox;
     const targetLeft = tBox.minX + 20;
     const targetRight = tBox.maxX - 20;
     const midBoxX = (targetLeft + targetRight) / 2;
-    const bias = getDirectionBias();
 
     let aimX;
     if (bias < 0) {
@@ -1598,41 +1404,41 @@
     let curveAccelX = 0;
 
     if (chosenId === 'dink') {
-      targetY = randRange(TOP_NVZ_Y - 46, TOP_NVZ_Y - 18);
+      targetY = isTop ? randRange(BOT_NVZ_Y + 18, BOT_NVZ_Y + 46) : randRange(TOP_NVZ_Y - 46, TOP_NVZ_Y - 18);
       serveSpeed = 345 + chargeAmt * 95;
     } else if (chosenId === 'spin') {
-      targetY = COURT_TOP + 88 - chargeAmt * 46;
+      targetY = isTop ? COURT_BOTTOM - 88 + chargeAmt * 46 : COURT_TOP + 88 - chargeAmt * 46;
       serveSpeed = 445 + chargeAmt * 195;
-      const curveDir = state.serveSide > 0 ? -1 : 1;
-      curveAccelX = curveDir * (340 + chargeAmt * 340);
+      curveAccelX = (state.serveSide > 0 ? -1 : 1) * (340 + chargeAmt * 340);
     } else if (chosenId === 'smash') {
-      targetY = COURT_TOP + 62 - chargeAmt * 34;
+      targetY = isTop ? COURT_BOTTOM - 62 + chargeAmt * 34 : COURT_TOP + 62 - chargeAmt * 34;
       serveSpeed = 525 + chargeAmt * 245;
     } else if (chosenId === 'lob') {
-      targetY = COURT_TOP + 54 - chargeAmt * 30;
+      targetY = isTop ? COURT_BOTTOM - 54 + chargeAmt * 30 : COURT_TOP + 54 - chargeAmt * 30;
       serveSpeed = 330 + chargeAmt * 75;
     } else if (chosenId === 'slice') {
-      targetY = TOP_NVZ_Y - 40 - chargeAmt * 48;
+      targetY = isTop ? BOT_NVZ_Y + 40 + chargeAmt * 48 : TOP_NVZ_Y - 40 - chargeAmt * 48;
       serveSpeed = 435 + chargeAmt * 165;
       curveAccelX = (state.serveSide > 0 ? 1 : -1) * (120 + chargeAmt * 130);
     } else {
-      targetY = COURT_TOP + 132 - chargeAmt * 88;
+      targetY = isTop ? COURT_BOTTOM - 132 + chargeAmt * 88 : COURT_TOP + 132 - chargeAmt * 88;
       serveSpeed = 445 + chargeAmt * 230;
     }
 
-    targetY = Math.max(COURT_TOP + 20, Math.min(TOP_NVZ_Y - 18, targetY));
+    targetY = isTop
+      ? Math.max(BOT_NVZ_Y + 18, Math.min(COURT_BOTTOM - 20, targetY))
+      : Math.max(COURT_TOP + 20, Math.min(TOP_NVZ_Y - 18, targetY));
 
-    const distY = Math.max(240, startY - targetY);
+    const distY = Math.max(240, isTop ? targetY - startY : startY - targetY);
     const flightTime = distY / serveSpeed;
     const dragApprox = Math.pow(AIR_DRAG, flightTime * 30);
 
-    // Upward underhand arc from contactZ = 30 (< 42) clearly over net!
     let vz;
     if (chosenId === 'lob') {
       vz = Math.max(585 + chargeAmt * 130, (0 - contactZ + 0.5 * GRAVITY * flightTime * flightTime) / flightTime);
     } else {
       vz = (0 - contactZ + 0.5 * GRAVITY * flightTime * flightTime) / flightTime;
-      const rawTNet = Math.max(0.14, (startY - NET_Y) / serveSpeed);
+      const rawTNet = Math.max(0.14, (isTop ? NET_Y - startY : startY - NET_Y) / serveSpeed);
       const tNet = rawTNet / Math.pow(AIR_DRAG, rawTNet * 30);
       const zAtNet = contactZ + vz * tNet - 0.5 * GRAVITY * tNet * tNet;
       const minNetZ = chosenId === 'slice' ? 48 : chosenId === 'smash' ? 46 : 54;
@@ -1643,20 +1449,21 @@
 
     b.x = startX;
     b.prevY = startY;
-    b.y = startY - 10;
+    b.prevZ = contactZ;
+    b.y = startY + (isTop ? 10 : -10);
     b.z = contactZ;
     b.vx = Math.max(
       -420,
       Math.min(420, (aimX - b.x - 0.42 * curveAccelX * flightTime * flightTime) / Math.max(0.25, flightTime * dragApprox))
     );
-    b.vy = -serveSpeed;
+    b.vy = isTop ? serveSpeed : -serveSpeed;
     b.vz = Math.max(150, Math.min(740, vz));
     b.curveAccelX = curveAccelX;
     b.sliceSpin = chosenId === 'slice';
     b.slicePower = 0.45 + chargeAmt * 0.55;
     b.spinX = curveAccelX !== 0 ? Math.sign(curveAccelX) * 24 : b.vx * 0.022;
-    b.spinY = b.sliceSpin ? serveSpeed * 0.04 : -serveSpeed * 0.022;
-    b.phase = 'to_opponent';
+    b.spinY = b.sliceSpin ? (isTop ? -serveSpeed : serveSpeed) * 0.04 : (isTop ? serveSpeed : -serveSpeed) * 0.022;
+    b.phase = isTop ? 'to_player' : 'to_opponent';
     b.bounces = 0;
     b.isServeBall = true;
     b.shotType = chosenId;
@@ -1668,187 +1475,72 @@
     state.lastSmartTarget = { x: aimX, y: targetY, color: skill.color, alpha: 0.78 };
     state.screenShake = chosenId === 'smash' ? 5 + chargeAmt * 6 : chargeAmt > 0.7 ? 4 : 1.5;
 
-    sfx.playPaddleHit(chargeAmt > 0.5, 0, chosenId, false, chosenId === 'smash' && chargeAmt > 0.7);
+    sfx.playPaddleHit(chargeAmt > 0.5, 0, chosenId, isTop, chosenId === 'smash' && chargeAmt > 0.7);
+    queueNetSfx('paddle', [chargeAmt > 0.5, 0, chosenId, false, chosenId === 'smash' && chargeAmt > 0.7, false]);
     b.trail = [{ x: b.x, y: b.y, z: b.z, type: chosenId, phase: b.phase }];
     spawnSkillImpactFX(chosenId, b.x, b.y, b.vx, b.vy, {
       chargeBoost: chargeAmt,
       isMegaSmash: chosenId === 'smash' && chargeAmt > 0.7,
-      char: p,
-      isTopSide: false,
+      char,
+      isTopSide: isTop,
     });
 
     const powerPct = Math.round(chargeAmt * 100);
-    const serveLabels = {
-      drive: chargeAmt > 0.7 ? `⚡ GIAO BÓNG MAX (${powerPct}%)!` : '⚡ GIAO BÓNG!',
-      dink: chargeAmt > 0.6 ? `🪶 GIAO NGẮN SÁT BẾP (${powerPct}%)` : '🪶 GIAO BÓNG MỀM!',
-      spin: chargeAmt > 0.6 ? `🌀 GIAO XOÁY CỰC CONG (${powerPct}%)!` : '🌀 GIAO BÓNG XOÁY!',
-      smash: chargeAmt > 0.6 ? `🔥 GIAO ACE SẤM SÉT (${powerPct}%)!` : '🔥 GIAO BÓNG MẠNH!',
-      lob: chargeAmt > 0.6 ? `🌈 GIAO BỔNG SÂU (${powerPct}%)!` : '🌈 GIAO BÓNG BỔNG!',
-      slice: chargeAmt > 0.6 ? `🔪 GIAO SLICE SÁT LƯỚI (${powerPct}%)!` : '🔪 GIAO BÓNG CẮT!',
-    };
-    spawnPopup(b.x, b.y - 26, serveLabels[chosenId] || 'GIAO BÓNG!', skill.color, 1.05 + chargeAmt * 0.12);
+    if (isTop) {
+      spawnPopup(
+        b.x,
+        b.y + 26,
+        chargeAmt > 0.65 ? `⚡ ${getGuestDisplayName().toUpperCase()} GIAO MAX (${powerPct}%)!` : `⚡ ${getGuestDisplayName().toUpperCase()} GIAO BÓNG!`,
+        skill.color,
+        1.04
+      );
+    } else {
+      const serveLabels = {
+        drive: chargeAmt > 0.7 ? `⚡ GIAO BÓNG MAX (${powerPct}%)!` : '⚡ GIAO BÓNG!',
+        dink: chargeAmt > 0.6 ? `🪶 GIAO NGẮN SÁT BẾP (${powerPct}%)` : '🪶 GIAO BÓNG MỀM!',
+        spin: chargeAmt > 0.6 ? `🌀 GIAO XOÁY CỰC CONG (${powerPct}%)!` : '🌀 GIAO BÓNG XOÁY!',
+        smash: chargeAmt > 0.6 ? `🔥 GIAO ACE SẤM SÉT (${powerPct}%)!` : '🔥 GIAO BÓNG MẠNH!',
+        lob: chargeAmt > 0.6 ? `🌈 GIAO BỔNG SÂU (${powerPct}%)!` : '🌈 GIAO BÓNG BỔNG!',
+        slice: chargeAmt > 0.6 ? `🔪 GIAO SLICE SÁT LƯỚI (${powerPct}%)!` : '🔪 GIAO BÓNG CẮT!',
+      };
+      spawnPopup(b.x, b.y - 26, serveLabels[chosenId] || 'GIAO BÓNG!', skill.color, 1.05 + chargeAmt * 0.12);
+    }
+
     if (Math.random() < 0.7 && TROLL_LINES.playerSkill[chosenId]) {
-      spawnPopup(p.x, p.y - 54, pickRandom(TROLL_LINES.playerSkill[chosenId]), '#ffffff', 1.04, {
+      spawnPopup(char.x, char.y - (isTop ? 44 : 54), pickRandom(TROLL_LINES.playerSkill[chosenId]), '#ffffff', 1.04, {
         bouncy: true,
-        speaker: 'player',
+        speaker: isTop ? 'ai' : 'player',
       });
     }
-    queueNetSfx('paddle', [chargeAmt > 0.5, 0, chosenId, false, chosenId === 'smash' && chargeAmt > 0.7, false]);
     updateHUD();
     updateStaminaAndLiveUI();
   }
 
-  // Symmetric Underhand Serve launched by Online Guest (top half -> downward into Host's diagonal box)
+  function launchPlayerServe(chargeAmt = 0, skillId = 'drive') {
+    launchServeForSide('player', chargeAmt, skillId, getDirectionBias());
+  }
+
   function launchGuestServe(chargeAmt = 0, skillId = 'drive', worldBias = 0) {
-    if (state.mode !== 'serve_ready' || state.server !== 'ai' || !isOnlineHost()) return;
-    const g = state.ai;
-    const b = state.ball;
-    let chosenId = SKILLS[skillId] ? skillId : 'drive';
-    if (state.proRules && (chosenId === 'smash' || chosenId === 'dink')) {
-      chosenId = 'drive';
-    }
-    const skill = SKILLS[chosenId];
+    launchServeForSide('ai', chargeAmt, skillId, worldBias);
+  }
 
-    state.mode = 'playing';
-    g.charging = false;
-    g.chargeAmount = 0;
-    g.chargeKeyCode = null;
-    g.swingTimer = g.swingDuration;
-    g.swingCooldown = 0.22;
-    g.swingDir = -state.serveSide;
-    g.swingSkill = chosenId;
-    g.swingHitApplied = true;
-    g.hitFlash = 1;
-
-    const baseServeCost = Math.max(4, Math.round(skill.cost * 0.75));
-    const serveCost = baseServeCost + Math.round(baseServeCost * 0.45 * chargeAmt);
-    g.stamina = Math.max(0, g.stamina - serveCost);
-    g.regenDelay = STAMINA_REGEN_DELAY;
-
-    const startX = g.x;
-    const startY = Math.min(COURT_TOP - 2, Math.max(22, g.y));
-    const contactZ = 30;
-
-    const tBox = state.serveTargetBox;
-    const targetLeft = tBox.minX + 20;
-    const targetRight = tBox.maxX - 20;
-    const midBoxX = (targetLeft + targetRight) / 2;
-
-    let aimX;
-    if (worldBias < 0) {
-      aimX = randRange(targetLeft, midBoxX - 8);
-    } else if (worldBias > 0) {
-      aimX = randRange(midBoxX + 8, targetRight);
-    } else if (chosenId === 'smash' || chosenId === 'spin') {
-      aimX = state.serveSide > 0 ? randRange(targetLeft, targetLeft + 46) : randRange(targetRight - 46, targetRight);
-    } else {
-      aimX = randRange(targetLeft + 10, targetRight - 10);
-    }
-
-    let targetY;
-    let serveSpeed;
-    let curveAccelX = 0;
-
-    if (chosenId === 'dink') {
-      targetY = randRange(BOT_NVZ_Y + 18, BOT_NVZ_Y + 46);
-      serveSpeed = 345 + chargeAmt * 95;
-    } else if (chosenId === 'spin') {
-      targetY = COURT_BOTTOM - 88 + chargeAmt * 46;
-      serveSpeed = 445 + chargeAmt * 195;
-      const curveDir = state.serveSide > 0 ? -1 : 1;
-      curveAccelX = curveDir * (340 + chargeAmt * 340);
-    } else if (chosenId === 'smash') {
-      targetY = COURT_BOTTOM - 62 + chargeAmt * 34;
-      serveSpeed = 525 + chargeAmt * 245;
-    } else if (chosenId === 'lob') {
-      targetY = COURT_BOTTOM - 54 + chargeAmt * 30;
-      serveSpeed = 330 + chargeAmt * 75;
-    } else if (chosenId === 'slice') {
-      targetY = BOT_NVZ_Y + 40 + chargeAmt * 48;
-      serveSpeed = 435 + chargeAmt * 165;
-      curveAccelX = (state.serveSide > 0 ? 1 : -1) * (120 + chargeAmt * 130);
-    } else {
-      targetY = COURT_BOTTOM - 132 + chargeAmt * 88;
-      serveSpeed = 445 + chargeAmt * 230;
-    }
-
-    targetY = Math.max(BOT_NVZ_Y + 18, Math.min(COURT_BOTTOM - 20, targetY));
-
-    const distY = Math.max(240, targetY - startY);
-    const flightTime = distY / serveSpeed;
-    const dragApprox = Math.pow(AIR_DRAG, flightTime * 30);
-
-    let vz;
-    if (chosenId === 'lob') {
-      vz = Math.max(585 + chargeAmt * 130, (0 - contactZ + 0.5 * GRAVITY * flightTime * flightTime) / flightTime);
-    } else {
-      vz = (0 - contactZ + 0.5 * GRAVITY * flightTime * flightTime) / flightTime;
-      const rawTNet = Math.max(0.14, (NET_Y - startY) / serveSpeed);
-      const tNet = rawTNet / Math.pow(AIR_DRAG, rawTNet * 30);
-      const zAtNet = contactZ + vz * tNet - 0.5 * GRAVITY * tNet * tNet;
-      const minNetZ = chosenId === 'slice' ? 48 : chosenId === 'smash' ? 46 : 54;
-      if (zAtNet < minNetZ) {
-        vz = (minNetZ - contactZ + 0.5 * GRAVITY * tNet * tNet) / tNet;
-      }
-    }
-
-    b.x = startX;
-    b.prevY = startY;
-    b.y = startY + 10;
-    b.z = contactZ;
-    b.vx = Math.max(
-      -420,
-      Math.min(420, (aimX - b.x - 0.42 * curveAccelX * flightTime * flightTime) / Math.max(0.25, flightTime * dragApprox))
-    );
-    b.vy = serveSpeed;
-    b.vz = Math.max(150, Math.min(740, vz));
-    b.curveAccelX = curveAccelX;
-    b.sliceSpin = chosenId === 'slice';
-    b.slicePower = 0.45 + chargeAmt * 0.55;
-    b.spinX = curveAccelX !== 0 ? Math.sign(curveAccelX) * 24 : b.vx * 0.022;
-    b.spinY = b.sliceSpin ? -serveSpeed * 0.04 : serveSpeed * 0.022;
-    b.phase = 'to_player';
-    b.bounces = 0;
-    b.isServeBall = true;
-    b.shotType = chosenId;
-    b.shotPower = Math.min(1, 0.4 + chargeAmt * 0.6);
-    b.netCheckedThisFlight = false;
-    b.lastHitTime = state.time;
-    state.rallyShots = 0;
-
-    state.lastSmartTarget = { x: aimX, y: targetY, color: skill.color, alpha: 0.78 };
-    state.screenShake = chosenId === 'smash' ? 5 + chargeAmt * 6 : chargeAmt > 0.7 ? 4 : 1.5;
-
-    sfx.playPaddleHit(chargeAmt > 0.5, 0, chosenId, true, chosenId === 'smash' && chargeAmt > 0.7);
-    queueNetSfx('paddle', [chargeAmt > 0.5, 0, chosenId, false, chosenId === 'smash' && chargeAmt > 0.7, false]);
-    b.trail = [{ x: b.x, y: b.y, z: b.z, type: chosenId, phase: b.phase }];
-    spawnSkillImpactFX(chosenId, b.x, b.y, b.vx, b.vy, {
-      chargeBoost: chargeAmt,
-      isMegaSmash: chosenId === 'smash' && chargeAmt > 0.7,
-      char: g,
-      isTopSide: true,
-    });
-
-    const powerPct = Math.round(chargeAmt * 100);
-    spawnPopup(
-      b.x,
-      b.y + 26,
-      chargeAmt > 0.65 ? `⚡ ${getGuestDisplayName().toUpperCase()} GIAO MAX (${powerPct}%)!` : `⚡ ${getGuestDisplayName().toUpperCase()} GIAO BÓNG!`,
-      skill.color,
-      1.04
-    );
-    if (Math.random() < 0.7 && TROLL_LINES.playerSkill[chosenId]) {
-      spawnPopup(g.x, g.y - 44, pickRandom(TROLL_LINES.playerSkill[chosenId]), '#ffffff', 1.04, {
-        bouncy: true,
-        speaker: 'ai',
-      });
-    }
+  function setPaused(pausedVal) {
+    if (state.gameType === 'online') return; // Online 2P stays live
+    if (pausedVal && state.mode !== 'playing' && state.mode !== 'serve_ready') return;
+    state.paused = Boolean(pausedVal);
+    if (state.paused) clearAllMovementInputs();
+    if (pauseOverlay) pauseOverlay.classList.toggle('visible', state.paused);
     updateHUD();
-    updateStaminaAndLiveUI();
+  }
+
+  function togglePause() {
+    setPaused(!state.paused);
   }
 
   function startGame() {
     sfx.ensureContext();
+    state.paused = false;
+    state.stats = createEmptyStats();
     state.playerScore = 0;
     state.aiScore = 0;
     state.server = 'player';
@@ -1878,6 +1570,8 @@
     p.swingBufferTimer = 0;
     p.hitFlash = 0;
     p.counterAuraTimer = 0;
+    p.dashTimer = 0;
+    p.dashCooldown = 0;
 
     state.ai.stamina = MAX_STAMINA;
     state.ai.charging = false;
@@ -1889,9 +1583,12 @@
     state.ai.swingBufferTimer = 0;
     state.ai.hitFlash = 0;
     state.ai.counterAuraTimer = 0;
+    state.ai.dashTimer = 0;
+    state.ai.dashCooldown = 0;
     state.online.lastMatchOver = null;
 
     startOverlay.classList.remove('visible');
+    if (pauseOverlay) pauseOverlay.classList.remove('visible');
     gameOverOverlay.classList.remove('visible');
 
     setupNextServe();
@@ -1901,6 +1598,12 @@
 
   function awardDuelPoint(winner, reasonTitle) {
     if (state.mode !== 'playing') return;
+
+    state.stats.pointsPlayed += 1;
+    state.stats.totalRallySum += state.rally;
+    if (winner !== 'player' && /Kitchen|lưới|giao bóng|vô-lê/i.test(reasonTitle)) {
+      state.stats.faults += 1;
+    }
 
     const playerWon = winner === 'player';
     if (playerWon) {
@@ -1965,6 +1668,7 @@
         bestRally: state.bestRallyThisMatch,
         hostName,
         guestName,
+        stats: { ...state.stats },
       };
       triggerMatchOver(
         wonMatch ? 'CHIẾN THẮNG!' : 'THẤT BẠI!',
@@ -1998,488 +1702,117 @@
     finalRallyEl.textContent = String(isDuelLike() ? state.bestRallyThisMatch : state.rally);
     finalHighScoreEl.textContent = String(state.highScore);
 
+    const st = state.stats || createEmptyStats();
+    const avgRally =
+      st.pointsPlayed > 0
+        ? (st.totalRallySum / st.pointsPlayed).toFixed(1)
+        : String(state.rally);
+    if (statCountersEl) statCountersEl.textContent = String(st.counters || 0);
+    if (statSmashesEl) statSmashesEl.textContent = String(st.smashes || 0);
+    if (statFaultsEl) statFaultsEl.textContent = String(st.faults || 0);
+    if (statAvgRallyEl) statAvgRallyEl.textContent = avgRally;
+
     if (state.newRecordThisRun && state.highScore > 0) {
       newRecordBanner.classList.remove('hidden');
     } else {
       newRecordBanner.classList.add('hidden');
     }
 
+    if (pauseOverlay) pauseOverlay.classList.remove('visible');
+    state.paused = false;
     gameOverOverlay.classList.add('visible');
     updateHUD();
   }
 
   // =========================================================================
-  // VISUAL FX HELPERS (Capped for silky 60FPS on Desktop & Mobile!)
+  // INTERCEPT HELPER & QUICK DASH (VFX helpers loaded from js/vfx.js!)
   // =========================================================================
-  function pushRipple(r) {
-    if (state.ripples.length >= MAX_RIPPLES) {
-      const nonScorchIdx = state.ripples.findIndex((item) => item.kind !== 'scorch');
-      state.ripples.splice(nonScorchIdx >= 0 ? nonScorchIdx : 0, 1);
+  function getOptimalInterceptSpot(char, isTopSide = false) {
+    const b = state.ball;
+    const landing = predictBallLanding(b);
+    const isDuel = isDuelLike();
+    let tx = landing ? landing.x : b.x;
+    let ty = landing ? landing.y + (isTopSide ? -24 : 24) : b.y + (isTopSide ? -24 : 24);
+
+    if (isDuel) {
+      const mustBounce = state.proRules && state.rallyShots < 2 && b.bounces === 0;
+      const avoidKitchen = state.proRules && b.bounces === 0;
+      if (isTopSide) {
+        const maxY = avoidKitchen ? TOP_NVZ_Y - 18 : NET_Y - 46;
+        if (mustBounce) ty = Math.min(ty, TOP_NVZ_Y - 36);
+        ty = Math.max(32, Math.min(maxY, ty));
+      } else {
+        const minY = avoidKitchen ? BOT_NVZ_Y + 18 : NET_Y + 46;
+        if (mustBounce) ty = Math.max(ty, BOT_NVZ_Y + 36);
+        ty = Math.max(minY, Math.min(LOGICAL_H - 34, ty));
+      }
+      tx = Math.max(COURT_LEFT - 18, Math.min(COURT_RIGHT + 18, tx));
+    } else {
+      ty = Math.max(WALL_NVZ_Y + 18, Math.min(LOGICAL_H - 34, ty));
+      tx = Math.max(WALL_COURT_LEFT - 18, Math.min(WALL_COURT_RIGHT + 18, tx));
     }
-    state.ripples.push(r);
+    return { x: tx, y: ty, landing };
   }
 
-  function pushParticle(pt) {
-    if (state.particles.length >= MAX_PARTICLES) {
-      state.particles.shift();
-    }
-    state.particles.push(pt);
-  }
-
-  function spawnRipple(x, y, color, label, opts = {}) {
-    pushRipple({
-      x,
-      y,
-      radius: opts.radius !== undefined ? opts.radius : 7,
-      maxRadius: opts.maxRadius || 72,
-      growSpeed: opts.growSpeed !== undefined ? opts.growSpeed : 105,
-      alpha: opts.alpha !== undefined ? opts.alpha : 0.95,
-      maxAlpha: opts.alpha !== undefined ? opts.alpha : 0.95,
-      fadeSpeed: opts.fadeSpeed !== undefined ? opts.fadeSpeed : 1.45,
-      color,
-      secondaryColor: opts.secondaryColor || '',
-      label: label || '',
-      kind: opts.kind || 'ring', // 'ring' | 'water' | 'shockwave' | 'scorch' | 'counter_aura' | 'slash'
-      angle: opts.angle || 0,
-      sweep: opts.sweep || 1.5,
-      lineWidth: opts.lineWidth || 2.6,
-      delay: opts.delay || 0,
-    });
-  }
-
-  function spawnParticles(x, y, color, count, speedScale = 1, opts = {}) {
-    const safeCount = Math.min(count, 26);
-    const kind = opts.kind || 'dot';
-    const baseAngle = opts.baseAngle;
-    const spread = opts.spread !== undefined ? opts.spread : Math.PI * 2;
-    const drag = opts.drag !== undefined ? opts.drag : 0.9;
-    const gravityY = opts.gravityY || 0;
-    const lifeMin = opts.lifeMin !== undefined ? opts.lifeMin : 0.24;
-    const lifeRange = opts.lifeRange !== undefined ? opts.lifeRange : 0.22;
-    const sizeMin = opts.sizeMin !== undefined ? opts.sizeMin : 2;
-    const sizeRange = opts.sizeRange !== undefined ? opts.sizeRange : 3.2;
-    const palette = opts.palette || null;
-
-    for (let i = 0; i < safeCount; i++) {
-      const angle =
-        baseAngle !== undefined
-          ? baseAngle + (Math.random() - 0.5) * spread
-          : Math.random() * Math.PI * 2;
-      const speed = (60 + Math.random() * 190) * speedScale;
-      const maxLife = lifeMin + Math.random() * lifeRange;
-      const chosenColor = palette ? palette[i % palette.length] : color;
-      pushParticle({
-        x: x + (opts.jitter ? (Math.random() - 0.5) * opts.jitter : 0),
-        y: y + (opts.jitter ? (Math.random() - 0.5) * opts.jitter : 0),
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        life: maxLife,
-        maxLife,
-        size: sizeMin + Math.random() * sizeRange,
-        color: chosenColor,
-        kind,
-        drag,
-        gravityY,
-        rot: Math.random() * Math.PI * 2,
-        length: opts.length ? opts.length * (0.75 + Math.random() * 0.5) : 0,
-      });
-    }
-  }
-
-  function spawnSliceSlashFX(char, isTopSide = false) {
-    if (!char) return;
-    const side = char.handSide || 1;
-    const fxX = char.x + side * 12;
-    const fxY = char.y + (isTopSide ? 24 : -24);
-    const baseAng = (isTopSide ? Math.PI * 0.5 : -Math.PI * 0.5) + side * 0.18;
-    spawnRipple(fxX, fxY, '#f472b6', '', {
-      kind: 'slash',
-      secondaryColor: '#fdf2f8',
-      radius: 36,
-      growSpeed: 46,
-      alpha: 0.96,
-      fadeSpeed: 4.2,
-      angle: baseAng,
-      sweep: 1.58,
-      lineWidth: 8,
-    });
-    spawnParticles(fxX, fxY, '#f472b6', 5, 0.85, {
-      kind: 'ray',
-      baseAngle: baseAng,
-      spread: 1.2,
-      palette: ['#f472b6', '#fbcfe8', '#ffffff'],
-      length: 14,
-      lifeMin: 0.16,
-      lifeRange: 0.12,
-      sizeMin: 1.6,
-      sizeRange: 1.4,
-      jitter: 10,
-    });
-  }
-
-  function spawnCounterAuraFX(char, triggerHitStop = true) {
-    if (!char) return;
-    char.counterAuraTimer = 0.52;
-    state.counterFlash = 0.24;
-    if (triggerHitStop) {
-      state.hitStopTimer = 0.055;
+  function triggerCharDash(char, rawDx = 0, rawDy = 0, isTopSide = false) {
+    if (!char || (state.mode !== 'playing' && state.mode !== 'serve_ready')) return false;
+    if ((char.dashCooldown || 0) > 0 || (char.dashTimer || 0) > 0) return false;
+    if (char.stamina < DASH_MIN_STAMINA) {
+      if (!isTopSide) {
+        spawnPopup(char.x, char.y - 46, 'HẾT THỂ LỰC LƯỚT!', '#fbbf24', 0.88);
+      }
+      return false;
     }
 
-    spawnRipple(char.x, char.y, '#fde047', '', {
-      kind: 'counter_aura',
-      secondaryColor: '#f59e0b',
-      radius: 18,
-      growSpeed: 158,
-      alpha: 1.0,
-      fadeSpeed: 2.05,
-      lineWidth: 5.2,
-    });
-    spawnRipple(char.x, char.y, '#fef08a', '', {
-      kind: 'counter_aura',
-      secondaryColor: '#fbbf24',
-      radius: 10,
-      growSpeed: 118,
-      alpha: 0.92,
-      fadeSpeed: 1.75,
-      lineWidth: 3.0,
-      delay: 0.045,
-    });
+    let dx = rawDx;
+    let dy = rawDy;
+    // If standing still when pressing Dash, smartly lunge toward the incoming ball's intercept point!
+    if (Math.hypot(dx, dy) < 0.15) {
+      if (state.mode === 'playing') {
+        const spot = getOptimalInterceptSpot(char, isTopSide);
+        const vx = spot.x - char.x;
+        const vy = spot.y - char.y;
+        const dist = Math.hypot(vx, vy);
+        if (dist > 10) {
+          dx = vx / dist;
+          dy = vy / dist;
+        }
+      }
+      if (Math.hypot(dx, dy) < 0.15) {
+        dx = char.handSide || 1;
+        dy = 0;
+      }
+    }
 
-    spawnParticles(char.x, char.y, '#fde047', 10, 1.35, {
-      kind: 'ray',
-      palette: ['#fde047', '#fbbf24', '#ffffff'],
-      length: 24,
-      lifeMin: 0.24,
-      lifeRange: 0.18,
-      sizeMin: 2.2,
-      sizeRange: 1.8,
-      drag: 0.89,
-    });
-    spawnParticles(char.x, char.y, '#fef08a', 8, 0.78, {
-      kind: 'star',
-      palette: ['#fef08a', '#fde047', '#f59e0b', '#ffffff'],
-      lifeMin: 0.36,
-      lifeRange: 0.26,
-      sizeMin: 3.0,
-      sizeRange: 2.8,
-      drag: 0.93,
-      gravityY: -22,
-      jitter: 18,
-    });
+    const len = Math.hypot(dx, dy) || 1;
+    char.dashDirX = dx / len;
+    char.dashDirY = dy / len;
+    char.dashTimer = DASH_DURATION;
+    char.dashCooldown = DASH_COOLDOWN;
+    char.stamina = Math.max(0, char.stamina - DASH_STAMINA_COST);
+    char.regenDelay = Math.max(char.regenDelay || 0, STAMINA_REGEN_DELAY);
+    char.vx = char.dashDirX * PLAYER_BASE_SPEED * DASH_SPEED_MULT;
+    char.vy = char.dashDirY * PLAYER_BASE_SPEED * DASH_SPEED_MULT;
+
+    sfx.playSwingWhoosh('dink');
+    if (isOnlineHost() && isTopSide) queueNetSfx('whoosh', ['dink']);
+    spawnDashFX(char, char.dashDirX, char.dashDirY);
+    return true;
   }
 
-  function spawnSkillImpactFX(skillId, x, y, vx, vy, opts = {}) {
-    const {
-      chargeBoost = 0,
-      isMegaSmash = false,
-      isMisfire = false,
-      char = null,
-      isTopSide = false,
-    } = opts;
-
-    if (isMisfire) {
-      spawnParticles(x, y, '#f87171', 8, 0.75, { kind: 'dot', lifeMin: 0.2, lifeRange: 0.16 });
-      spawnRipple(x, y, '#f87171', '', { growSpeed: 85, fadeSpeed: 1.8 });
+  function triggerPlayerDash(overrideDx = null, overrideDy = null) {
+    if (state.mode !== 'playing' && state.mode !== 'serve_ready') return;
+    const raw =
+      overrideDx !== null || overrideDy !== null
+        ? { dx: overrideDx || 0, dy: overrideDy || 0 }
+        : getLocalMoveInput();
+    if (isOnlineGuest()) {
+      const inv = getInvertedGuestVector(raw.dx, raw.dy);
+      sendNetMessage({ t: 'dash', dx: inv.dx, dy: inv.dy });
+      sfx.playSwingWhoosh('dink');
       return;
     }
-
-    const dirAngle = Math.atan2(vy || (isTopSide ? 1 : -1), vx || 0);
-
-    if (skillId === 'drive') {
-      // 1. Drive (Space): Lime-yellow light rays bursting from paddle contact!
-      const rayCount = 9 + Math.round(chargeBoost * 5);
-      spawnParticles(x, y, '#e5ff5c', rayCount, 1.15 + chargeBoost * 0.45, {
-        kind: 'ray',
-        baseAngle: dirAngle,
-        spread: Math.PI * 0.92,
-        palette: ['#e5ff5c', '#f7ffad', '#ffffff'],
-        length: 19 + chargeBoost * 11,
-        lifeMin: 0.2,
-        lifeRange: 0.16,
-        sizeMin: 2.0,
-        sizeRange: 1.8,
-        drag: 0.88,
-      });
-      spawnParticles(x, y, '#e5ff5c', 5, 0.75, {
-        kind: 'dot',
-        palette: ['#e5ff5c', '#f7ffad'],
-        lifeMin: 0.22,
-        lifeRange: 0.18,
-      });
-      spawnRipple(x, y, '#e5ff5c', '', { growSpeed: 120, fadeSpeed: 1.8, lineWidth: 2.8 });
-    } else if (skillId === 'dink') {
-      // 2. Dink (Q): Ice-blue water ripples at paddle contact + slow-falling sparkles!
-      spawnRipple(x, y, '#38bdf8', '', {
-        kind: 'water',
-        secondaryColor: '#bae6fd',
-        radius: 6,
-        growSpeed: 58,
-        alpha: 0.92,
-        fadeSpeed: 1.45,
-        lineWidth: 2.1,
-      });
-      spawnRipple(x, y, '#7dd3fc', '', {
-        kind: 'water',
-        secondaryColor: '#e0f2fe',
-        radius: 5,
-        growSpeed: 50,
-        alpha: 0.78,
-        fadeSpeed: 1.32,
-        lineWidth: 1.6,
-        delay: 0.08,
-      });
-      spawnParticles(x, y, '#38bdf8', 8, 0.42, {
-        kind: 'sparkle',
-        palette: ['#38bdf8', '#7dd3fc', '#e0f2fe', '#ffffff'],
-        drag: 0.94,
-        gravityY: 26,
-        lifeMin: 0.46,
-        lifeRange: 0.3,
-        sizeMin: 2.3,
-        sizeRange: 2.4,
-        jitter: 14,
-      });
-    } else if (skillId === 'spin') {
-      // 3. Spin (W): Swirling purple energy burst!
-      spawnParticles(x, y, '#c084fc', 10 + Math.round(chargeBoost * 4), 1.0 + chargeBoost * 0.3, {
-        kind: 'ray',
-        palette: ['#c084fc', '#e879f9', '#f5d0fe'],
-        length: 15 + chargeBoost * 6,
-        lifeMin: 0.22,
-        lifeRange: 0.18,
-        sizeMin: 2.0,
-        sizeRange: 1.6,
-      });
-      spawnRipple(x, y, '#c084fc', '', { growSpeed: 125, fadeSpeed: 1.75, lineWidth: 2.8 });
-      spawnRipple(x, y, '#e879f9', '', { growSpeed: 96, fadeSpeed: 1.65, lineWidth: 1.9, delay: 0.055 });
-    } else if (skillId === 'smash') {
-      // 4. Smash (E): Massive fiery orange-red explosion & shockwave!
-      const rayCount = isMegaSmash ? 14 : 10 + Math.round(chargeBoost * 4);
-      const emberCount = isMegaSmash ? 10 : 8;
-      spawnParticles(x, y, '#fb923c', rayCount, isMegaSmash ? 1.75 : 1.38 + chargeBoost * 0.35, {
-        kind: 'ray',
-        palette: ['#fb923c', '#ef4444', '#fde047'],
-        length: isMegaSmash ? 28 : 22 + chargeBoost * 6,
-        lifeMin: 0.22,
-        lifeRange: 0.18,
-        sizeMin: 2.4,
-        sizeRange: 2.2,
-        drag: 0.87,
-      });
-      spawnParticles(x, y, '#ef4444', emberCount, isMegaSmash ? 1.35 : 1.05, {
-        kind: 'ember',
-        palette: ['#ef4444', '#fb923c', '#fde047'],
-        drag: 0.92,
-        gravityY: -18,
-        lifeMin: 0.34,
-        lifeRange: 0.24,
-        sizeMin: 2.6,
-        sizeRange: 3.2,
-        jitter: 10,
-      });
-      spawnRipple(x, y, '#fb923c', '', {
-        kind: 'shockwave',
-        secondaryColor: '#ef4444',
-        radius: 10,
-        growSpeed: isMegaSmash ? 210 : 175,
-        alpha: 0.98,
-        fadeSpeed: 2.3,
-        lineWidth: 4.2,
-      });
-    } else if (skillId === 'lob') {
-      // 5. Lob (R): Emerald & rainbow soaring rays + floating shimmer!
-      spawnParticles(x, y, '#34d399', 8, 0.95 + chargeBoost * 0.25, {
-        kind: 'ray',
-        baseAngle: dirAngle,
-        spread: 1.15,
-        palette: ['#34d399', '#6ee7b7', '#38bdf8', '#fde047'],
-        length: 18,
-        lifeMin: 0.24,
-        lifeRange: 0.18,
-        sizeMin: 2.0,
-        sizeRange: 1.6,
-      });
-      spawnParticles(x, y, '#34d399', 8, 0.52, {
-        kind: 'sparkle',
-        palette: ['#34d399', '#38bdf8', '#a78bfa', '#f472b6', '#fde047'],
-        drag: 0.94,
-        gravityY: -22,
-        lifeMin: 0.42,
-        lifeRange: 0.28,
-        sizeMin: 2.3,
-        sizeRange: 2.3,
-        jitter: 12,
-      });
-      spawnRipple(x, y, '#34d399', '', { growSpeed: 108, fadeSpeed: 1.55, lineWidth: 2.6 });
-    } else if (skillId === 'slice') {
-      // 6. Slice (F): Neon-pink crescent slash right at contact + razor streaks!
-      if (char) {
-        spawnSliceSlashFX(char, isTopSide);
-      } else {
-        spawnRipple(x, y, '#f472b6', '', {
-          kind: 'slash',
-          secondaryColor: '#fdf2f8',
-          radius: 36,
-          growSpeed: 46,
-          alpha: 0.96,
-          fadeSpeed: 4.2,
-          angle: dirAngle,
-          sweep: 1.55,
-          lineWidth: 8,
-        });
-      }
-      spawnParticles(x, y, '#f472b6', 9, 1.3 + chargeBoost * 0.3, {
-        kind: 'ray',
-        baseAngle: dirAngle,
-        spread: 0.72,
-        palette: ['#f472b6', '#fbcfe8', '#ffffff'],
-        length: 22,
-        lifeMin: 0.18,
-        lifeRange: 0.14,
-        sizeMin: 1.7,
-        sizeRange: 1.5,
-        drag: 0.87,
-      });
-      spawnRipple(x, y, '#f472b6', '', { growSpeed: 132, fadeSpeed: 2.0, lineWidth: 2.2 });
-    }
-  }
-
-  function spawnBounceSkillFX(b, label = '1/2') {
-    const shot = b.shotType || 'drive';
-    if (shot === 'dink') {
-      // Concentric ice-blue water ripples + slow-falling sparkles at landing spot near net!
-      const nearNet = !isDuelLike() || Math.abs(b.y - NET_Y) <= NVZ_DEPTH + 48;
-      spawnRipple(b.x, b.y, '#38bdf8', label, {
-        kind: 'water',
-        secondaryColor: '#bae6fd',
-        radius: 6,
-        growSpeed: 54,
-        alpha: 0.95,
-        fadeSpeed: 1.2,
-        lineWidth: 2.3,
-      });
-      spawnRipple(b.x, b.y, '#7dd3fc', '', {
-        kind: 'water',
-        secondaryColor: '#e0f2fe',
-        radius: 5,
-        growSpeed: 46,
-        alpha: 0.82,
-        fadeSpeed: 1.12,
-        lineWidth: 1.8,
-        delay: 0.085,
-      });
-      if (nearNet) {
-        spawnRipple(b.x, b.y, '#38bdf8', '', {
-          kind: 'water',
-          secondaryColor: '#ffffff',
-          radius: 4,
-          growSpeed: 38,
-          alpha: 0.68,
-          fadeSpeed: 1.05,
-          lineWidth: 1.4,
-          delay: 0.17,
-        });
-      }
-      spawnParticles(b.x, b.y, '#38bdf8', nearNet ? 9 : 6, 0.38, {
-        kind: 'sparkle',
-        palette: ['#38bdf8', '#7dd3fc', '#e0f2fe', '#ffffff'],
-        drag: 0.94,
-        gravityY: 26,
-        lifeMin: 0.5,
-        lifeRange: 0.32,
-        sizeMin: 2.3,
-        sizeRange: 2.5,
-        jitter: 12,
-      });
-    } else if (shot === 'spin') {
-      // Purple spark burst when Spin ball bounces!
-      const spinDir = b.curveAccelX !== 0 ? Math.sign(b.curveAccelX) : b.spinX >= 0 ? 1 : -1;
-      spawnRipple(b.x, b.y, '#c084fc', label, { growSpeed: 118, fadeSpeed: 1.55, lineWidth: 2.8 });
-      spawnParticles(b.x, b.y, '#c084fc', 10, 1.08, {
-        kind: 'ray',
-        baseAngle: spinDir > 0 ? 0 : Math.PI,
-        spread: Math.PI * 1.4,
-        palette: ['#c084fc', '#e879f9', '#f5d0fe', '#ffffff'],
-        length: 16,
-        lifeMin: 0.22,
-        lifeRange: 0.18,
-        sizeMin: 1.9,
-        sizeRange: 1.7,
-      });
-      spawnParticles(b.x, b.y, '#e879f9', 4, 0.72, {
-        kind: 'dot',
-        palette: ['#c084fc', '#f5d0fe'],
-        lifeMin: 0.24,
-        lifeRange: 0.16,
-      });
-    } else if (shot === 'smash') {
-      // Scorch mark + fiery shockwave + sparks + impact screen shake!
-      spawnRipple(b.x, b.y, '#fb923c', '', {
-        kind: 'scorch',
-        secondaryColor: '#ef4444',
-        radius: 24,
-        growSpeed: 5,
-        alpha: 0.9,
-        fadeSpeed: 0.42,
-      });
-      spawnRipple(b.x, b.y, '#fb923c', label, {
-        kind: 'shockwave',
-        secondaryColor: '#ef4444',
-        radius: 10,
-        growSpeed: 190,
-        alpha: 0.98,
-        fadeSpeed: 2.1,
-        lineWidth: 4.2,
-      });
-      spawnParticles(b.x, b.y, '#fb923c', 10, 1.25, {
-        kind: 'ember',
-        palette: ['#ef4444', '#fb923c', '#fde047'],
-        drag: 0.9,
-        gravityY: -14,
-        lifeMin: 0.3,
-        lifeRange: 0.22,
-        sizeMin: 2.5,
-        sizeRange: 3.0,
-      });
-      state.screenShake = Math.max(state.screenShake, 5.8);
-    } else if (shot === 'lob') {
-      spawnRipple(b.x, b.y, '#34d399', label, { growSpeed: 105, fadeSpeed: 1.45, lineWidth: 2.6 });
-      spawnParticles(b.x, b.y, '#34d399', 7, 0.55, {
-        kind: 'sparkle',
-        palette: ['#34d399', '#38bdf8', '#fde047', '#f472b6'],
-        drag: 0.93,
-        gravityY: -18,
-        lifeMin: 0.36,
-        lifeRange: 0.24,
-        sizeMin: 2.2,
-        sizeRange: 2.2,
-      });
-    } else if (shot === 'slice') {
-      const skidAng = Math.atan2(b.vy, b.vx);
-      spawnRipple(b.x, b.y, '#f472b6', label, { growSpeed: 120, fadeSpeed: 1.65, lineWidth: 2.4 });
-      spawnParticles(b.x, b.y, '#f472b6', 8, 1.05, {
-        kind: 'ray',
-        baseAngle: skidAng,
-        spread: 0.85,
-        palette: ['#f472b6', '#fbcfe8', '#ffffff'],
-        length: 17,
-        lifeMin: 0.18,
-        lifeRange: 0.14,
-        sizeMin: 1.6,
-        sizeRange: 1.4,
-      });
-    } else {
-      spawnRipple(b.x, b.y, '#e5ff5c', label, { growSpeed: 105, fadeSpeed: 1.45, lineWidth: 2.6 });
-      spawnParticles(b.x, b.y, '#e5ff5c', 5, 0.65, {
-        kind: 'ray',
-        palette: ['#e5ff5c', '#f7ffad'],
-        length: 11,
-        lifeMin: 0.18,
-        lifeRange: 0.12,
-        sizeMin: 1.6,
-        sizeRange: 1.4,
-      });
-    }
+    triggerCharDash(state.player, raw.dx, raw.dy, false);
   }
 
   function spawnPopup(x, y, text, color = '#ffffff', scale = 1, options = {}) {
@@ -2688,43 +2021,97 @@
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  // On-screen 4-Direction D-Pad (Multi-touch safe with pointer capture!)
-  for (const [dir, btn] of Object.entries(dpadButtons)) {
-    if (!btn) continue;
-    let activePointerId = null;
-    const startHold = (e) => {
+  // On-screen 360° Slide D-Pad + Center Quick-Dash Button (Multi-touch & diagonal smooth!)
+  if (dpadPadEl) {
+    let slidePointerId = null;
+
+    const updateAnalogFromPointer = (e) => {
+      const rect = dpadPadEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = Math.max(24, Math.min(rect.width, rect.height) * 0.44);
+      const rawX = (e.clientX - cx) / maxR;
+      const rawY = (e.clientY - cy) / maxR;
+      const dist = Math.hypot(rawX, rawY);
+
+      if (dist < 0.16) {
+        state.analogMove.active = false;
+        state.analogMove.dx = 0;
+        state.analogMove.dy = 0;
+      } else {
+        const clampedDist = Math.min(1, (dist - 0.12) / 0.72);
+        state.analogMove.active = true;
+        state.analogMove.dx = (rawX / dist) * clampedDist;
+        state.analogMove.dy = (rawY / dist) * clampedDist;
+      }
+      if (isOnlineGuest()) sendGuestInput(true);
+      updateControlsUI();
+    };
+
+    dpadPadEl.addEventListener('pointerdown', (e) => {
+      if (dashBtn && (e.target === dashBtn || dashBtn.contains(e.target))) return;
       e.preventDefault();
       sfx.ensureContext();
-      activePointerId = e.pointerId;
+      slidePointerId = e.pointerId;
+      dpadPadEl.classList.add('sliding');
       try {
-        btn.setPointerCapture(e.pointerId);
+        dpadPadEl.setPointerCapture(e.pointerId);
       } catch {
         // ignore synthetic events
       }
-      state.virtualMove[dir] = true;
-      if (isOnlineGuest()) sendGuestInput(true);
-      updateControlsUI();
-    };
-    const endHold = (e) => {
-      if (activePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== activePointerId) {
+      updateAnalogFromPointer(e);
+    });
+
+    dpadPadEl.addEventListener('pointermove', (e) => {
+      if (slidePointerId === null || e.pointerId !== slidePointerId) return;
+      e.preventDefault();
+      updateAnalogFromPointer(e);
+    });
+
+    const endSlide = (e) => {
+      if (slidePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== slidePointerId) {
         return;
       }
-      activePointerId = null;
-      state.virtualMove[dir] = false;
+      slidePointerId = null;
+      dpadPadEl.classList.remove('sliding');
+      state.analogMove.active = false;
+      state.analogMove.dx = 0;
+      state.analogMove.dy = 0;
+      state.virtualMove.up = false;
+      state.virtualMove.down = false;
+      state.virtualMove.left = false;
+      state.virtualMove.right = false;
       if (isOnlineGuest()) sendGuestInput(true);
       updateControlsUI();
     };
-    btn.addEventListener('pointerdown', startHold);
-    btn.addEventListener('pointerup', endHold);
-    btn.addEventListener('pointercancel', endHold);
-    btn.addEventListener('lostpointercapture', endHold);
+
+    dpadPadEl.addEventListener('pointerup', endSlide);
+    dpadPadEl.addEventListener('pointercancel', endSlide);
+    dpadPadEl.addEventListener('lostpointercapture', endSlide);
   }
 
-  // Smart Auto-Chase Toggle (great for relaxed one-thumb mobile play!)
+  if (dashBtn) {
+    dashBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      sfx.ensureContext();
+      triggerPlayerDash();
+    });
+  }
+
+  // Smart Auto-Chase Toggle (C) & Live On-Court Movement Guide Toggle (H)
   if (autoChaseBtn) {
     autoChaseBtn.addEventListener('click', () => {
       sfx.ensureContext();
       state.autoChase = !state.autoChase;
+      if (isOnlineGuest()) sendGuestInput(true);
+      updateHUD();
+    });
+  }
+  if (moveGuideBtn) {
+    moveGuideBtn.addEventListener('click', () => {
+      sfx.ensureContext();
+      state.showMovementGuide = !state.showMovementGuide;
       updateHUD();
     });
   }
@@ -2844,6 +2231,53 @@
     state.keys[code] = true;
 
     if (!e.repeat) {
+      // Quick Dash via Shift OR double-tapping an Arrow key within 230ms!
+      if (code === 'ShiftLeft' || code === 'ShiftRight') {
+        if (state.mode === 'playing' || state.mode === 'serve_ready') {
+          triggerPlayerDash();
+        }
+      } else if (
+        code === 'ArrowLeft' ||
+        code === 'ArrowRight' ||
+        code === 'ArrowUp' ||
+        code === 'ArrowDown'
+      ) {
+        const nowMs = performance.now();
+        if (
+          state.lastMoveTap.code === code &&
+          nowMs - state.lastMoveTap.timeMs < 230 &&
+          state.mode === 'playing'
+        ) {
+          const tapDx = code === 'ArrowLeft' ? -1 : code === 'ArrowRight' ? 1 : 0;
+          const tapDy = code === 'ArrowUp' ? -1 : code === 'ArrowDown' ? 1 : 0;
+          triggerPlayerDash(tapDx, tapDy);
+          state.lastMoveTap.code = null;
+        } else {
+          state.lastMoveTap.code = code;
+          state.lastMoveTap.timeMs = nowMs;
+        }
+      } else if (code === 'KeyC') {
+        state.autoChase = !state.autoChase;
+        if (isOnlineGuest()) sendGuestInput(true);
+        updateHUD();
+        spawnPopup(
+          state.player.x,
+          state.player.y - 48,
+          state.autoChase ? '🧲 TỰ ĐÓN BÓNG: BẬT' : '🧲 TỰ ĐÓN BÓNG: TẮT',
+          '#7dd3fc',
+          0.92
+        );
+      } else if (code === 'KeyH') {
+        state.showMovementGuide = !state.showMovementGuide;
+        updateHUD();
+      } else if (code === 'KeyP' || code === 'Escape') {
+        const customizerOpenNow = customizerView && !customizerView.classList.contains('hidden');
+        const lobbyOpenNow = onlineLobbyView && !onlineLobbyView.classList.contains('hidden');
+        if (!customizerOpenNow && !lobbyOpenNow && state.gameType !== 'online') {
+          togglePause();
+        }
+      }
+
       const mappedSkill = KEY_TO_SKILL[code];
       const customizerOpen = customizerView && !customizerView.classList.contains('hidden');
       const lobbyOpen = onlineLobbyView && !onlineLobbyView.classList.contains('hidden');
@@ -2882,6 +2316,31 @@
     if (isOnlineGuest()) sendGuestInput(true);
     updateControlsUI();
   });
+
+  // Prevent sticky movement keys + Auto-Pause offline matches when switching tabs!
+  window.addEventListener('blur', () => {
+    clearAllMovementInputs();
+    if (state.gameType !== 'online' && state.mode === 'playing' && !state.paused) {
+      setPaused(true);
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearAllMovementInputs();
+      if (state.gameType !== 'online' && state.mode === 'playing' && !state.paused) {
+        setPaused(true);
+      }
+    }
+  });
+
+  if (pauseBtn) pauseBtn.addEventListener('click', togglePause);
+  if (resumeBtn) resumeBtn.addEventListener('click', () => setPaused(false));
+  if (pauseRestartBtn) {
+    pauseRestartBtn.addEventListener('click', () => {
+      setPaused(false);
+      restartMatchOrRematch();
+    });
+  }
 
   startBtn.addEventListener('click', () => {
     if (state.gameType === 'online') {
@@ -2943,6 +2402,9 @@
     net.guestInput = { dx: 0, dy: 0, bias: 0, autoChase: false };
     net.pendingSfx = [];
     net.lastSentInputKey = '';
+    net.pingMs = null;
+    net.lastPingSentMs = 0;
+    net.interp.active = false;
     if (hostRoomBox) hostRoomBox.classList.add('hidden');
   }
 
@@ -3253,6 +2715,15 @@
         } else if (msg.act === 'release') {
           releaseGuestChargeOrSwing(msg.key || 'Space', Number(msg.bias) || 0);
         }
+      } else if (msg.t === 'dash') {
+        triggerCharDash(state.ai, Number(msg.dx) || 0, Number(msg.dy) || 0, true);
+      } else if (msg.t === 'ping') {
+        sendNetMessage({ t: 'pong', ts: msg.ts });
+      } else if (msg.t === 'pong') {
+        if (typeof msg.ts === 'number') {
+          net.pingMs = Math.max(1, Math.round(performance.now() - msg.ts));
+          updateHUD();
+        }
       } else if (msg.t === 'rematch') {
         startGame();
         broadcastHostState(true);
@@ -3266,8 +2737,54 @@
     if (net.role === 'guest') {
       if (msg.t === 'state') {
         applyHostStateSnapshot(msg);
+      } else if (msg.t === 'ping') {
+        sendNetMessage({ t: 'pong', ts: msg.ts });
+      } else if (msg.t === 'pong') {
+        if (typeof msg.ts === 'number') {
+          net.pingMs = Math.max(1, Math.round(performance.now() - msg.ts));
+          updateHUD();
+        }
+      } else if (msg.t === 'profile' && msg.profile) {
+        net.hostProfile = { ...msg.profile };
+        updateHUD();
       }
     }
+  }
+
+  function tickOnlinePing() {
+    const net = state.online;
+    if (state.gameType !== 'online' || !net.connected) return;
+    const now = performance.now();
+    if (now - net.lastPingSentMs >= 2000) {
+      net.lastPingSentMs = now;
+      sendNetMessage({ t: 'ping', ts: now });
+    }
+  }
+
+  function stepGuestInterpolation(dt) {
+    const interp = state.online.interp;
+    if (!interp || !interp.active) return;
+    // Exponential smoothing keeps Guest silky 60FPS between 33Hz snapshots without lag!
+    const alpha = 1 - Math.exp(-26 * dt);
+    const snapDistSq = 135 * 135;
+
+    const b = state.ball;
+    const bdx = interp.ballX - b.x;
+    const bdy = interp.ballY - b.y;
+    if (bdx * bdx + bdy * bdy > snapDistSq) {
+      b.x = interp.ballX;
+      b.y = interp.ballY;
+      b.z = interp.ballZ;
+    } else {
+      b.x += bdx * alpha;
+      b.y += bdy * alpha;
+      b.z += (interp.ballZ - b.z) * alpha;
+    }
+
+    state.player.x += (interp.playerX - state.player.x) * alpha;
+    state.player.y += (interp.playerY - state.player.y) * alpha;
+    state.ai.x += (interp.aiX - state.ai.x) * alpha;
+    state.ai.y += (interp.aiY - state.ai.y) * alpha;
   }
 
   function sendGuestInput(force = false) {
@@ -3321,6 +2838,8 @@
       swingSkill: c.swingSkill,
       hitFlash: Math.round(c.hitFlash * 100) / 100,
       counterAuraTimer: Math.round((c.counterAuraTimer || 0) * 100) / 100,
+      dashTimer: Math.round((c.dashTimer || 0) * 100) / 100,
+      dashCooldown: Math.round((c.dashCooldown || 0) * 100) / 100,
     });
 
     const b = state.ball;
@@ -3336,8 +2855,6 @@
       rally: state.rally,
       rallyShots: state.rallyShots,
       bestRally: state.bestRallyThisMatch,
-      hostProfile: state.playerProfile,
-      guestProfile: state.online.guestProfile,
       player: packChar(state.player),
       ai: packChar(state.ai),
       guestStrikeRange: isBallInGuestSwingReach(),
@@ -3442,14 +2959,40 @@
     if (snap.hostProfile) state.online.hostProfile = snap.hostProfile;
     state.online.guestStrikeRange = Boolean(snap.guestStrikeRange);
 
-    if (snap.player) Object.assign(state.player, snap.player);
-    if (snap.ai) Object.assign(state.ai, snap.ai);
+    const interp = state.online.interp;
+    const shouldLerp = interp.active && prevMode === 'playing' && snap.mode === 'playing';
+
+    if (snap.player) {
+      const { x, y, ...restP } = snap.player;
+      Object.assign(state.player, restP);
+      interp.playerX = x;
+      interp.playerY = y;
+      if (!shouldLerp) {
+        state.player.x = x;
+        state.player.y = y;
+      }
+    }
+    if (snap.ai) {
+      const { x, y, ...restA } = snap.ai;
+      Object.assign(state.ai, restA);
+      interp.aiX = x;
+      interp.aiY = y;
+      if (!shouldLerp) {
+        state.ai.x = x;
+        state.ai.y = y;
+      }
+    }
 
     if (snap.ball) {
       const b = state.ball;
-      b.x = snap.ball.x;
-      b.y = snap.ball.y;
-      b.z = snap.ball.z;
+      interp.ballX = snap.ball.x;
+      interp.ballY = snap.ball.y;
+      interp.ballZ = snap.ball.z;
+      if (!shouldLerp) {
+        b.x = snap.ball.x;
+        b.y = snap.ball.y;
+        b.z = snap.ball.z;
+      }
       b.vx = snap.ball.vx;
       b.vy = snap.ball.vy;
       b.vz = snap.ball.vz;
@@ -3471,6 +3014,7 @@
         phase: t[4],
       }));
     }
+    interp.active = true;
 
     if (snap.lastSmartTarget) state.lastSmartTarget = snap.lastSmartTarget;
     state.netShake = snap.netShake || 0;
@@ -3498,6 +3042,7 @@
       startOverlay.classList.remove('visible');
     } else if (prevMode !== 'gameover' && snap.matchOver) {
       const mo = snap.matchOver;
+      if (mo.stats) state.stats = { ...createEmptyStats(), ...mo.stats };
       const guestWon = mo.winner === 'ai';
       triggerMatchOver(
         guestWon ? 'CHIẾN THẮNG!' : 'THẤT BẠI!',
@@ -3583,10 +3128,11 @@
     } else {
       startMainView.classList.remove('hidden');
     }
+    if (state.online.connected) {
+      sendNetMessage({ t: 'profile', profile: state.playerProfile });
+    }
     updateHUD();
   }
-
-  if (openCustomizerBtn) openCustomizerBtn.addEventListener('click', openCustomizer);
   if (closeCustomizerBtn) closeCustomizerBtn.addEventListener('click', closeCustomizer);
   if (customizerStartBtn) {
     customizerStartBtn.addEventListener('click', () => {
@@ -3680,82 +3226,91 @@
     return normX * normX + normY * normY <= 1.08;
   }
 
-  function tryPlayerSwingHit() {
-    const p = state.player;
+  // Unified Swing Hit Engine shared by BOTH Host/Player ('player') and Online Guest ('ai')!
+  function trySwingHitForSide(side, worldBias = 0) {
+    const isTop = side === 'ai';
+    const char = isTop ? state.ai : state.player;
+    const opp = isTop ? state.player : state.ai;
     const b = state.ball;
 
-    if (p.swingHitApplied) return false;
-    const elapsedSwing = p.swingDuration - p.swingTimer;
-    if (p.swingTimer <= 0 || elapsedSwing > p.swingActiveWindow) return false;
+    if (char.swingHitApplied) return false;
+    const elapsedSwing = char.swingDuration - char.swingTimer;
+    if (char.swingTimer <= 0 || elapsedSwing > char.swingActiveWindow) return false;
     if (state.time - b.lastHitTime < 0.17) return false;
-    if (!isBallInPlayerSwingReach()) return false;
+    if (!(isTop ? isBallInGuestSwingReach() : isBallInPlayerSwingReach())) return false;
+
+    const faultWinner = isTop ? 'player' : 'ai';
+    const faultPopupY = isTop ? TOP_NVZ_Y - 52 : BOT_NVZ_Y + 52;
 
     // 1. Pro Rules Check (Double-Bounce Rule & Kitchen Foot Fault)
-    if (isDuelLike() && state.proRules) {
+    if ((isTop || isDuelLike()) && state.proRules) {
       if (state.rallyShots < 2 && b.bounces === 0) {
-        p.swingHitApplied = true;
+        char.swingHitApplied = true;
         sfx.playNetSound(true);
         queueNetSfx('net', [true]);
         const turnMsg =
           state.rallyShots === 0
             ? '⚠️ LỖI NẢY 2 LẦN: Phải chờ bóng giao nảy 1 lần!'
             : '⚠️ LỖI NẢY 2 LẦN: Phải chờ bóng trả giao nảy 1 lần!';
-        spawnPopup(CENTER_X, BOT_NVZ_Y + 52, turnMsg, '#f87171', 0.98, { bouncy: true });
-        awardDuelPoint('ai', 'Lỗi vô-lê sớm (Luật Nảy 2 Lần)');
+        spawnPopup(CENTER_X, faultPopupY, turnMsg, '#f87171', 0.98, { bouncy: true });
+        awardDuelPoint(faultWinner, 'Lỗi vô-lê sớm (Luật Nảy 2 Lần)');
         return true;
       }
 
-      // Authentic rule: Foot Fault when PLAYER'S FEET step inside the Kitchen during a Volley!
-      if (b.bounces === 0 && p.y - 10 < BOT_NVZ_Y) {
-        p.swingHitApplied = true;
+      const steppedInKitchen = isTop ? char.y + 10 > TOP_NVZ_Y : char.y - 10 < BOT_NVZ_Y;
+      if (b.bounces === 0 && steppedInKitchen) {
+        char.swingHitApplied = true;
         state.kitchenFaultFlash = 1.0;
         sfx.playNetSound(true);
         queueNetSfx('net', [true]);
-        spawnPopup(CENTER_X, BOT_NVZ_Y + 52, '⚠️ KITCHEN FAULT! (Chân dẫm bếp khi Volley)', '#f87171', 1.0);
-        awardDuelPoint('ai', 'Lỗi chân dẫm Kitchen');
+        spawnPopup(CENTER_X, faultPopupY, '⚠️ KITCHEN FAULT! (Chân dẫm bếp khi Volley)', '#f87171', 1.0);
+        awardDuelPoint(faultWinner, 'Lỗi chân dẫm Kitchen');
         return true;
       }
     }
 
-    const skillId = SKILLS[p.swingSkill] ? p.swingSkill : 'drive';
+    const skillId = SKILLS[char.swingSkill] ? char.swingSkill : 'drive';
     const skill = SKILLS[skillId];
-    const chargeBoost = Math.max(0, Math.min(1, p.swingCharge || 0));
+    const chargeBoost = Math.max(0, Math.min(1, char.swingCharge || 0));
 
-    p.swingHitApplied = true;
-    p.hitFlash = 1;
+    char.swingHitApplied = true;
+    char.hitFlash = 1;
     b.lastHitTime = state.time;
 
-    // 2. Evaluate Counter-Play Matchup BEFORE spending stamina!
-    const aiNearKitchen = isDuelLike() && state.ai.y > TOP_NVZ_Y - 40;
-    const matchup = evaluateMatchup(b.shotType, b.shotPower, skillId, b.z, aiNearKitchen);
+    // 2. Evaluate Counter-Play Matchup BEFORE spending stamina
+    const oppNearKitchen = isTop
+      ? opp.y < BOT_NVZ_Y + 40
+      : isDuelLike() && opp.y > TOP_NVZ_Y - 40;
+    const matchup = evaluateMatchup(b.shotType, b.shotPower, skillId, b.z, oppNearKitchen);
 
-    // 3. Calculate Stamina Cost (scales cleanly with Hold-to-Charge for ALL 6 skills!)
+    // 3. Calculate Stamina Cost & Misfire Severity
     let totalCost = skill.cost + Math.round(skill.cost * 0.42 * chargeBoost);
-    if (matchup.status === 'mismatch') {
-      totalCost = Math.round(totalCost * 1.35);
-    }
+    if (matchup.status === 'mismatch') totalCost = Math.round(totalCost * 1.35);
 
-    const staminaBefore = p.stamina;
+    const staminaBefore = char.stamina;
     const deficit = totalCost > 0 ? Math.max(0, (totalCost - staminaBefore) / totalCost) : 0;
     const isExhausted = getStaminaTier(staminaBefore) === 'exhausted';
-    // Physics-based misfire severity (0 = crisp & clean, > 0.28 = noticeable misfire!)
     const fatigueSeverity =
-      skillId === 'dink'
-        ? deficit * 0.35 // Dink stays very forgiving as a recovery tool!
-        : Math.min(1, deficit + (isExhausted ? 0.42 : 0));
+      skillId === 'dink' ? deficit * 0.35 : Math.min(1, deficit + (isExhausted ? 0.42 : 0));
     const isMisfire = fatigueSeverity >= 0.32;
 
-    // Deduct stamina (refund 40% on a clean Counter!)
     let actualSpend = totalCost;
     if (matchup.status === 'counter' && !isMisfire) {
       actualSpend = Math.round(totalCost * 0.6);
       sfx.playCounterChime();
+      queueNetSfx('counter', []);
+      if (!isTop) state.stats.counters += 1;
     }
-    p.stamina = Math.max(0, p.stamina - actualSpend);
-    p.regenDelay = STAMINA_REGEN_DELAY;
+    if (!isTop && skillId === 'smash' && !isMisfire) {
+      state.stats.smashes += 1;
+    }
+    char.stamina = Math.max(0, char.stamina - actualSpend);
+    char.regenDelay = STAMINA_REGEN_DELAY;
 
-    // 4. Compute Smart Auto-Target for this Skill (+ optional A/D or ←/→ wing bias!)
-    const aim = getSmartAutoTarget(skillId, chargeBoost);
+    // 4. Smart Auto-Target
+    const aim = isTop
+      ? getSmartAutoTargetForGuest(skillId, chargeBoost, worldBias)
+      : getSmartAutoTarget(skillId, chargeBoost);
     let targetX = aim.x;
     let targetY = aim.y;
 
@@ -3763,7 +3318,6 @@
     const isSweetSpot = !isMisfire && elapsedSwing < 0.09;
     const isMegaSmash = skillId === 'smash' && matchup.status === 'counter' && !isMisfire;
 
-    // Update Rally & High Score
     state.rally += 1;
     state.rallyShots += 1;
     if (state.rally > state.bestRallyThisMatch) state.bestRallyThisMatch = state.rally;
@@ -3773,7 +3327,7 @@
       saveHighScore(state.highScore);
     }
 
-    // 5. Compute Speed & Ballistic Trajectory scaled strongly by Hold-to-Charge for EACH skill!
+    // 5. Ballistic Speed & Trajectory
     const rallyPace = Math.min(state.rally * 8, 150);
     const chargeSpeedGain =
       skillId === 'drive'
@@ -3797,32 +3351,30 @@
       Math.min(940, (465 + rallyPace + (isSweetSpot ? 40 : 0)) * chargeMult * skillSpeedMult)
     );
 
-    // Charge also sharpens Lob depth to baseline & Dink/Slice bite
-    if (skillId === 'lob' && chargeBoost > 0.25 && isDuelLike()) {
-      targetY = Math.max(COURT_TOP + 16, targetY - chargeBoost * 24);
+    if (skillId === 'lob' && chargeBoost > 0.25 && (isTop || isDuelLike())) {
+      targetY = isTop
+        ? Math.min(COURT_BOTTOM - 16, targetY + chargeBoost * 24)
+        : Math.max(COURT_TOP + 16, targetY - chargeBoost * 24);
     }
 
-    // Apply Realistic Physics Penalties for Misfire (Low Stamina) or Counter Mismatch!
     let forceLowNet = false;
     let forcePopUp = false;
     let misfireTag = '';
 
     if (isMisfire) {
-      // Deterministic-feeling physical breakdown when exhausted
       const sprayDir = (Math.random() < 0.5 ? -1 : 1) * (65 + fatigueSeverity * 95);
       if (skillId === 'smash') {
         if (Math.random() < 0.55) {
-          forceLowNet = true; // Wrist collapses -> slams into net!
+          forceLowNet = true;
           misfireTag = '💨 HỤT HƠI! SMASH LỖI LƯỚI!';
         } else {
           targetX += sprayDir;
-          targetY -= 65; // Sprays deep OUT
+          targetY += isTop ? 65 : -65;
           misfireTag = '💨 HỤT HƠI! SMASH LỆCH NGOÀI!';
         }
         forwardSpeed *= 0.84;
       } else if (skillId === 'lob') {
-        // Short lob mid-court -> AI Smashes it!
-        targetY = TOP_NVZ_Y - 10;
+        targetY = isTop ? BOT_NVZ_Y + 10 : TOP_NVZ_Y - 10;
         forcePopUp = true;
         misfireTag = '💨 THIẾU SỨC — LOB NON!';
       } else if (skillId === 'spin' || skillId === 'slice') {
@@ -3836,49 +3388,45 @@
       }
     } else if (matchup.status === 'mismatch') {
       if (b.shotType === 'slice') {
-        forceLowNet = true; // Slice backspin drags flat drive/smash down into the net!
+        forceLowNet = true;
       } else if (skillId === 'smash') {
         targetX += (Math.random() < 0.5 ? -1 : 1) * 75;
         forceLowNet = Math.random() < 0.5;
       }
     }
 
-    // Calculate ballistic (vx, vy, vz) straight to (targetX, targetY)
     let curveAccelX = 0;
     if (skillId === 'spin' && !isMisfire) {
-      // Holding W longer increases Magnus bend up to 1.75x!
-      const curveDir = Math.random() < 0.5 ? 1 : -1;
-      curveAccelX = curveDir * skill.curveAccel * (1 + chargeBoost * 0.75);
+      curveAccelX = (Math.random() < 0.5 ? 1 : -1) * skill.curveAccel * (1 + chargeBoost * 0.75);
     } else if (skillId === 'slice' && !isMisfire) {
-      const curveDir = targetX >= b.x ? -1 : 1;
-      curveAccelX = curveDir * skill.curveAccel * (1 + chargeBoost * 0.65);
+      curveAccelX = (targetX >= b.x ? -1 : 1) * skill.curveAccel * (1 + chargeBoost * 0.65);
     }
 
     let vz;
     let vx;
-    if (isDuelLike()) {
-      const distY = Math.max(120, b.y - targetY);
+    if (isTop || isDuelLike()) {
+      const distY = Math.max(120, isTop ? targetY - b.y : b.y - targetY);
       const flightTime = distY / forwardSpeed;
       const dragApprox = Math.pow(AIR_DRAG, flightTime * 30);
 
-      // Compensate initial vx for Magnus curve & air drag so clean shots land strictly IN bounds!
       vx =
         (targetX - b.x - 0.42 * curveAccelX * flightTime * flightTime) /
         Math.max(0.25, flightTime * dragApprox);
       vx = Math.max(-440, Math.min(440, vx));
 
-      // Brief subtle flash showing where Smart Auto-Target placed the shot
       if (!isMisfire && !forceLowNet) {
         state.lastSmartTarget = {
           x: Math.max(COURT_LEFT + 16, Math.min(COURT_RIGHT - 16, targetX)),
-          y: Math.max(COURT_TOP + 16, Math.min(NET_Y - 22, targetY)),
+          y: isTop
+            ? Math.max(NET_Y + 22, Math.min(COURT_BOTTOM - 16, targetY))
+            : Math.max(COURT_TOP + 16, Math.min(NET_Y - 22, targetY)),
           color: skill.color,
           alpha: 0.78,
         };
       }
 
+      const distToNet = Math.max(40, isTop ? NET_Y - b.y : b.y - NET_Y);
       if (forceLowNet) {
-        const distToNet = Math.max(40, b.y - NET_Y);
         const tNet = distToNet / forwardSpeed;
         vz = (18 - b.z + 0.5 * GRAVITY * tNet * tNet) / Math.max(0.14, tNet);
       } else if (forcePopUp) {
@@ -3890,12 +3438,11 @@
           (0 - b.z + 0.5 * GRAVITY * flightTime * flightTime) / Math.max(0.55, flightTime)
         );
       } else if (skillId === 'slice') {
-        const rawTNet = Math.max(0.14, (b.y - NET_Y) / forwardSpeed);
+        const rawTNet = Math.max(0.14, distToNet / forwardSpeed);
         const tNet = rawTNet / Math.pow(AIR_DRAG, rawTNet * 30);
         vz = (48 - b.z + 0.5 * GRAVITY * tNet * tNet) / tNet;
       } else {
         vz = (0 - b.z + 0.5 * GRAVITY * flightTime * flightTime) / Math.max(0.24, flightTime);
-        const distToNet = Math.max(40, b.y - NET_Y);
         const tNet = distToNet / forwardSpeed;
         const zAtNet = b.z + vz * tNet - 0.5 * GRAVITY * tNet * tNet;
         const minNetZ = isMegaSmash ? 44 : 50;
@@ -3904,17 +3451,15 @@
         }
       }
     } else {
-      // Wall mode
       const distY = Math.max(80, b.y - WALL_BOTTOM);
       const flightTime = distY / forwardSpeed;
-      vx = (targetX - b.x) / Math.max(0.25, flightTime);
-      vx = Math.max(-360, Math.min(360, vx));
+      vx = Math.max(-360, Math.min(360, (targetX - b.x) / Math.max(0.25, flightTime)));
       const wallZ = skillId === 'lob' ? 185 : skillId === 'slice' ? 42 : skillId === 'dink' ? 92 : 76;
       vz = (wallZ - b.z + 0.5 * GRAVITY * flightTime * flightTime) / Math.max(0.22, flightTime);
     }
 
     b.vx = vx;
-    b.vy = -forwardSpeed;
+    b.vy = isTop ? forwardSpeed : -forwardSpeed;
     b.vz = Math.max(90, Math.min(720, vz));
     b.curveAccelX = curveAccelX;
     b.shotType = forcePopUp ? 'lob' : skillId;
@@ -3924,89 +3469,91 @@
     b.isServeBall = false;
     b.netCheckedThisFlight = false;
     b.spinX = curveAccelX !== 0 ? Math.sign(curveAccelX) * 24 : vx * 0.025;
-    b.spinY = b.sliceSpin ? forwardSpeed * 0.04 : -forwardSpeed * 0.024;
-    b.phase = 'to_opponent';
+    b.spinY = b.sliceSpin ? (isTop ? -forwardSpeed : forwardSpeed) * 0.04 : (isTop ? forwardSpeed : -forwardSpeed) * 0.024;
+    b.phase = isTop ? 'to_player' : 'to_opponent';
     b.bounces = 0;
 
-    // Audio & Visual Callouts (highlighting Charged Skill strength!)
+    // 6. Audio, VFX, Counter Aura + 0.055s Hit-Stop & Callouts
     const isHighCharge = chargeBoost >= 0.6;
     const pctTag = isHighCharge ? ` ${Math.round(chargeBoost * 100)}%` : '';
-    sfx.playPaddleHit(isSweetSpot || isHighCharge, state.rally, skillId, false, isMegaSmash || (skillId === 'smash' && isHighCharge), isMisfire);
-    queueNetSfx('paddle', [isSweetSpot || isHighCharge, state.rally, skillId, true, isMegaSmash || (skillId === 'smash' && isHighCharge), isMisfire]);
-    state.screenShake =
-      isMegaSmash || (skillId === 'smash' && isHighCharge)
-        ? 12.5
-        : skillId === 'smash'
-          ? 8
-          : isHighCharge
-            ? 6.5
-            : isSweetSpot
-              ? 4.5
-              : 2.5;
+    const isBigSmash = isMegaSmash || (skillId === 'smash' && isHighCharge);
+    sfx.playPaddleHit(isSweetSpot || isHighCharge, state.rally, skillId, isTop, isBigSmash, isMisfire);
+    queueNetSfx('paddle', [isSweetSpot || isHighCharge, state.rally, skillId, !isTop, isBigSmash, isMisfire]);
+
+    state.screenShake = isBigSmash
+      ? 12.5
+      : skillId === 'smash'
+        ? 8
+        : isHighCharge
+          ? 6.5
+          : isSweetSpot
+            ? 4.5
+            : 2.5;
 
     b.trail = [{ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase }];
     spawnSkillImpactFX(skillId, b.x, b.y, b.vx, b.vy, {
       chargeBoost,
       isMegaSmash,
       isMisfire,
-      char: p,
-      isTopSide: false,
+      char,
+      isTopSide: isTop,
     });
     if (matchup.status === 'counter' && !isMisfire) {
-      spawnCounterAuraFX(p, true);
+      spawnCounterAuraFX(char, true);
     }
 
+    const popYOff = isTop ? 24 : -24;
+    const headYOff = isTop ? -44 : -54;
+    const speaker = isTop ? 'ai' : 'player';
+
     if (isMisfire) {
-      spawnPopup(b.x, b.y - 26, misfireTag, '#f87171', 1.04);
-      // Opponent taunts right above opponent's head when player misfires!
-      if (isDuelLike()) {
+      spawnPopup(b.x, b.y + popYOff, misfireTag, '#f87171', 1.04);
+      if (isTop) {
+        spawnPopup(state.player.x, state.player.y - 52, pickRandom(TROLL_LINES.playerWinPoint), '#fde047', 1.1, {
+          bouncy: true,
+          speaker: 'player',
+        });
+      } else if (isDuelLike()) {
         spawnPopup(state.ai.x, state.ai.y - 44, pickRandom(TROLL_LINES.aiTaunt), '#fda4af', 1.12, {
           bouncy: true,
           speaker: 'ai',
         });
       }
     } else if (matchup.status === 'counter') {
-      queueNetSfx('counter', []);
-      // Prominent golden bouncy Counter Troll Popup right above Player's head!
-      spawnPopup(
-        p.x,
-        p.y - 54,
-        pickRandom(TROLL_LINES.playerCounter),
-        '#fde047',
-        1.24,
-        { bouncy: true, speaker: 'player' }
-      );
-      spawnPopup(b.x, b.y - 22, `${matchup.label}${pctTag} (+40%⚡)`, '#4ade80', 1.0);
+      spawnPopup(char.x, char.y + headYOff, pickRandom(TROLL_LINES.playerCounter), '#fde047', 1.24, {
+        bouncy: true,
+        speaker,
+      });
+      spawnPopup(b.x, b.y + (isTop ? 22 : -22), `${matchup.label}${pctTag} (+40%⚡)`, '#4ade80', 1.0);
     } else if (matchup.status === 'mismatch') {
-      spawnPopup(b.x, b.y - 26, matchup.label, '#fbbf24', 1.02);
-      if (isDuelLike() && Math.random() < 0.7) {
+      spawnPopup(b.x, b.y + popYOff, matchup.label, '#fbbf24', 1.02);
+      if (!isTop && isDuelLike() && Math.random() < 0.7) {
         spawnPopup(state.ai.x, state.ai.y - 44, pickRandom(TROLL_LINES.aiTaunt), '#fda4af', 1.08, {
           bouncy: true,
           speaker: 'ai',
         });
       }
     } else {
-      // Skill callout + 70% chance Player Skill Troll Popup above player's head!
       if (skillId === 'smash') {
-        spawnPopup(b.x, b.y - 24, isHighCharge ? `🔥 MAX SMASH${pctTag}!!` : '🔥 SMASH!', '#fb923c', isHighCharge ? 1.2 : 1.1);
+        spawnPopup(b.x, b.y + popYOff, isHighCharge ? `🔥 MAX SMASH${pctTag}!!` : '🔥 SMASH!', '#fb923c', isHighCharge ? 1.2 : 1.1);
       } else if (skillId === 'lob') {
-        spawnPopup(b.x, b.y - 24, isHighCharge ? `🌈 SKY LOB${pctTag}!` : '🌈 LOB BỔNG!', '#34d399', 1.08);
+        spawnPopup(b.x, b.y + popYOff, isHighCharge ? `🌈 SKY LOB${pctTag}!` : '🌈 LOB BỔNG!', '#34d399', 1.08);
       } else if (skillId === 'slice') {
-        spawnPopup(b.x, b.y - 22, isHighCharge ? `🔪 RAZOR SLICE${pctTag}!` : '🔪 CẮT SLICE!', '#f472b6', 1.06);
+        spawnPopup(b.x, b.y + (isTop ? 22 : -22), isHighCharge ? `🔪 RAZOR SLICE${pctTag}!` : '🔪 CẮT SLICE!', '#f472b6', 1.06);
       } else if (skillId === 'spin') {
-        spawnPopup(b.x, b.y - 24, isHighCharge ? `🌀 SUPER XOÁY${pctTag}!` : '🌀 BÓNG XOÁY!', '#c084fc', 1.08);
+        spawnPopup(b.x, b.y + popYOff, isHighCharge ? `🌀 SUPER XOÁY${pctTag}!` : '🌀 BÓNG XOÁY!', '#c084fc', 1.08);
       } else if (skillId === 'dink') {
-        spawnPopup(b.x, b.y - 22, isHighCharge ? `🪶 DINK SẮC${pctTag}!` : '🪶 BỎ NHỎ!', '#38bdf8', 1.04);
+        spawnPopup(b.x, b.y + (isTop ? 22 : -22), isHighCharge ? `🪶 DINK SẮC${pctTag}!` : '🪶 BỎ NHỎ!', '#38bdf8', 1.04);
       } else if (isHighCharge) {
-        spawnPopup(b.x, b.y - 24, `⚡ POWER DRIVE${pctTag}!`, '#fde047', 1.1);
+        spawnPopup(b.x, b.y + popYOff, `⚡ POWER DRIVE${pctTag}!`, '#fde047', 1.1);
       } else if (isVolley) {
-        spawnPopup(b.x, b.y - 20, 'VOLLEY!', '#7dd3fc', 0.94);
+        spawnPopup(b.x, b.y + (isTop ? 20 : -20), 'VOLLEY!', '#7dd3fc', 0.94);
       }
 
       if (Math.random() < 0.7 && TROLL_LINES.playerSkill[skillId]) {
-        spawnPopup(p.x, p.y - 54, pickRandom(TROLL_LINES.playerSkill[skillId]), skill.color, 1.06, {
+        spawnPopup(char.x, char.y + headYOff, pickRandom(TROLL_LINES.playerSkill[skillId]), skill.color, 1.06, {
           bouncy: true,
-          speaker: 'player',
+          speaker,
         });
       }
     }
@@ -4014,6 +3561,53 @@
     updateHUD();
     updateStaminaAndLiveUI();
     return true;
+  }
+
+  function tryPlayerSwingHit() {
+    return trySwingHitForSide('player', 0);
+  }
+
+  // Shared snappy footwork acceleration, Counter-Strafe, Quick Dash & Braking for Host + Guest!
+  function applyCharacterMotion(char, moveX, moveY, isAutoChasing, isRecoveryJog, dt) {
+    if (char.dashCooldown > 0) char.dashCooldown = Math.max(0, char.dashCooldown - dt);
+
+    const speedMult = getSpeedMultForStamina(char.stamina);
+    const maxSpeed =
+      PLAYER_BASE_SPEED * speedMult * (isRecoveryJog ? 0.58 : isAutoChasing ? 0.94 : 1.0);
+
+    if (char.dashTimer > 0) {
+      char.dashTimer = Math.max(0, char.dashTimer - dt);
+      const dashSpd = PLAYER_BASE_SPEED * Math.max(0.78, speedMult) * DASH_SPEED_MULT;
+      char.vx = char.dashDirX * dashSpd;
+      char.vy = char.dashDirY * dashSpd;
+    } else if (moveX !== 0 || moveY !== 0) {
+      const len = Math.hypot(moveX, moveY);
+      const clampLen = Math.min(1, len);
+      const targetVx = (moveX / len) * maxSpeed * clampLen;
+      const targetVy = (moveY / len) * maxSpeed * clampLen;
+
+      const stepX = (char.vx * targetVx < -20 ? 4800 : 3300) * dt;
+      const stepY = (char.vy * targetVy < -20 ? 4800 : 3300) * dt;
+      const diffX = targetVx - char.vx;
+      const diffY = targetVy - char.vy;
+      char.vx += Math.abs(diffX) <= stepX ? diffX : Math.sign(diffX) * stepX;
+      char.vy += Math.abs(diffY) <= stepY ? diffY : Math.sign(diffY) * stepY;
+    } else {
+      const curSpd = Math.hypot(char.vx, char.vy);
+      if (curSpd > 0) {
+        const rem = curSpd - Math.min(curSpd, 3600 * dt);
+        if (rem < 16) {
+          char.vx = 0;
+          char.vy = 0;
+        } else {
+          char.vx = (char.vx / curSpd) * rem;
+          char.vy = (char.vy / curSpd) * rem;
+        }
+      }
+    }
+
+    char.x += char.vx * dt;
+    char.y += char.vy * dt;
   }
 
   // =========================================================================
@@ -4028,62 +3622,46 @@
     let moveX = rawMove.dx;
     let moveY = rawMove.dy;
 
-    // Smart Auto-Chase when enabled and user isn't manually overriding via D-Pad / Arrow keys
+    // Smart Stamina-Aware Auto-Chase when enabled and user isn't manually overriding
     let isAutoChasing = false;
+    let isRecoveryJog = false;
     if (moveX === 0 && moveY === 0 && state.autoChase && state.mode === 'playing') {
       const b = state.ball;
       let chaseX = CENTER_X;
-      let chaseY = isDuelLike() ? BOT_NVZ_Y + 92 : WALL_NVZ_Y + 190;
+      let chaseY = isDuelLike() ? BOT_NVZ_Y + 86 : WALL_NVZ_Y + 186;
 
       if (b.phase === 'to_player') {
-        const landing = predictBallLanding(b);
-        chaseX = landing ? landing.x : b.x;
-        chaseY = landing ? landing.y + 18 : b.y + 20;
+        const spot = getOptimalInterceptSpot(p, false);
+        const land = spot.landing;
+        const clearlyOut =
+          isDuelLike() &&
+          b.bounces === 0 &&
+          land &&
+          (land.x < COURT_LEFT - 26 || land.x > COURT_RIGHT + 26 || land.y > COURT_BOTTOM + 26);
 
-        if (isDuelLike()) {
-          // Smartly stay behind Kitchen line until ball bounces (avoids Kitchen Fault!)
-          const avoidKitchen = state.proRules && b.bounces === 0;
-          const minChaseY = avoidKitchen ? BOT_NVZ_Y + 16 : NET_Y + 46;
-          chaseY = Math.max(minChaseY, Math.min(LOGICAL_H - 36, chaseY));
-          chaseX = Math.max(COURT_LEFT - 20, Math.min(COURT_RIGHT + 20, chaseX));
+        if (!clearlyOut) {
+          chaseX = spot.x;
+          chaseY = spot.y;
         } else {
-          chaseY = Math.max(WALL_NVZ_Y + 16, Math.min(LOGICAL_H - 36, chaseY));
-          chaseX = Math.max(WALL_COURT_LEFT - 20, Math.min(WALL_COURT_RIGHT + 20, chaseX));
+          isRecoveryJog = true;
         }
+      } else {
+        // Ball flying away: gentle recovery jog back to tactical center WITHOUT draining stamina!
+        isRecoveryJog = true;
       }
 
       const dx = chaseX - p.x;
       const dy = chaseY - p.y;
       const dist = Math.hypot(dx, dy);
-      if (dist > 14) {
-        moveX = dx / dist;
-        moveY = dy / dist;
+      if (dist > 10) {
+        const approachScale = Math.min(1, dist / 26);
+        moveX = (dx / dist) * approachScale;
+        moveY = (dy / dist) * approachScale;
         isAutoChasing = true;
       }
     }
 
-    const speedMult = getSpeedMultForStamina(p.stamina);
-    const maxSpeed = PLAYER_BASE_SPEED * speedMult * (isAutoChasing ? 0.92 : 1.0);
-    const accel = 2600;
-    const decel = 2400;
-
-    if (moveX !== 0 || moveY !== 0) {
-      const len = Math.hypot(moveX, moveY);
-      const targetVx = (moveX / len) * maxSpeed;
-      const targetVy = (moveY / len) * maxSpeed;
-      p.vx += (targetVx - p.vx) * Math.min(1, (accel * dt) / Math.max(120, maxSpeed));
-      p.vy += (targetVy - p.vy) * Math.min(1, (accel * dt) / Math.max(120, maxSpeed));
-    } else {
-      const curSpd = Math.hypot(p.vx, p.vy);
-      if (curSpd > 0) {
-        const drop = Math.min(curSpd, decel * dt);
-        p.vx -= (p.vx / curSpd) * drop;
-        p.vy -= (p.vy / curSpd) * drop;
-      }
-    }
-
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
+    applyCharacterMotion(p, moveX, moveY, isAutoChasing, isRecoveryJog, dt);
 
     let clamped = clampPlayerPosition(p.x, p.y);
     if (state.mode === 'serve_ready' && isDuelLike() && state.server === 'player') {
@@ -4103,14 +3681,14 @@
     const currentSpeed = actualDist / Math.max(dt, 0.004);
     p.walkPhase += actualDist * 0.14;
 
-    // Stamina drain when running fast; regenerate when standing still / slow!
+    // Stamina drain when actively sprinting; gentle recovery jog does NOT burn stamina!
     if (p.regenDelay > 0) p.regenDelay = Math.max(0, p.regenDelay - dt);
 
     if (state.mode === 'playing') {
-      const isRunning = (moveX !== 0 || moveY !== 0) && currentSpeed > 60;
+      const isRunning = (moveX !== 0 || moveY !== 0) && !isRecoveryJog && p.dashTimer <= 0 && currentSpeed > 80;
       if (isRunning) {
         p.stamina = Math.max(0, p.stamina - STAMINA_DRAIN_RUN * dt);
-        p.regenDelay = Math.max(p.regenDelay, 0.22);
+        p.regenDelay = Math.max(p.regenDelay, 0.2);
       } else if (p.regenDelay <= 0) {
         p.stamina = Math.min(MAX_STAMINA, p.stamina + STAMINA_REGEN_IDLE * dt);
       }
@@ -4267,293 +3845,7 @@
   }
 
   function tryGuestSwingHit(worldBias = 0) {
-    const g = state.ai;
-    const b = state.ball;
-
-    if (g.swingHitApplied) return false;
-    const elapsedSwing = g.swingDuration - g.swingTimer;
-    if (g.swingTimer <= 0 || elapsedSwing > g.swingActiveWindow) return false;
-    if (state.time - b.lastHitTime < 0.17) return false;
-    if (!isBallInGuestSwingReach()) return false;
-
-    // 1. Pro Rules Check (Double-Bounce Rule & Kitchen Foot Fault for Guest)
-    if (state.proRules) {
-      if (state.rallyShots < 2 && b.bounces === 0) {
-        g.swingHitApplied = true;
-        sfx.playNetSound(true);
-        queueNetSfx('net', [true]);
-        const turnMsg =
-          state.rallyShots === 0
-            ? '⚠️ LỖI NẢY 2 LẦN: Phải chờ bóng giao nảy 1 lần!'
-            : '⚠️ LỖI NẢY 2 LẦN: Phải chờ bóng trả giao nảy 1 lần!';
-        spawnPopup(CENTER_X, TOP_NVZ_Y - 52, turnMsg, '#f87171', 0.98, { bouncy: true });
-        awardDuelPoint('player', 'Lỗi vô-lê sớm (Luật Nảy 2 Lần)');
-        return true;
-      }
-
-      if (b.bounces === 0 && g.y + 10 > TOP_NVZ_Y) {
-        g.swingHitApplied = true;
-        state.kitchenFaultFlash = 1.0;
-        sfx.playNetSound(true);
-        queueNetSfx('net', [true]);
-        spawnPopup(CENTER_X, TOP_NVZ_Y - 52, '⚠️ KITCHEN FAULT! (Chân dẫm bếp khi Volley)', '#f87171', 1.0);
-        awardDuelPoint('player', 'Lỗi chân dẫm Kitchen');
-        return true;
-      }
-    }
-
-    const skillId = SKILLS[g.swingSkill] ? g.swingSkill : 'drive';
-    const skill = SKILLS[skillId];
-    const chargeBoost = Math.max(0, Math.min(1, g.swingCharge || 0));
-
-    g.swingHitApplied = true;
-    g.hitFlash = 1;
-    b.lastHitTime = state.time;
-
-    const hostNearKitchen = state.player.y < BOT_NVZ_Y + 40;
-    const matchup = evaluateMatchup(b.shotType, b.shotPower, skillId, b.z, hostNearKitchen);
-
-    let totalCost = skill.cost + Math.round(skill.cost * 0.42 * chargeBoost);
-    if (matchup.status === 'mismatch') totalCost = Math.round(totalCost * 1.35);
-
-    const staminaBefore = g.stamina;
-    const deficit = totalCost > 0 ? Math.max(0, (totalCost - staminaBefore) / totalCost) : 0;
-    const isExhausted = getStaminaTier(staminaBefore) === 'exhausted';
-    const fatigueSeverity =
-      skillId === 'dink' ? deficit * 0.35 : Math.min(1, deficit + (isExhausted ? 0.42 : 0));
-    const isMisfire = fatigueSeverity >= 0.32;
-
-    let actualSpend = totalCost;
-    if (matchup.status === 'counter' && !isMisfire) {
-      actualSpend = Math.round(totalCost * 0.6);
-      sfx.playCounterChime();
-      queueNetSfx('counter', []);
-    }
-    g.stamina = Math.max(0, g.stamina - actualSpend);
-    g.regenDelay = STAMINA_REGEN_DELAY;
-
-    const aim = getSmartAutoTargetForGuest(skillId, chargeBoost, worldBias);
-    let targetX = aim.x;
-    let targetY = aim.y;
-
-    const isVolley = b.bounces === 0;
-    const isSweetSpot = !isMisfire && elapsedSwing < 0.09;
-    const isMegaSmash = skillId === 'smash' && matchup.status === 'counter' && !isMisfire;
-
-    state.rally += 1;
-    state.rallyShots += 1;
-    if (state.rally > state.bestRallyThisMatch) state.bestRallyThisMatch = state.rally;
-    if (state.rally > state.highScore) {
-      state.highScore = state.rally;
-      state.newRecordThisRun = true;
-      saveHighScore(state.highScore);
-    }
-
-    const rallyPace = Math.min(state.rally * 8, 150);
-    const chargeSpeedGain =
-      skillId === 'drive'
-        ? 0.42
-        : skillId === 'smash'
-          ? 0.36
-          : skillId === 'spin'
-            ? 0.28
-            : skillId === 'slice'
-              ? 0.24
-              : skillId === 'dink'
-                ? 0.16
-                : 0.14;
-    const chargeMult = 1 + chargeBoost * chargeSpeedGain;
-    let skillSpeedMult = skill.speedMult;
-    if (isMegaSmash) skillSpeedMult = 1.54;
-    if (matchup.status === 'counter' && !isMisfire) skillSpeedMult *= 1.07;
-
-    let forwardSpeed = Math.max(
-      290,
-      Math.min(940, (465 + rallyPace + (isSweetSpot ? 40 : 0)) * chargeMult * skillSpeedMult)
-    );
-
-    if (skillId === 'lob' && chargeBoost > 0.25) {
-      targetY = Math.min(COURT_BOTTOM - 16, targetY + chargeBoost * 24);
-    }
-
-    let forceLowNet = false;
-    let forcePopUp = false;
-    let misfireTag = '';
-
-    if (isMisfire) {
-      const sprayDir = (Math.random() < 0.5 ? -1 : 1) * (65 + fatigueSeverity * 95);
-      if (skillId === 'smash') {
-        if (Math.random() < 0.55) {
-          forceLowNet = true;
-          misfireTag = '💨 HỤT HƠI! SMASH LỖI LƯỚI!';
-        } else {
-          targetX += sprayDir;
-          targetY += 65;
-          misfireTag = '💨 HỤT HƠI! SMASH LỆCH NGOÀI!';
-        }
-        forwardSpeed *= 0.84;
-      } else if (skillId === 'lob') {
-        targetY = BOT_NVZ_Y + 10;
-        forcePopUp = true;
-        misfireTag = '💨 THIẾU SỨC — LOB NON!';
-      } else if (skillId === 'spin' || skillId === 'slice') {
-        forcePopUp = true;
-        targetX += sprayDir * 0.55;
-        misfireTag = '💨 HỤT HƠI — BÓNG BẬT CAO!';
-      } else {
-        targetX += sprayDir * 0.65;
-        forwardSpeed *= 0.82;
-        misfireTag = '💨 KIỆT SỨC — ĐÁNH YẾU!';
-      }
-    } else if (matchup.status === 'mismatch') {
-      if (b.shotType === 'slice') {
-        forceLowNet = true;
-      } else if (skillId === 'smash') {
-        targetX += (Math.random() < 0.5 ? -1 : 1) * 75;
-        forceLowNet = Math.random() < 0.5;
-      }
-    }
-
-    let curveAccelX = 0;
-    if (skillId === 'spin' && !isMisfire) {
-      const curveDir = Math.random() < 0.5 ? 1 : -1;
-      curveAccelX = curveDir * skill.curveAccel * (1 + chargeBoost * 0.75);
-    } else if (skillId === 'slice' && !isMisfire) {
-      const curveDir = targetX >= b.x ? -1 : 1;
-      curveAccelX = curveDir * skill.curveAccel * (1 + chargeBoost * 0.65);
-    }
-
-    const distY = Math.max(120, targetY - b.y);
-    const flightTime = distY / forwardSpeed;
-    const dragApprox = Math.pow(AIR_DRAG, flightTime * 30);
-
-    let vx =
-      (targetX - b.x - 0.42 * curveAccelX * flightTime * flightTime) /
-      Math.max(0.25, flightTime * dragApprox);
-    vx = Math.max(-440, Math.min(440, vx));
-
-    if (!isMisfire && !forceLowNet) {
-      state.lastSmartTarget = {
-        x: Math.max(COURT_LEFT + 16, Math.min(COURT_RIGHT - 16, targetX)),
-        y: Math.max(NET_Y + 22, Math.min(COURT_BOTTOM - 16, targetY)),
-        color: skill.color,
-        alpha: 0.78,
-      };
-    }
-
-    let vz;
-    if (forceLowNet) {
-      const distToNet = Math.max(40, NET_Y - b.y);
-      const tNet = distToNet / forwardSpeed;
-      vz = (18 - b.z + 0.5 * GRAVITY * tNet * tNet) / Math.max(0.14, tNet);
-    } else if (forcePopUp) {
-      vz = 470;
-      forwardSpeed *= 0.72;
-    } else if (skillId === 'lob') {
-      vz = Math.max(
-        590 + chargeBoost * 135,
-        (0 - b.z + 0.5 * GRAVITY * flightTime * flightTime) / Math.max(0.55, flightTime)
-      );
-    } else if (skillId === 'slice') {
-      const rawTNet = Math.max(0.14, (NET_Y - b.y) / forwardSpeed);
-      const tNet = rawTNet / Math.pow(AIR_DRAG, rawTNet * 30);
-      vz = (48 - b.z + 0.5 * GRAVITY * tNet * tNet) / tNet;
-    } else {
-      vz = (0 - b.z + 0.5 * GRAVITY * flightTime * flightTime) / Math.max(0.24, flightTime);
-      const distToNet = Math.max(40, NET_Y - b.y);
-      const tNet = distToNet / forwardSpeed;
-      const zAtNet = b.z + vz * tNet - 0.5 * GRAVITY * tNet * tNet;
-      const minNetZ = isMegaSmash ? 44 : 50;
-      if (zAtNet < minNetZ) {
-        vz = (minNetZ - b.z + 0.5 * GRAVITY * tNet * tNet) / Math.max(0.14, tNet);
-      }
-    }
-
-    b.vx = vx;
-    b.vy = forwardSpeed;
-    b.vz = Math.max(90, Math.min(720, vz));
-    b.curveAccelX = curveAccelX;
-    b.shotType = forcePopUp ? 'lob' : skillId;
-    b.shotPower = Math.min(1, forwardSpeed / 780);
-    b.sliceSpin = skillId === 'slice' && !isMisfire;
-    b.slicePower = 0.45 + chargeBoost * 0.55;
-    b.isServeBall = false;
-    b.netCheckedThisFlight = false;
-    b.spinX = curveAccelX !== 0 ? Math.sign(curveAccelX) * 24 : vx * 0.025;
-    b.spinY = b.sliceSpin ? -forwardSpeed * 0.04 : forwardSpeed * 0.024;
-    b.phase = 'to_player';
-    b.bounces = 0;
-
-    const isHighCharge = chargeBoost >= 0.6;
-    const pctTag = isHighCharge ? ` ${Math.round(chargeBoost * 100)}%` : '';
-    sfx.playPaddleHit(isSweetSpot || isHighCharge, state.rally, skillId, true, isMegaSmash || (skillId === 'smash' && isHighCharge), isMisfire);
-    queueNetSfx('paddle', [isSweetSpot || isHighCharge, state.rally, skillId, false, isMegaSmash || (skillId === 'smash' && isHighCharge), isMisfire]);
-
-    state.screenShake =
-      isMegaSmash || (skillId === 'smash' && isHighCharge)
-        ? 12.5
-        : skillId === 'smash'
-          ? 8
-          : isHighCharge
-            ? 6.5
-            : isSweetSpot
-              ? 4.5
-              : 2.5;
-
-    b.trail = [{ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase }];
-    spawnSkillImpactFX(skillId, b.x, b.y, b.vx, b.vy, {
-      chargeBoost,
-      isMegaSmash,
-      isMisfire,
-      char: g,
-      isTopSide: true,
-    });
-    if (matchup.status === 'counter' && !isMisfire) {
-      spawnCounterAuraFX(g, true);
-    }
-
-    if (isMisfire) {
-      spawnPopup(b.x, b.y + 26, misfireTag, '#f87171', 1.04);
-      spawnPopup(state.player.x, state.player.y - 52, pickRandom(TROLL_LINES.playerWinPoint), '#fde047', 1.1, {
-        bouncy: true,
-        speaker: 'player',
-      });
-    } else if (matchup.status === 'counter') {
-      spawnPopup(g.x, g.y - 44, pickRandom(TROLL_LINES.playerCounter), '#fde047', 1.24, {
-        bouncy: true,
-        speaker: 'ai',
-      });
-      spawnPopup(b.x, b.y + 22, `${matchup.label}${pctTag} (+40%⚡)`, '#4ade80', 1.0);
-    } else if (matchup.status === 'mismatch') {
-      spawnPopup(b.x, b.y + 26, matchup.label, '#fbbf24', 1.02);
-    } else {
-      if (skillId === 'smash') {
-        spawnPopup(b.x, b.y + 24, isHighCharge ? `🔥 MAX SMASH${pctTag}!!` : '🔥 SMASH!', '#fb923c', isHighCharge ? 1.2 : 1.1);
-      } else if (skillId === 'lob') {
-        spawnPopup(b.x, b.y + 24, isHighCharge ? `🌈 SKY LOB${pctTag}!` : '🌈 LOB BỔNG!', '#34d399', 1.08);
-      } else if (skillId === 'slice') {
-        spawnPopup(b.x, b.y + 22, isHighCharge ? `🔪 RAZOR SLICE${pctTag}!` : '🔪 CẮT SLICE!', '#f472b6', 1.06);
-      } else if (skillId === 'spin') {
-        spawnPopup(b.x, b.y + 24, isHighCharge ? `🌀 SUPER XOÁY${pctTag}!` : '🌀 BÓNG XOÁY!', '#c084fc', 1.08);
-      } else if (skillId === 'dink') {
-        spawnPopup(b.x, b.y + 22, isHighCharge ? `🪶 DINK SẮC${pctTag}!` : '🪶 BỎ NHỎ!', '#38bdf8', 1.04);
-      } else if (isHighCharge) {
-        spawnPopup(b.x, b.y + 24, `⚡ POWER DRIVE${pctTag}!`, '#fde047', 1.1);
-      } else if (isVolley) {
-        spawnPopup(b.x, b.y + 20, 'VOLLEY!', '#7dd3fc', 0.94);
-      }
-
-      if (Math.random() < 0.7 && TROLL_LINES.playerSkill[skillId]) {
-        spawnPopup(g.x, g.y - 44, pickRandom(TROLL_LINES.playerSkill[skillId]), skill.color, 1.06, {
-          bouncy: true,
-          speaker: 'ai',
-        });
-      }
-    }
-
-    updateHUD();
-    updateStaminaAndLiveUI();
-    return true;
+    return trySwingHitForSide('ai', worldBias);
   }
 
   function updateOnlineGuestOnHost(dt) {
@@ -4566,54 +3858,43 @@
     let moveX = gIn.dx;
     let moveY = gIn.dy;
     let isAutoChasing = false;
+    let isRecoveryJog = false;
 
     if (moveX === 0 && moveY === 0 && gIn.autoChase && state.mode === 'playing') {
       const b = state.ball;
       let chaseX = CENTER_X;
-      let chaseY = TOP_NVZ_Y - 92;
+      let chaseY = TOP_NVZ_Y - 86;
 
       if (b.phase === 'to_opponent') {
-        const landing = predictBallLanding(b);
-        chaseX = landing ? landing.x : b.x;
-        chaseY = landing ? landing.y - 18 : b.y - 20;
-        const avoidKitchen = state.proRules && b.bounces === 0;
-        const maxChaseY = avoidKitchen ? TOP_NVZ_Y - 16 : NET_Y - 46;
-        chaseY = Math.max(36, Math.min(maxChaseY, chaseY));
-        chaseX = Math.max(COURT_LEFT - 20, Math.min(COURT_RIGHT + 20, chaseX));
+        const spot = getOptimalInterceptSpot(g, true);
+        const land = spot.landing;
+        const clearlyOut =
+          b.bounces === 0 &&
+          land &&
+          (land.x < COURT_LEFT - 26 || land.x > COURT_RIGHT + 26 || land.y < COURT_TOP - 26);
+
+        if (!clearlyOut) {
+          chaseX = spot.x;
+          chaseY = spot.y;
+        } else {
+          isRecoveryJog = true;
+        }
+      } else {
+        isRecoveryJog = true;
       }
 
       const dx = chaseX - g.x;
       const dy = chaseY - g.y;
       const dist = Math.hypot(dx, dy);
-      if (dist > 14) {
-        moveX = dx / dist;
-        moveY = dy / dist;
+      if (dist > 10) {
+        const approachScale = Math.min(1, dist / 26);
+        moveX = (dx / dist) * approachScale;
+        moveY = (dy / dist) * approachScale;
         isAutoChasing = true;
       }
     }
 
-    const speedMult = getSpeedMultForStamina(g.stamina);
-    const maxSpeed = PLAYER_BASE_SPEED * speedMult * (isAutoChasing ? 0.92 : 1.0);
-    const accel = 2600;
-    const decel = 2400;
-
-    if (moveX !== 0 || moveY !== 0) {
-      const len = Math.hypot(moveX, moveY);
-      const targetVx = (moveX / len) * maxSpeed;
-      const targetVy = (moveY / len) * maxSpeed;
-      g.vx += (targetVx - g.vx) * Math.min(1, (accel * dt) / Math.max(120, maxSpeed));
-      g.vy += (targetVy - g.vy) * Math.min(1, (accel * dt) / Math.max(120, maxSpeed));
-    } else {
-      const curSpd = Math.hypot(g.vx, g.vy);
-      if (curSpd > 0) {
-        const drop = Math.min(curSpd, decel * dt);
-        g.vx -= (g.vx / curSpd) * drop;
-        g.vy -= (g.vy / curSpd) * drop;
-      }
-    }
-
-    g.x += g.vx * dt;
-    g.y += g.vy * dt;
+    applyCharacterMotion(g, moveX, moveY, isAutoChasing, isRecoveryJog, dt);
 
     let clamped = clampGuestPosition(g.x, g.y);
     if (state.mode === 'serve_ready' && state.server === 'ai') {
@@ -4635,10 +3916,10 @@
 
     if (g.regenDelay > 0) g.regenDelay = Math.max(0, g.regenDelay - dt);
     if (state.mode === 'playing') {
-      const isRunning = (moveX !== 0 || moveY !== 0) && currentSpeed > 60;
+      const isRunning = (moveX !== 0 || moveY !== 0) && !isRecoveryJog && g.dashTimer <= 0 && currentSpeed > 80;
       if (isRunning) {
         g.stamina = Math.max(0, g.stamina - STAMINA_DRAIN_RUN * dt);
-        g.regenDelay = Math.max(g.regenDelay, 0.22);
+        g.regenDelay = Math.max(g.regenDelay, 0.2);
       } else if (g.regenDelay <= 0) {
         g.stamina = Math.min(MAX_STAMINA, g.stamina + STAMINA_REGEN_IDLE * dt);
       }
@@ -4680,6 +3961,7 @@
 
     if (ai.hitFlash > 0) ai.hitFlash = Math.max(0, ai.hitFlash - dt * 5);
     if (ai.counterAuraTimer > 0) ai.counterAuraTimer = Math.max(0, ai.counterAuraTimer - dt);
+    if (ai.dashCooldown > 0) ai.dashCooldown = Math.max(0, ai.dashCooldown - dt);
     if (ai.swingTimer > 0) ai.swingTimer = Math.max(0, ai.swingTimer - dt);
     if (ai.swingCooldown > 0) ai.swingCooldown = Math.max(0, ai.swingCooldown - dt);
     if (ai.regenDelay > 0) ai.regenDelay = Math.max(0, ai.regenDelay - dt);
@@ -4692,19 +3974,41 @@
 
       if (b.phase === 'to_opponent' && b.vy < 0) {
         const landing = predictBallLanding(b);
-        let targetX = landing ? landing.x : b.x;
-        let targetY = landing ? landing.y - 18 : 175;
+        const clearlyOut =
+          b.bounces === 0 &&
+          landing &&
+          (landing.x < COURT_LEFT - 26 || landing.x > COURT_RIGHT + 26 || landing.y < COURT_TOP - 26);
 
-        const mustWaitBounce = state.proRules && state.rallyShots < 2 && b.bounces === 0;
-        if (mustWaitBounce && landing) {
-          targetY = Math.min(TOP_NVZ_Y - 14, landing.y - 22);
-        } else if (state.proRules && b.bounces === 0 && targetY > TOP_NVZ_Y - 12) {
-          targetY = TOP_NVZ_Y - 14;
+        if (clearlyOut) {
+          // Smart AI lets clearly OUT balls bounce out instead of wasting stamina!
+          ai.targetX = CENTER_X;
+          ai.targetY = 185;
+        } else {
+          let targetX = landing ? landing.x : b.x;
+          let targetY = landing ? landing.y - 18 : 175;
+
+          const mustWaitBounce = state.proRules && state.rallyShots < 2 && b.bounces === 0;
+          if (mustWaitBounce && landing) {
+            targetY = Math.min(TOP_NVZ_Y - 14, landing.y - 22);
+          } else if (state.proRules && b.bounces === 0 && targetY > TOP_NVZ_Y - 12) {
+            targetY = TOP_NVZ_Y - 14;
+          }
+
+          const jitter = (Math.random() - 0.5) * preset.aimError;
+          ai.targetX = Math.max(COURT_LEFT - 20, Math.min(COURT_RIGHT + 20, targetX + jitter));
+          ai.targetY = Math.max(COURT_TOP + 18, Math.min(NET_Y - 46, targetY));
+
+          // Hard AI uses Quick Dash to rescue wide Dinks / Smashes when stamina is healthy!
+          if (
+            preset.canDash &&
+            ai.stamina > 34 &&
+            ai.dashCooldown <= 0 &&
+            ai.dashTimer <= 0 &&
+            Math.hypot(ai.targetX - ai.x, ai.targetY - ai.y) > 138
+          ) {
+            triggerCharDash(ai, ai.targetX - ai.x, ai.targetY - ai.y, true);
+          }
         }
-
-        const jitter = (Math.random() - 0.5) * preset.aimError;
-        ai.targetX = Math.max(COURT_LEFT - 20, Math.min(COURT_RIGHT + 20, targetX + jitter));
-        ai.targetY = Math.max(COURT_TOP + 18, Math.min(NET_Y - 46, targetY));
       } else {
         // AI advances near Kitchen on Dink rallies -> creates authentic Lob opportunities!
         const aggroY = b.shotType === 'dink' ? TOP_NVZ_Y - 20 : 195;
@@ -4713,31 +4017,38 @@
       }
     }
 
-    // Footwork inertia + Stamina speed scaling!
+    // Footwork inertia + Quick Dash + Stamina speed scaling!
     const speedMult = getSpeedMultForStamina(ai.stamina);
-    const maxAiSpeed = preset.speed * speedMult;
-    const dx = ai.targetX - ai.x;
-    const dy = ai.targetY - ai.y;
-    const dist = Math.hypot(dx, dy);
-
-    let desiredVx = 0;
-    let desiredVy = 0;
-    if (dist > 6) {
-      const slowFactor = Math.min(1, dist / 45);
-      desiredVx = (dx / dist) * maxAiSpeed * slowFactor;
-      desiredVy = (dy / dist) * maxAiSpeed * slowFactor;
-    }
-
-    const dvx = desiredVx - ai.vx;
-    const dvy = desiredVy - ai.vy;
-    const dvLen = Math.hypot(dvx, dvy);
-    const maxDv = preset.accel * dt;
-    if (dvLen > maxDv && dvLen > 0) {
-      ai.vx += (dvx / dvLen) * maxDv;
-      ai.vy += (dvy / dvLen) * maxDv;
+    if (ai.dashTimer > 0) {
+      ai.dashTimer = Math.max(0, ai.dashTimer - dt);
+      const dashSpd = preset.speed * Math.max(0.8, speedMult) * 1.75;
+      ai.vx = ai.dashDirX * dashSpd;
+      ai.vy = ai.dashDirY * dashSpd;
     } else {
-      ai.vx = desiredVx;
-      ai.vy = desiredVy;
+      const maxAiSpeed = preset.speed * speedMult;
+      const dx = ai.targetX - ai.x;
+      const dy = ai.targetY - ai.y;
+      const dist = Math.hypot(dx, dy);
+
+      let desiredVx = 0;
+      let desiredVy = 0;
+      if (dist > 6) {
+        const slowFactor = Math.min(1, dist / 45);
+        desiredVx = (dx / dist) * maxAiSpeed * slowFactor;
+        desiredVy = (dy / dist) * maxAiSpeed * slowFactor;
+      }
+
+      const dvx = desiredVx - ai.vx;
+      const dvy = desiredVy - ai.vy;
+      const dvLen = Math.hypot(dvx, dvy);
+      const maxDv = preset.accel * dt;
+      if (dvLen > maxDv && dvLen > 0) {
+        ai.vx += (dvx / dvLen) * maxDv;
+        ai.vy += (dvy / dvLen) * maxDv;
+      } else {
+        ai.vx = desiredVx;
+        ai.vy = desiredVy;
+      }
     }
 
     const prevX = ai.x;
@@ -4957,6 +4268,7 @@
     const b = state.ball;
 
     b.prevY = b.y;
+    b.prevZ = b.z;
     b.trail.push({ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase });
     if (b.trail.length > MAX_TRAIL_POINTS) b.trail.shift();
 
@@ -5051,12 +4363,15 @@
     b.rotX += b.spinX * dt;
     b.rotY += b.spinY * dt;
 
-    // 1. Net Cord / Net Fault check
+    // 1. Net Cord / Net Fault check (Sub-frame linear interpolation at exact y = NET_Y!)
     if (isDuelLike() && state.proRules && !b.netCheckedThisFlight) {
       const crossedNet = (b.prevY > NET_Y && b.y <= NET_Y) || (b.prevY < NET_Y && b.y >= NET_Y);
       if (crossedNet && b.x >= COURT_LEFT - 18 && b.x <= COURT_RIGHT + 18) {
         b.netCheckedThisFlight = true;
-        if (b.z < NET_FAULT_Z) {
+        const dySpan = b.y - b.prevY;
+        const tCross = Math.abs(dySpan) > 0.001 ? Math.max(0, Math.min(1, (NET_Y - b.prevY) / dySpan)) : 1;
+        const zAtNet = b.prevZ + (b.z - b.prevZ) * tCross;
+        if (zAtNet < NET_FAULT_Z) {
           state.netShake = 1.0;
           state.netCordFlash = { alpha: 1, x: b.x };
           b.vy = -b.vy * 0.22;
@@ -5068,7 +4383,7 @@
           const winner = b.phase === 'to_opponent' ? 'ai' : 'player';
           awardDuelPoint(winner, 'Bóng chạm lưới');
           return;
-        } else if (b.z <= NET_CORD_Z) {
+        } else if (zAtNet <= NET_CORD_Z) {
           state.netShake = 0.8;
           state.netCordFlash = { alpha: 1, x: b.x };
           b.vy *= 0.62;
@@ -5331,28 +4646,11 @@
   }
 
   // =========================================================================
-  // RENDERING — COURTS, AIM RETICLE, LANDING PREDICTOR & ALTITUDE GAUGE
+  // RENDERING — OFFSCREEN-CACHED COURTS + DYNAMIC OVERLAYS (60FPS Mobile!)
   // =========================================================================
   function drawDuelCourt() {
-    const apronGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
-    apronGrad.addColorStop(0, '#164738');
-    apronGrad.addColorStop(0.5, '#1e5b47');
-    apronGrad.addColorStop(1, '#154435');
-    ctx.fillStyle = apronGrad;
-    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.02)';
-    for (let y = 0; y < LOGICAL_H; y += 24) ctx.fillRect(0, y, LOGICAL_W, 12);
-
-    const courtGrad = ctx.createLinearGradient(0, COURT_TOP, 0, COURT_BOTTOM);
-    courtGrad.addColorStop(0, '#1a5d98');
-    courtGrad.addColorStop(0.5, '#1f70b5');
-    courtGrad.addColorStop(1, '#1a5d98');
-    ctx.fillStyle = courtGrad;
-    ctx.fillRect(COURT_LEFT, COURT_TOP, COURT_W, COURT_H);
-
-    ctx.fillStyle = '#144b7c';
-    ctx.fillRect(COURT_LEFT, TOP_NVZ_Y, COURT_W, NVZ_DEPTH * 2);
+    // 1 single GPU blit for static apron, blue court, Kitchen fill & white lines!
+    ctx.drawImage(courtCache.getDuelCanvas(currentDpr), 0, 0, LOGICAL_W, LOGICAL_H);
 
     // Diagonal Serve Target Highlight (180° mirrored automatically for Online Guest!)
     const mirrored = isMirroredView();
@@ -5550,62 +4848,8 @@
   }
 
   function drawWallCourt() {
-    const apronGrad = ctx.createLinearGradient(0, WALL_BOTTOM, 0, LOGICAL_H);
-    apronGrad.addColorStop(0, '#1e5b47');
-    apronGrad.addColorStop(1, '#154435');
-    ctx.fillStyle = apronGrad;
-    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
-
-    const courtGrad = ctx.createLinearGradient(0, WALL_BOTTOM, 0, WALL_COURT_BOTTOM);
-    courtGrad.addColorStop(0, '#1f6fb2');
-    courtGrad.addColorStop(1, '#1a5d98');
-    ctx.fillStyle = courtGrad;
-    ctx.fillRect(WALL_COURT_LEFT, WALL_BOTTOM, WALL_COURT_W, WALL_COURT_BOTTOM - WALL_BOTTOM);
-
-    ctx.fillStyle = '#144c7c';
-    ctx.fillRect(WALL_COURT_LEFT, WALL_BOTTOM, WALL_COURT_W, WALL_NVZ_Y - WALL_BOTTOM);
-
-    ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.font = '800 16px "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('NON-VOLLEY ZONE  •  KITCHEN', CENTER_X, WALL_BOTTOM + (WALL_NVZ_Y - WALL_BOTTOM) * 0.52);
-    ctx.restore();
-
-    ctx.save();
-    ctx.strokeStyle = '#f4f8fc';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(WALL_COURT_LEFT, WALL_BOTTOM, WALL_COURT_W, WALL_COURT_BOTTOM - WALL_BOTTOM);
-    ctx.beginPath();
-    ctx.moveTo(WALL_COURT_LEFT, WALL_NVZ_Y);
-    ctx.lineTo(WALL_COURT_RIGHT, WALL_NVZ_Y);
-    ctx.moveTo(CENTER_X, WALL_NVZ_Y);
-    ctx.lineTo(CENTER_X, WALL_COURT_BOTTOM);
-    ctx.stroke();
-    ctx.restore();
-
-    const shadowGrad = ctx.createLinearGradient(0, WALL_BOTTOM, 0, WALL_BOTTOM + 20);
-    shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.42)');
-    shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = shadowGrad;
-    ctx.fillRect(0, WALL_BOTTOM, LOGICAL_W, 20);
-
-    ctx.fillStyle = '#0d1826';
-    ctx.fillRect(0, 0, LOGICAL_W, WALL_TOP);
-    const wallGrad = ctx.createLinearGradient(0, WALL_TOP, 0, WALL_BOTTOM);
-    wallGrad.addColorStop(0, '#334861');
-    wallGrad.addColorStop(1, '#1b293a');
-    ctx.fillStyle = wallGrad;
-    ctx.fillRect(0, WALL_TOP, LOGICAL_W, WALL_HEIGHT);
-
-    ctx.fillStyle = '#e5ff5c';
-    ctx.fillRect(WALL_COURT_LEFT, WALL_BOTTOM - 7, WALL_COURT_W, 5);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-    ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('TƯỜNG DỘI BÓNG  •  REBOUND WALL', CENTER_X, WALL_TOP + WALL_HEIGHT * 0.44);
+    // 1 single GPU blit for static wall court, lines, Kitchen & rebound wall!
+    ctx.drawImage(courtCache.getWallCanvas(currentDpr), 0, 0, LOGICAL_W, LOGICAL_H);
 
     if (state.wallFlash.alpha > 0) {
       const fx = state.wallFlash.x;
@@ -5642,6 +4886,258 @@
     ctx.arc(tx, ty, 3, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  }
+
+  function drawGuidePill(x, y, text, borderColor = 'rgba(229, 255, 92, 0.65)', textColor = '#f8fafc') {
+    ctx.save();
+    ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = Math.min(LOGICAL_W - 24, ctx.measureText(text).width + 20);
+    const h = 22;
+    const cx = Math.max(w / 2 + 10, Math.min(LOGICAL_W - w / 2 - 10, x));
+    const cy = Math.max(h / 2 + 8, Math.min(LOGICAL_H - h / 2 - 6, y));
+
+    ctx.fillStyle = 'rgba(9, 17, 28, 0.84)';
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(cx - w / 2, cy - h / 2, w, h, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = textColor;
+    ctx.fillText(text, cx, cy + 0.5);
+    ctx.restore();
+  }
+
+  // Live On-Court Movement Guide (Footwork Arrow, Optimal Intercept Spot, Serve Rail, Kitchen & Out Cues!)
+  function drawMovementGuide() {
+    if (!state.showMovementGuide) return;
+    if (state.mode !== 'playing' && state.mode !== 'serve_ready') return;
+
+    const mirrored = isMirroredView();
+    const myChar = mirrored ? state.ai : state.player;
+    const px = viewX(myChar.x);
+    const py = viewY(myChar.y);
+    const b = state.ball;
+    const isDuel = isDuelLike();
+
+    // 1. SERVE READY: Highlight baseline slide zone + clear movement/serve cue
+    if (state.mode === 'serve_ready') {
+      const myTurnToServe = mirrored ? state.server === 'ai' : state.server === 'player';
+      if (myTurnToServe && isDuel) {
+        const minX = state.serveSide > 0 ? CENTER_X + 16 : COURT_LEFT + 16;
+        const maxX = state.serveSide > 0 ? COURT_RIGHT - 16 : CENTER_X - 16;
+        const vLeft = Math.min(viewX(minX), viewX(maxX));
+        const vRight = Math.max(viewX(minX), viewX(maxX));
+        const railY = COURT_BOTTOM + 14;
+        const pulse = 0.55 + Math.sin(state.time * 6) * 0.25;
+
+        ctx.save();
+        ctx.strokeStyle = `rgba(229, 255, 92, ${pulse})`;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(vLeft, railY);
+        ctx.lineTo(vRight, railY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Left/Right directional chevrons flanking player
+        ctx.fillStyle = `rgba(229, 255, 92, ${pulse + 0.15})`;
+        ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('◀', px - 42, py);
+        ctx.fillText('▶', px + 42, py);
+        ctx.restore();
+
+        drawGuidePill(
+          CENTER_X,
+          COURT_BOTTOM - 22,
+          '◀ ▶ Di chuyển chọn góc giao  •  Giữ SPACE (hoặc W / R / F) để giao bóng',
+          'rgba(229, 255, 92, 0.72)',
+          '#f7ffad'
+        );
+      } else if (isDuel) {
+        drawGuidePill(
+          CENTER_X,
+          COURT_BOTTOM - 22,
+          '⏳ Đối thủ đang giao bóng — Sẵn sàng đón bóng sau khi nảy 1 lần!',
+          'rgba(56, 189, 248, 0.6)',
+          '#bae6fd'
+        );
+      }
+      return;
+    }
+
+    // 2. ACTIVE RALLY: Footwork Guide, Kitchen Warning, Out Warning & Strike Cue
+    const incomingPhase = mirrored ? 'to_opponent' : 'to_player';
+    const isIncoming = b.phase === incomingPhase;
+    const mustWaitBounce = isDuel && state.proRules && state.rallyShots < 2 && b.bounces === 0;
+    const inKitchenBeforeBounce =
+      isDuel && state.proRules && isIncoming && b.bounces === 0 && py - 10 < BOT_NVZ_Y;
+
+    // Kitchen Foot-Fault Live Warning Line
+    if (inKitchenBeforeBounce) {
+      const warnPulse = 0.5 + 0.5 * Math.sin(state.time * 18);
+      ctx.save();
+      ctx.strokeStyle = `rgba(248, 113, 113, ${0.55 + warnPulse * 0.45})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(COURT_LEFT, BOT_NVZ_Y);
+      ctx.lineTo(COURT_RIGHT, BOT_NVZ_Y);
+      ctx.stroke();
+      ctx.restore();
+
+      drawGuidePill(
+        px,
+        py + 46,
+        '⚠️ TRONG VÙNG BẾP — LÙI RA HOẶC CHỜ BÓNG NẢY!',
+        'rgba(248, 113, 113, 0.85)',
+        '#fecaca'
+      );
+    }
+
+    if (isIncoming) {
+      const spot = getOptimalInterceptSpot(myChar, mirrored);
+      const sx = viewX(spot.x);
+      const sy = viewY(spot.y);
+      const land = spot.landing;
+      const isClearlyOut =
+        isDuel &&
+        b.bounces === 0 &&
+        land &&
+        (viewX(land.x) < COURT_LEFT - 20 ||
+          viewX(land.x) > COURT_RIGHT + 20 ||
+          viewY(land.y) > COURT_BOTTOM + 20);
+
+      if (isClearlyOut) {
+        drawGuidePill(
+          px,
+          Math.min(LOGICAL_H - 22, py + 46),
+          '🚫 BÓNG BAY OUT — ĐỨNG YÊN BỎ QUA!',
+          'rgba(248, 113, 113, 0.88)',
+          '#fecaca'
+        );
+        return;
+      }
+
+      const dx = sx - px;
+      const dy = sy - py;
+      const dist = Math.hypot(dx, dy);
+
+      if (b.inStrikeRange) {
+        if (mustWaitBounce) {
+          drawGuidePill(
+            px,
+            py + 46,
+            '⏳ LUẬT 2 NẢY — CHỜ BÓNG NẢY 1 LẦN RỒI ĐÁNH!',
+            'rgba(251, 191, 36, 0.8)',
+            '#fde68a'
+          );
+        } else if (!inKitchenBeforeBounce) {
+          const rec = state.recommendedCounter;
+          const recSkill = rec && rec.skill !== 'drive' ? SKILLS[rec.skill] : null;
+          const strikeText = recSkill
+            ? `✓ TẦM ĐÁNH — BẤM ${recSkill.keyLabel.toUpperCase()} (${recSkill.label})!`
+            : '✓ ĐÚNG TẦM ĐÁNH — BẤM SKILL!';
+          drawGuidePill(
+            px,
+            py + 46,
+            strikeText,
+            recSkill ? recSkill.color : 'rgba(74, 222, 128, 0.82)',
+            recSkill ? recSkill.color : '#86efac'
+          );
+        }
+      } else if (dist > 28) {
+        const isDinkShot = b.shotType === 'dink';
+        const isHighBall = b.shotType === 'lob' || b.z >= HEIGHT_SMASH_Z;
+        const guideColor = isDinkShot ? '#38bdf8' : isHighBall ? '#fb923c' : '#e5ff5c';
+        const ang = Math.atan2(dy, dx);
+
+        // Animated dashed footwork vector from player to optimal intercept spot
+        ctx.save();
+        ctx.strokeStyle = guideColor;
+        ctx.globalAlpha = 0.56;
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([7, 6]);
+        ctx.lineDashOffset = -state.time * 52;
+        ctx.beginPath();
+        ctx.moveTo(px + Math.cos(ang) * 32, py + Math.sin(ang) * 32);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Glowing directional arrow outside player's stamina ring
+        const arrowDist = 38;
+        const ax = px + Math.cos(ang) * arrowDist;
+        const ay = py + Math.sin(ang) * arrowDist;
+        ctx.translate(ax, ay);
+        ctx.rotate(ang);
+        ctx.globalAlpha = 0.92;
+        ctx.fillStyle = guideColor;
+        ctx.beginPath();
+        ctx.moveTo(9, 0);
+        ctx.lineTo(-5, -6.5);
+        ctx.lineTo(-2.5, 0);
+        ctx.lineTo(-5, 6.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Subtle pulsing optimal stand-spot ring
+        const pulseR = 13 + Math.sin(state.time * 10) * 2.5;
+        ctx.save();
+        ctx.strokeStyle = guideColor;
+        ctx.globalAlpha = 0.65;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, pulseR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        const canDashHint =
+          dist > 142 &&
+          myChar.stamina >= DASH_MIN_STAMINA &&
+          (myChar.dashCooldown || 0) <= 0;
+        const moveLabel = canDashHint
+          ? '⚡ BẤM SHIFT / LƯỚT ĐỂ CỨU!'
+          : isDinkShot
+            ? '▲ LAO LÊN ĐÓN BỎ NHỎ!'
+            : mustWaitBounce
+              ? '⏳ ĐÓN SAU KHI BÓNG NẢY'
+              : 'CHẠY TỚI ĐÂY';
+        drawGuidePill(sx, sy + 24, moveLabel, guideColor, guideColor);
+      }
+    } else {
+      // Ball flying away: subtle tactical court-center recovery cue if player is way out of position
+      const readyY = isDuel ? BOT_NVZ_Y + 86 : WALL_NVZ_Y + 186;
+      const distHome = Math.hypot(px - CENTER_X, py - readyY);
+      if (distHome > 118 && !state.autoChase) {
+        const ang = Math.atan2(readyY - py, CENTER_X - px);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([5, 6]);
+        ctx.lineDashOffset = -state.time * 28;
+        ctx.beginPath();
+        ctx.moveTo(px + Math.cos(ang) * 32, py + Math.sin(ang) * 32);
+        ctx.lineTo(CENTER_X, readyY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        ctx.arc(CENTER_X, readyY, 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.6)';
+        ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('VỀ GIỮA SÂN', CENTER_X, readyY + 19);
+        ctx.restore();
+      }
+    }
   }
 
   function drawLandingIndicator() {
@@ -6030,6 +5526,19 @@
           c.fillText(label, char.x, char.y - radius - 10);
           c.restore();
         }
+      }
+
+      // 1a. Crisp Quick-Dash Wind Ring while Lunge-Dashing
+      if (char.dashTimer > 0) {
+        const dashP = Math.min(1, char.dashTimer / DASH_DURATION);
+        c.save();
+        c.strokeStyle = '#7dd3fc';
+        c.globalAlpha = 0.82 * dashP;
+        c.lineWidth = 3.2;
+        c.beginPath();
+        c.arc(char.x, char.y, 32 + (1 - dashP) * 10, 0, Math.PI * 2);
+        c.stroke();
+        c.restore();
       }
 
       // 1b. Radiant Golden Counter Aura around Character (matchup.status === 'counter')
@@ -7176,6 +6685,7 @@
       drawDuelCourt();
       drawSmartTargetFlash();
       drawLandingIndicator();
+      drawMovementGuide();
       drawRipples();
 
       if (isMirroredView()) {
@@ -7239,6 +6749,7 @@
     } else {
       drawWallCourt();
       drawLandingIndicator();
+      drawMovementGuide();
       drawRipples();
       drawPlayer();
       drawBallAndShadow();
@@ -7261,12 +6772,22 @@
     lastTimestamp = timestamp;
     const dt = Math.min(rawDt, 0.05);
 
+    if (state.paused && state.gameType !== 'online') {
+      render();
+      requestAnimationFrame(loop);
+      return;
+    }
+
     state.time += dt;
+    tickOnlinePing();
 
     if (isOnlineGuest()) {
-      // Guest streams inverted controls (dx = -dx, dy = -dy) to Host & renders mirrored Host snapshots!
+      // Guest streams inverted controls to Host & smoothly interpolates 33Hz snapshots at 60FPS!
       if (state.online.connected) {
         sendGuestInput(false);
+        if (state.mode === 'playing') {
+          stepGuestInterpolation(dt);
+        }
       }
       if (state.mode === 'start') {
         state.ball.rotX += dt * 1.4;
@@ -7346,6 +6867,8 @@
       proRules: state.proRules,
       difficulty: state.difficulty,
       mode: state.mode,
+      paused: state.paused,
+      stats: { ...state.stats },
       playerScore: state.playerScore,
       aiScore: state.aiScore,
       server: state.server,
@@ -7393,6 +6916,8 @@
     hostCreateRoom,
     guestJoinRoom,
     startGame,
+    togglePause,
+    setPaused,
     launchPlayerServe,
     requestSwing,
     setGameType,
@@ -7416,6 +6941,13 @@
     }
   } catch {
     // ignore URL parsing errors
+  }
+
+  // Register lightweight PWA Service Worker on HTTP/HTTPS (skipped cleanly on file:///)
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
   }
 
   requestAnimationFrame(loop);

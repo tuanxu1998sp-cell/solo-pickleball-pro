@@ -1,0 +1,366 @@
+(() => {
+  'use strict';
+
+  const PB = (window.PB = window.PB || {});
+
+  // =========================================================================
+  // CONSTANTS & COURT GEOMETRY (Logical: 640 x 860)
+  // =========================================================================
+  const LOGICAL_W = 640;
+  const LOGICAL_H = 860;
+  const CENTER_X = LOGICAL_W / 2; // 320
+
+  // Full 1v1 Court
+  const COURT_W = 396;
+  const COURT_LEFT = (LOGICAL_W - COURT_W) / 2; // 122
+  const COURT_RIGHT = COURT_LEFT + COURT_W; // 518
+  const COURT_TOP = 54;
+  const COURT_BOTTOM = 806;
+  const COURT_H = COURT_BOTTOM - COURT_TOP; // 752
+  const NET_Y = (COURT_TOP + COURT_BOTTOM) / 2; // 430
+  const NVZ_DEPTH = 120; // 7 ft Non-Volley Zone (Kitchen) each side of net
+  const TOP_NVZ_Y = NET_Y - NVZ_DEPTH; // 310
+  const BOT_NVZ_Y = NET_Y + NVZ_DEPTH; // 550
+
+  // Wall Drill mode
+  const WALL_TOP = 18;
+  const WALL_HEIGHT = 56;
+  const WALL_BOTTOM = WALL_TOP + WALL_HEIGHT; // 74
+  const WALL_COURT_W = 460;
+  const WALL_COURT_LEFT = (LOGICAL_W - WALL_COURT_W) / 2; // 90
+  const WALL_COURT_RIGHT = WALL_COURT_LEFT + WALL_COURT_W; // 550
+  const WALL_COURT_BOTTOM = 670;
+  const WALL_NVZ_Y = WALL_BOTTOM + 186; // 260
+
+  // Realistic Paddle Dimensions
+  const PADDLE_BLADE_W = 38;
+  const PADDLE_BLADE_H = 52;
+  const PADDLE_HANDLE_W = 8.5;
+  const PADDLE_HANDLE_H = 22;
+
+  // Physics & Rules
+  const GRAVITY = 1240;
+  const BALL_RADIUS = 10;
+  const GROUND_RESTITUTION = 0.72;
+  const GROUND_FRICTION = 0.94;
+  const AIR_DRAG = 0.996;
+  const MAX_ALLOWED_BOUNCES = 2;
+  const WIN_SCORE = 11;
+
+  // Net & Height Thresholds
+  const NET_FAULT_Z = 22;
+  const NET_CORD_Z = 36;
+  const HEIGHT_SMASH_Z = 66;
+  const HEIGHT_LOW_Z = 28;
+
+  // Stamina & Movement Economy
+  const MAX_STAMINA = 100;
+  const STAMINA_REGEN_IDLE = 21;
+  const STAMINA_DRAIN_RUN = 16;
+  const STAMINA_REGEN_DELAY = 0.32;
+  const PLAYER_BASE_SPEED = 450;
+  const DASH_STAMINA_COST = 12;
+  const DASH_MIN_STAMINA = 14;
+  const DASH_DURATION = 0.15;
+  const DASH_COOLDOWN = 0.55;
+  const DASH_SPEED_MULT = 1.88;
+
+  // VFX Caps (60FPS Mobile Budget)
+  const MAX_POPUPS = 3;
+  const MAX_PARTICLES = 90;
+  const MAX_RIPPLES = 24;
+  const MAX_TRAIL_POINTS = 22;
+
+  const HIGH_SCORE_KEY = 'solo_pickleball_2d_high_score_v1';
+  const PROFILE_STORAGE_KEY = 'solo_pickleball_profile_v1';
+
+  // Troll Text Popups
+  const TROLL_LINES = {
+    playerSkill: {
+      drive: ['Đỡ hộ cái!', 'Nhẹ nhàng thôi nha!', 'Tập thể dục đi AI!'],
+      dink: ['Lêu lêu chạy kịp không?', 'Tặng trái xoài nè!', 'Sát lưới luôn nha cưng!'],
+      spin: ['Chóng mặt chưa?', 'Bóng đi đường quyền nè!', 'Lắt léo như con lươn!'],
+      smash: ['Ăn chảo nè!', 'Né ra không u đầu!', 'Tắt điện nha AI!'],
+      lob: ['Ngước cổ lên trời!', 'Hái sao đi bạn ơi!', 'Bay lên nóc nhà!'],
+      slice: ['Xì lốp rồi!', 'Cứa nhẹ cái nè!', 'Bóng lăn như bánh xe!'],
+    },
+    aiSkill: {
+      drive: ['Đỡ hộ cái bạn ơi!', 'Tập thể dục đi bạn!', 'Nhẹ nhàng thôi nha!'],
+      dink: ['Lêu lêu chạy kịp không?', 'Tặng trái xoài sát lưới nè!', 'Lên bếp đi cưng!'],
+      spin: ['Chóng mặt chưa bạn?', 'Bóng đi đường quyền nè!', 'Lắt léo như con lươn!'],
+      smash: ['Ăn chảo nè bạn ơi!', 'Né ra không u đầu!', 'Tắt điện đi nha!'],
+      lob: ['Ngước cổ lên trời đi!', 'Hái sao đi bạn ơi!', 'Bay lên nóc nhà luôn!'],
+      slice: ['Xì lốp rồi nha!', 'Cứa nhẹ cái nè!', 'Bóng lăn như bánh xe!'],
+    },
+    playerCounter: ['Bắt bài rồi con trai!', 'Đọc vị 100%!', 'Tuổi gì qua mặt anh!'],
+    aiCounter: ['Bắt bài rồi nha bạn!', 'AI đọc vị 100%!', 'Tuổi gì qua mặt AI!'],
+    aiTaunt: ['Gà quá bạn ơi!', 'Cần tôi chấp 1 tay không?', 'Về luyện thêm đi!', 'Dễ như ăn kẹo!'],
+    playerWinPoint: ['Quá đẳng cấp!', 'AI chỉ là cái tên!', 'Out trình hoàn toàn!'],
+  };
+
+  // Athlete Customization Presets
+  const PROFILE_PRESETS = {
+    jersey: {
+      neon_green: { fill: '#22c55e', stroke: '#15803d', stripe: 'rgba(255, 255, 255, 0.85)' },
+      crimson: { fill: '#b91c1c', stroke: '#7f1d1d', stripe: 'rgba(255, 255, 255, 0.85)' },
+      blue: { fill: '#0284c7', stroke: '#075985', stripe: 'rgba(255, 255, 255, 0.85)' },
+      orange: { fill: '#ea580c', stroke: '#9a3412', stripe: 'rgba(255, 255, 255, 0.85)' },
+      white: { fill: '#f1f5f9', stroke: '#94a3b8', stripe: 'rgba(15, 23, 42, 0.55)' },
+      black: { fill: '#18181b', stroke: '#52525b', stripe: 'rgba(229, 255, 92, 0.88)' },
+    },
+    skin: {
+      light: '#fde2c8',
+      medium: '#f1c29b',
+      tan: '#c98a5b',
+      deep: '#8d5524',
+    },
+    headgear: ['black_hair', 'blonde_hair', 'white_cap', 'headband'],
+    paddle: {
+      lime: { top: '#ecff70', mid: '#d8f83d', bot: '#9cc210', dot: '#0f172a' },
+      cyan: { top: '#7dd3fc', mid: '#38bdf8', bot: '#0284c7', dot: '#ffffff' },
+      pink: { top: '#f9a8d4', mid: '#f472b6', bot: '#db2777', dot: '#ffffff' },
+      carbon: { top: '#0f172a', mid: '#1e334d', bot: '#0c1524', dot: '#e5ff5c' },
+      purple: { top: '#c084fc', mid: '#a855f7', bot: '#7e22ce', dot: '#ffffff' },
+    },
+  };
+
+  // AI Difficulty Presets
+  const AI_PRESETS = {
+    easy: {
+      speed: 270,
+      accel: 1200,
+      reactionDelay: 0.14,
+      aimError: 50,
+      counterIQ: 0.35,
+      returnPace: 0.88,
+      popUpChance: 0.3,
+      canDash: false,
+    },
+    medium: {
+      speed: 365,
+      accel: 1750,
+      reactionDelay: 0.08,
+      aimError: 24,
+      counterIQ: 0.65,
+      returnPace: 1.0,
+      popUpChance: 0.2,
+      canDash: false,
+    },
+    hard: {
+      speed: 445,
+      accel: 2300,
+      reactionDelay: 0.03,
+      aimError: 10,
+      counterIQ: 0.88,
+      returnPace: 1.12,
+      popUpChance: 0.12,
+      canDash: true,
+    },
+  };
+
+  // 6 Authentic Pickleball Skills (Q W E R F + Space)
+  const SKILLS = {
+    drive: {
+      id: 'drive',
+      keyLabel: 'Space',
+      label: 'Đánh Thường',
+      color: '#e5ff5c',
+      cost: 8,
+      speedMult: 1.0,
+      curveAccel: 0,
+      soundPitch: 460,
+    },
+    dink: {
+      id: 'dink',
+      keyLabel: 'Q',
+      label: 'Bỏ Nhỏ (Dink)',
+      color: '#38bdf8',
+      cost: 4,
+      speedMult: 0.64,
+      curveAccel: 0,
+      soundPitch: 350,
+    },
+    spin: {
+      id: 'spin',
+      keyLabel: 'W',
+      label: 'Bóng Xoáy',
+      color: '#c084fc',
+      cost: 18,
+      speedMult: 1.06,
+      curveAccel: 490,
+      soundPitch: 540,
+    },
+    smash: {
+      id: 'smash',
+      keyLabel: 'E',
+      label: 'Đập Smash',
+      color: '#fb923c',
+      cost: 28,
+      speedMult: 1.44,
+      curveAccel: 0,
+      soundPitch: 660,
+    },
+    lob: {
+      id: 'lob',
+      keyLabel: 'R',
+      label: 'Lob Bổng',
+      color: '#34d399',
+      cost: 18,
+      speedMult: 0.62,
+      curveAccel: 0,
+      soundPitch: 390,
+    },
+    slice: {
+      id: 'slice',
+      keyLabel: 'F',
+      label: 'Cắt Slice',
+      color: '#f472b6',
+      cost: 14,
+      speedMult: 0.94,
+      curveAccel: 140,
+      soundPitch: 510,
+    },
+  };
+
+  // Precomputed 3D unit-sphere holes
+  const PICKLEBALL_HOLES = (() => {
+    const dirs = [];
+    const count = 26;
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < count; i++) {
+      const y = 1 - (i / (count - 1)) * 2;
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = goldenAngle * i;
+      dirs.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r });
+    }
+    return dirs;
+  })();
+
+  function pickRandom(list) {
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  function getDefaultProfile() {
+    return {
+      name: 'Bạn',
+      jersey: 'blue',
+      headgear: 'white_cap',
+      skin: 'medium',
+      paddle: 'carbon',
+    };
+  }
+
+  function loadPlayerProfile() {
+    const def = getDefaultProfile();
+    try {
+      const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+      if (!raw) return def;
+      const parsed = JSON.parse(raw);
+      const cleanName =
+        typeof parsed.name === 'string' && parsed.name.trim().length > 0
+          ? parsed.name.trim().slice(0, 16)
+          : def.name;
+      return {
+        name: cleanName,
+        jersey: PROFILE_PRESETS.jersey[parsed.jersey] ? parsed.jersey : def.jersey,
+        headgear: PROFILE_PRESETS.headgear.includes(parsed.headgear) ? parsed.headgear : def.headgear,
+        skin: PROFILE_PRESETS.skin[parsed.skin] ? parsed.skin : def.skin,
+        paddle: PROFILE_PRESETS.paddle[parsed.paddle] ? parsed.paddle : def.paddle,
+      };
+    } catch {
+      return def;
+    }
+  }
+
+  function savePlayerProfile(profile) {
+    try {
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+    } catch {
+      // ignore storage restrictions
+    }
+  }
+
+  function loadHighScore() {
+    try {
+      const val = parseInt(localStorage.getItem(HIGH_SCORE_KEY) || '0', 10);
+      return Number.isFinite(val) && val > 0 ? val : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function saveHighScore(score) {
+    try {
+      localStorage.setItem(HIGH_SCORE_KEY, String(score));
+    } catch {
+      // ignore
+    }
+  }
+
+  PB.CONSTANTS = {
+    LOGICAL_W,
+    LOGICAL_H,
+    CENTER_X,
+    COURT_W,
+    COURT_LEFT,
+    COURT_RIGHT,
+    COURT_TOP,
+    COURT_BOTTOM,
+    COURT_H,
+    NET_Y,
+    NVZ_DEPTH,
+    TOP_NVZ_Y,
+    BOT_NVZ_Y,
+    WALL_TOP,
+    WALL_HEIGHT,
+    WALL_BOTTOM,
+    WALL_COURT_W,
+    WALL_COURT_LEFT,
+    WALL_COURT_RIGHT,
+    WALL_COURT_BOTTOM,
+    WALL_NVZ_Y,
+    PADDLE_BLADE_W,
+    PADDLE_BLADE_H,
+    PADDLE_HANDLE_W,
+    PADDLE_HANDLE_H,
+    GRAVITY,
+    BALL_RADIUS,
+    GROUND_RESTITUTION,
+    GROUND_FRICTION,
+    AIR_DRAG,
+    MAX_ALLOWED_BOUNCES,
+    WIN_SCORE,
+    NET_FAULT_Z,
+    NET_CORD_Z,
+    HEIGHT_SMASH_Z,
+    HEIGHT_LOW_Z,
+    MAX_STAMINA,
+    STAMINA_REGEN_IDLE,
+    STAMINA_DRAIN_RUN,
+    STAMINA_REGEN_DELAY,
+    PLAYER_BASE_SPEED,
+    DASH_STAMINA_COST,
+    DASH_MIN_STAMINA,
+    DASH_DURATION,
+    DASH_COOLDOWN,
+    DASH_SPEED_MULT,
+    MAX_POPUPS,
+    MAX_PARTICLES,
+    MAX_RIPPLES,
+    MAX_TRAIL_POINTS,
+    TROLL_LINES,
+    PROFILE_PRESETS,
+    AI_PRESETS,
+    SKILLS,
+    PICKLEBALL_HOLES,
+  };
+
+  PB.utils = {
+    pickRandom,
+    getDefaultProfile,
+    loadPlayerProfile,
+    savePlayerProfile,
+    loadHighScore,
+    saveHighScore,
+  };
+})();
