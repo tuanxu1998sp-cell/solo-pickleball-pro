@@ -98,6 +98,19 @@
     playerWinPoint: ['Quá đẳng cấp!', 'AI chỉ là cái tên!', 'Out trình hoàn toàn!'],
   };
 
+  // Tier-2 Automatic English Fallback Voice Lines (when browser has no vi-VN voice pack)
+  const EN_TROLL_LINES = {
+    drive: ['Take that!', 'Too easy!', 'Nice try!'],
+    dink: ['Drop shot!', 'Catch this!', 'So soft!'],
+    spin: ['Dizzy yet?', 'Spinning!', 'Curve ball!'],
+    smash: ['Boom! Smash!', 'Eat this!', 'Game over!'],
+    lob: ['To the moon!', 'Look up!', 'Bye bye!'],
+    slice: ['Sliced!', 'Flat tire!', 'Cut it!'],
+    counter: ['Read you like a book!', 'Countered!'],
+    winPoint: ['Too good!'],
+    aiTaunt: ['Noob!', 'Try harder!'],
+  };
+
   // Athlete Customization Presets
   const PROFILE_PRESETS = {
     jersey: {
@@ -349,6 +362,7 @@
     MAX_RIPPLES,
     MAX_TRAIL_POINTS,
     TROLL_LINES,
+    EN_TROLL_LINES,
     PROFILE_PRESETS,
     AI_PRESETS,
     SKILLS,

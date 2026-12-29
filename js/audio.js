@@ -7,40 +7,76 @@
   // PROCEDURAL WEB AUDIO ENGINE (Zero external audio assets!)
   // =========================================================================
   class SoundFX {
-    constructor(skills) {
+    constructor(skills, trollConfig = {}) {
       this.ctx = null;
       this.enabled = true;
       this.skills = skills || {};
+      this.enTrollLines = trollConfig.enTrollLines || (PB.CONSTANTS && PB.CONSTANTS.EN_TROLL_LINES) || {};
+      this.viTrollLines = trollConfig.viTrollLines || (PB.CONSTANTS && PB.CONSTANTS.TROLL_LINES) || {};
       this.speechUnlocked = false;
       this.viVoice = null;
+      this.enVoice = null;
+      this._viToCategory = this._buildViToCategoryMap();
       this._initVoices();
     }
 
-    _pickVietnameseVoice() {
+    _buildViToCategoryMap() {
+      const map = Object.create(null);
+      const vi = this.viTrollLines;
+      if (!vi) return map;
+      const skillIds = ['drive', 'dink', 'spin', 'smash', 'lob', 'slice'];
+      for (const id of skillIds) {
+        for (const line of (vi.playerSkill && vi.playerSkill[id]) || []) map[line] = id;
+        for (const line of (vi.aiSkill && vi.aiSkill[id]) || []) map[line] = id;
+      }
+      for (const line of vi.playerCounter || []) map[line] = 'counter';
+      for (const line of vi.aiCounter || []) map[line] = 'counter';
+      for (const line of vi.playerWinPoint || []) map[line] = 'winPoint';
+      for (const line of vi.aiTaunt || []) map[line] = 'aiTaunt';
+      return map;
+    }
+
+    _pickVoices() {
       if (!('speechSynthesis' in window)) return;
       try {
         const voices = window.speechSynthesis.getVoices() || [];
+        // Tier 1: Strictly match a real Vietnamese voice (voice.lang.includes('vi'))
+        const viVoices = voices.filter((v) => v && v.lang && v.lang.toLowerCase().includes('vi'));
         this.viVoice =
-          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('vi')) ||
-          voices.find((v) => v.name && /viet/i.test(v.name)) ||
+          viVoices.find((v) => /HoaiMy|NamMinh|Google|Natural|Online/i.test(v.name || '')) ||
+          viVoices[0] ||
+          null;
+
+        // Tier 2: Crisp English voice for fallback when no vi-VN voice exists
+        const enVoices = voices.filter((v) => v && v.lang && v.lang.toLowerCase().startsWith('en'));
+        this.enVoice =
+          enVoices.find((v) => /en-US/i.test(v.lang) && /Google|Natural|Aria|Guy|Zira|David/i.test(v.name || '')) ||
+          enVoices.find((v) => /en-US/i.test(v.lang)) ||
+          enVoices[0] ||
           null;
       } catch {
         this.viVoice = null;
+        this.enVoice = null;
       }
     }
 
     _initVoices() {
       if (!('speechSynthesis' in window)) return;
-      this._pickVietnameseVoice();
+      this._pickVoices();
       try {
+        window.speechSynthesis.onvoiceschanged = () => this._pickVoices();
         if (typeof window.speechSynthesis.addEventListener === 'function') {
-          window.speechSynthesis.addEventListener('voiceschanged', () => this._pickVietnameseVoice());
-        } else {
-          window.speechSynthesis.onvoiceschanged = () => this._pickVietnameseVoice();
+          window.speechSynthesis.addEventListener('voiceschanged', () => this._pickVoices());
         }
       } catch {
         // ignore
       }
+    }
+
+    _resolveEnglishFallback(viText, isAI, category) {
+      const cat = category || this._viToCategory[viText] || (isAI ? 'aiTaunt' : 'drive');
+      const pool = this.enTrollLines[cat] || (isAI ? ['Noob!', 'Try harder!'] : ['Take that!', 'Nice try!']);
+      return pool[Math.floor(Math.random() * pool.length)];
     }
 
     ensureContext() {
@@ -59,8 +95,9 @@
         typeof SpeechSynthesisUtterance !== 'undefined'
       ) {
         try {
+          this._pickVoices();
           const unlock = new SpeechSynthesisUtterance('');
-          unlock.lang = 'vi-VN';
+          unlock.lang = this.viVoice ? 'vi-VN' : 'en-US';
           unlock.volume = 0;
           window.speechSynthesis.speak(unlock);
           this.speechUnlocked = true;
@@ -81,18 +118,33 @@
       }
     }
 
-    speakTroll(text, isAI = false) {
+    speakTroll(text, isAI = false, category = null) {
       if (!this.enabled || !text) return;
       if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
       try {
+        // Always refresh voice list if viVoice hasn't been found yet (handles async voice loading)
+        if (!this.viVoice) this._pickVoices();
+
         window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(String(text));
-        utterance.lang = 'vi-VN';
+
+        let utterance;
+        if (this.viVoice) {
+          // Tier 1: Authentic Vietnamese voice found -> speak Vietnamese troll line directly!
+          utterance = new SpeechSynthesisUtterance(String(text));
+          utterance.voice = this.viVoice;
+          utterance.lang = 'vi-VN';
+        } else {
+          // Tier 2: NO Vietnamese voice installed -> NEVER mangle Vietnamese with an English voice!
+          // Automatically speak the matching funny English troll line instead.
+          const enLine = this._resolveEnglishFallback(String(text), isAI, category);
+          utterance = new SpeechSynthesisUtterance(enLine);
+          if (this.enVoice) utterance.voice = this.enVoice;
+          utterance.lang = 'en-US';
+        }
+
         utterance.rate = 1.25;
         utterance.pitch = isAI ? 0.85 : 1.15;
         utterance.volume = 0.85;
-        if (!this.viVoice) this._pickVietnameseVoice();
-        if (this.viVoice) utterance.voice = this.viVoice;
         window.speechSynthesis.speak(utterance);
       } catch {
         // ignore speech synthesis restrictions
