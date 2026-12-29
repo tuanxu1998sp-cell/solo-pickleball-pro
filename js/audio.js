@@ -11,6 +11,36 @@
       this.ctx = null;
       this.enabled = true;
       this.skills = skills || {};
+      this.speechUnlocked = false;
+      this.viVoice = null;
+      this._initVoices();
+    }
+
+    _pickVietnameseVoice() {
+      if (!('speechSynthesis' in window)) return;
+      try {
+        const voices = window.speechSynthesis.getVoices() || [];
+        this.viVoice =
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('vi')) ||
+          voices.find((v) => v.name && /viet/i.test(v.name)) ||
+          null;
+      } catch {
+        this.viVoice = null;
+      }
+    }
+
+    _initVoices() {
+      if (!('speechSynthesis' in window)) return;
+      this._pickVietnameseVoice();
+      try {
+        if (typeof window.speechSynthesis.addEventListener === 'function') {
+          window.speechSynthesis.addEventListener('voiceschanged', () => this._pickVietnameseVoice());
+        } else {
+          window.speechSynthesis.onvoiceschanged = () => this._pickVietnameseVoice();
+        }
+      } catch {
+        // ignore
+      }
     }
 
     ensureContext() {
@@ -22,7 +52,51 @@
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      // Unlock Web Speech API on iOS/Android during the user's Start/tap gesture
+      if (
+        !this.speechUnlocked &&
+        'speechSynthesis' in window &&
+        typeof SpeechSynthesisUtterance !== 'undefined'
+      ) {
+        try {
+          const unlock = new SpeechSynthesisUtterance('');
+          unlock.lang = 'vi-VN';
+          unlock.volume = 0;
+          window.speechSynthesis.speak(unlock);
+          this.speechUnlocked = true;
+        } catch {
+          // ignore browser speech restrictions
+        }
+      }
       return this.ctx;
+    }
+
+    stopSpeech() {
+      if ('speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    speakTroll(text, isAI = false) {
+      if (!this.enabled || !text) return;
+      if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(String(text));
+        utterance.lang = 'vi-VN';
+        utterance.rate = 1.25;
+        utterance.pitch = isAI ? 0.85 : 1.15;
+        utterance.volume = 0.85;
+        if (!this.viVoice) this._pickVietnameseVoice();
+        if (this.viVoice) utterance.voice = this.viVoice;
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        // ignore speech synthesis restrictions
+      }
     }
 
     playPaddleHit(isSweetSpot, combo, skillId = 'drive', isAI = false, megaSmash = false, misfire = false) {
