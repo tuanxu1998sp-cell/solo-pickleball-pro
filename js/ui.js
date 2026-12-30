@@ -2215,7 +2215,14 @@
         soundToggleBtn.setAttribute('aria-pressed', String(sfx.enabled));
       });
 
-      // Strict Mobile Anti-Zoom Guard (blocks iOS Safari pinch/double-tap zoom while preserving multi-touch pointerId!)
+      // Strict Mobile Anti-Zoom Guard (blocks iOS Safari pinch/double-tap zoom while allowing 1-finger scroll & taps in modals!)
+      const isInsideScrollableModal = (target) =>
+        Boolean(
+          target &&
+            target.closest &&
+            target.closest('.overlay.visible, .overlay-card, .guide-card, .customizer-card, .online-card')
+        );
+
       const preventGestureZoom = (e) => {
         e.preventDefault();
       };
@@ -2223,18 +2230,20 @@
       document.addEventListener('gesturechange', preventGestureZoom, { passive: false });
       document.addEventListener('gestureend', preventGestureZoom, { passive: false });
 
-      // Block 2+ finger touchmove pinch-zoom without cancelling Pointer Events on #floatingJoystick & right-side skills
+      // Block 2+ finger touchmove pinch-zoom everywhere, while always allowing native 1-finger scroll inside modals
       document.addEventListener(
         'touchmove',
         (e) => {
           if (e.touches && e.touches.length > 1) {
             e.preventDefault();
+            return;
           }
+          if (isInsideScrollableModal(e.target)) return;
         },
         { passive: false }
       );
 
-      // Block iOS Safari double-tap zoom on non-input gameplay areas without blocking single-tap button clicks
+      // Block iOS Safari double-tap zoom on non-input gameplay areas without blocking modal taps or button clicks
       let lastGameplayTouchEndMs = 0;
       document.addEventListener(
         'touchend',
@@ -2242,9 +2251,8 @@
           if (!e.touches || e.touches.length > 0) return;
           const target = e.target;
           if (
-            target &&
-            target.closest &&
-            target.closest('button, input, textarea, select, label, a, .overlay.visible')
+            isInsideScrollableModal(target) ||
+            (target && target.closest && target.closest('button, input, textarea, select, label, a'))
           ) {
             lastGameplayTouchEndMs = 0;
             return;
@@ -2261,7 +2269,7 @@
       document.addEventListener(
         'dblclick',
         (e) => {
-          if (!isTypingInInput()) {
+          if (!isTypingInInput() && !isInsideScrollableModal(e.target)) {
             e.preventDefault();
           }
         },
