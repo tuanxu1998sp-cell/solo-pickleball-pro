@@ -623,35 +623,80 @@
           if (char.charging && char.chargeAmount > 0.03) {
             c.save();
             const chSkill = SKILLS[char.chargeSkill] || SKILLS.drive;
-            const isMax = char.chargeAmount >= 0.96;
-            const radius = 43;
+            const PZ = C.POWER_ZONES || { WEAK_MAX: 0.25, SAFE_MAX: 0.75, SWEET_MAX: 0.9 };
+            const amt = Math.max(0, Math.min(1, char.chargeAmount));
+            const isWeak = chSkill.id !== 'dink' && amt < PZ.WEAK_MAX;
+            const isOver = amt > PZ.SWEET_MAX;
+            const isSweet =
+              chSkill.id === 'dink'
+                ? amt >= 0.22 && amt <= 0.52
+                : amt >= PZ.SAFE_MAX && amt <= PZ.SWEET_MAX;
+
+            // Compact underfoot color feedback: Green (charging/safe) -> Yellow (sweet spot) -> Red (overpower OUT!)
+            const zoneColor = isOver ? '#ef4444' : isSweet ? '#facc15' : '#22c55e';
+            const pulseFast = isOver && Math.sin(state.time * 24) > 0;
+            const arcColor = pulseFast ? '#fca5a5' : zoneColor;
+
+            // 1) Subtle flat underfoot glow disc (zero shadowBlur for 60 FPS mobile)
+            c.fillStyle = zoneColor;
+            c.globalAlpha = isOver ? (pulseFast ? 0.34 : 0.24) : isSweet ? 0.2 : isWeak ? 0.08 : 0.14;
+            c.beginPath();
+            c.arc(char.x, char.y, 33, 0, Math.PI * 2);
+            c.fill();
+
+            // 2) Slim underfoot energy arc right around the stamina ring
+            const radius = 35;
             const startA = Math.PI * 0.72;
             const maxSpan = Math.PI * 1.56;
+            const endA = startA + maxSpan * amt;
 
+            c.globalAlpha = 1;
             c.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-            c.lineWidth = 6;
+            c.lineWidth = 2.6;
             c.lineCap = 'round';
             c.beginPath();
             c.arc(char.x, char.y, radius, startA, startA + maxSpan);
             c.stroke();
 
-            const arcColor = isMax && Math.sin(state.time * 24) > 0 ? '#ffffff' : chSkill.color;
             c.strokeStyle = arcColor;
-            c.lineWidth = isMax ? 7 : 6;
+            c.globalAlpha = isWeak ? 0.72 : 1;
+            c.lineWidth = isOver ? 3.8 : isSweet ? 3.4 : 3.0;
             c.beginPath();
-            c.arc(char.x, char.y, radius, startA, startA + maxSpan * char.chargeAmount);
+            c.arc(char.x, char.y, radius, startA, endA);
             c.stroke();
 
-            const pct = Math.round(char.chargeAmount * 100);
-            const prefix = state.mode === 'serve_ready' ? 'GIAO DƯỚI TAY ' : '';
-            c.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
-            c.textAlign = 'center';
-            c.lineWidth = 3.2;
-            c.strokeStyle = 'rgba(8, 15, 26, 0.92)';
-            const label = `${prefix}${chSkill.label.toUpperCase()} • ${pct}%${isMax ? ' MAX!' : ''}`;
-            c.strokeText(label, char.x, char.y - radius - 10);
-            c.fillStyle = arcColor;
-            c.fillText(label, char.x, char.y - radius - 10);
+            // Crisp tip marker for quick peripheral read
+            c.globalAlpha = 1;
+            c.fillStyle = '#ffffff';
+            c.beginPath();
+            c.arc(char.x + Math.cos(endA) * radius, char.y + Math.sin(endA) * radius, 2.2, 0, Math.PI * 2);
+            c.fill();
+
+            // Overpower danger outer pulse ring (>90% OUT threshold)
+            if (isOver) {
+              c.strokeStyle = '#ef4444';
+              c.globalAlpha = pulseFast ? 0.85 : 0.42;
+              c.lineWidth = 1.6;
+              c.beginPath();
+              c.arc(char.x, char.y, radius + 4.5, 0, Math.PI * 2);
+              c.stroke();
+            }
+
+            // Verbose numeric label shown only when debug/training side bar flag is turned on
+            if (state.showPowerBarUI) {
+              c.globalAlpha = 1;
+              const pct = Math.round(amt * 100);
+              const zoneTag = isOver ? ' OUT!' : isSweet ? ' ★SWEET!' : isWeak ? ' LƯỚI!' : '';
+              const prefix = state.mode === 'serve_ready' ? 'GIAO ' : '';
+              c.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
+              c.textAlign = 'center';
+              c.lineWidth = 3.2;
+              c.strokeStyle = 'rgba(8, 15, 26, 0.92)';
+              const label = `${prefix}${chSkill.label.toUpperCase()} • ${pct}%${zoneTag}`;
+              c.strokeText(label, char.x, char.y - radius - 14);
+              c.fillStyle = arcColor;
+              c.fillText(label, char.x, char.y - radius - 14);
+            }
             c.restore();
           }
         }

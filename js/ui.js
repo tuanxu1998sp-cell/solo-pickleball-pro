@@ -39,6 +39,7 @@
       getHeightZone,
       getRecommendedCounterForPlayer,
       isSkillBlockedForServe,
+      evaluatePowerZone,
     } = rules;
 
     // =========================================================================
@@ -127,6 +128,10 @@
 
     const counterHintTextEl = document.getElementById('counterHintText');
     const armedSkillLabelEl = document.getElementById('armedSkillLabel');
+    const powerMeterEl = document.getElementById('powerMeter');
+    const powerMeterCoverEl = document.getElementById('powerMeterCover');
+    const powerMeterNeedleRailEl = document.getElementById('powerMeterNeedleRail');
+    const powerMeterTagEl = document.getElementById('powerMeterTag');
 
     const missReasonBadge = document.getElementById('missReasonBadge');
     const gameOverTitle = document.getElementById('gameOverTitle');
@@ -172,6 +177,11 @@
       ctrlMoveSig: '',
       ctrlArmedSkill: '',
       ctrlDifficulty: '',
+      pmVisible: null,
+      pmActive: null,
+      pmPct: -1,
+      pmZone: '',
+      pmTag: '',
     };
 
     // Floating Joystick multi-touch pointer tracking (independent pointerId!)
@@ -578,6 +588,65 @@
           uiCache.dashCooldown = isDashCd;
           if (dashBtn) dashBtn.classList.toggle('cooldown', isDashCd);
           if (mobileDashBtn) mobileDashBtn.classList.toggle('cooldown', isDashCd);
+        }
+      }
+
+      if (powerMeterEl && powerMeterCoverEl && powerMeterNeedleRailEl) {
+        const pmVisible =
+          Boolean(state.showPowerBarUI) &&
+          (state.mode === 'playing' || state.mode === 'serve_ready' || state.mode === 'point_pause');
+        if (pmVisible !== uiCache.pmVisible) {
+          uiCache.pmVisible = pmVisible;
+          powerMeterEl.classList.toggle('pm-hidden', !pmVisible);
+        }
+        if (pmVisible) {
+          const isChargingNow = Boolean(myChar.charging && myChar.chargeAmount > 0.02);
+          const hasRecentShot = !isChargingNow && (myChar.lastShotTimer || 0) > 0;
+          const pmActive = isChargingNow || hasRecentShot;
+          const rawPower = isChargingNow
+            ? myChar.chargeAmount
+            : hasRecentShot
+              ? myChar.lastShotPower || 0
+              : 0;
+          const pct = Math.max(0, Math.min(100, Math.round(rawPower * 100)));
+          let pmZone = '';
+          if (isChargingNow) {
+            const evalNow = evaluatePowerZone(rawPower, myChar.chargeSkill || state.armedSkill || 'drive', {
+              isServe: state.mode === 'serve_ready',
+            });
+            pmZone = evalNow.zone;
+          } else if (hasRecentShot) {
+            pmZone = myChar.lastShotZone || '';
+          }
+          const pmTag = pmActive
+            ? pmZone === 'sweet'
+              ? 'SWEET'
+              : pmZone === 'overpower'
+                ? 'OUT!'
+                : pmZone === 'weak'
+                  ? 'LƯỚI'
+                  : `${pct}%`
+            : 'LỰC';
+
+          if (pmActive !== uiCache.pmActive) {
+            uiCache.pmActive = pmActive;
+            powerMeterEl.classList.toggle('pm-active', pmActive);
+          }
+          if (pmZone !== uiCache.pmZone) {
+            uiCache.pmZone = pmZone;
+            powerMeterEl.classList.remove('pm-zone-weak', 'pm-zone-safe', 'pm-zone-sweet', 'pm-zone-overpower');
+            if (pmZone) powerMeterEl.classList.add(`pm-zone-${pmZone}`);
+          }
+          if (pct !== uiCache.pmPct) {
+            uiCache.pmPct = pct;
+            const remain = (1 - pct / 100).toFixed(3);
+            powerMeterCoverEl.style.transform = `scaleY(${remain})`;
+            powerMeterNeedleRailEl.style.transform = `translate3d(0, ${(100 - pct).toFixed(1)}%, 0)`;
+          }
+          if (pmTag !== uiCache.pmTag && powerMeterTagEl) {
+            uiCache.pmTag = pmTag;
+            powerMeterTagEl.textContent = pmTag;
+          }
         }
       }
 

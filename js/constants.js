@@ -269,6 +269,18 @@
     },
   };
 
+  // Realistic Power Meter Zones (0-25% Weak/Net, 25-75% Safe, 75-90% Sweet Spot, 90-100% Overpower/Out)
+  // Set SHOW_POWER_BAR_UI = true to reveal the right-side vertical debug/training meter.
+  const SHOW_POWER_BAR_UI = false;
+  const POWER_ZONES = {
+    WEAK_MAX: 0.25,
+    SAFE_MAX: 0.75,
+    SWEET_MAX: 0.9,
+    DEFAULT_TAP_POWER: 0.5,
+    DINK_TAP_POWER: 0.36,
+    CHARGE_RAMP_SEC: 0.82,
+  };
+
   // Distinct swing animation durations (seconds) per skill & counter
   const SWING_DURATIONS = {
     drive: 0.23,
@@ -500,6 +512,8 @@
     TROLL_LINES,
     PROFILE_PRESETS,
     AI_PRESETS,
+    SHOW_POWER_BAR_UI,
+    POWER_ZONES,
     SWING_DURATIONS,
     SKILLS,
     PICKLEBALL_HOLES,

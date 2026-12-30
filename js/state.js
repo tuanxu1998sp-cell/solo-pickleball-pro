@@ -40,6 +40,9 @@
         chargeAmount: 0,
         chargeSkill: 'drive',
         chargeKeyCode: null,
+        lastShotPower: 0,
+        lastShotZone: '',
+        lastShotTimer: 0,
         swingTimer: 0,
         swingDuration: 0.23,
         swingActiveWindow: 0.17,
@@ -73,6 +76,9 @@
       char.stamina = C.MAX_STAMINA;
       char.charging = false;
       char.chargeAmount = 0;
+      char.lastShotPower = 0;
+      char.lastShotZone = '';
+      char.lastShotTimer = 0;
       if (resetChargeKey) {
         char.chargeKeyCode = null;
       }
@@ -94,6 +100,7 @@
       return {
         gameType: 'duel', // 'duel' | 'wall' | 'online'
         proRules: true,
+        showPowerBarUI: Boolean(C.SHOW_POWER_BAR_UI), // false = background power physics only; set true for debug/training bar
         difficulty: 'medium',
         mode: 'start', // 'start' | 'serve_ready' | 'playing' | 'point_pause' | 'gameover'
         paused: false,

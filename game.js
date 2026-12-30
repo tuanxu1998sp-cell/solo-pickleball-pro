@@ -541,11 +541,15 @@
     returnToMenu,
     togglePause,
     setPaused,
-    launchPlayerServe: (chargeAmt = 0, skillId = 'drive') =>
+    launchPlayerServe: (chargeAmt = 0.5, skillId = 'drive') =>
       shotLogic.launchServeForSide('player', chargeAmt, skillId, ui.getDirectionBias()),
-    requestSwing: (skillOverride, chargePower = 0) =>
+    requestSwing: (skillOverride, chargePower = 0.5) =>
       shotLogic.requestSideSwing('player', skillOverride, chargePower, 0),
     setGameType: (type) => ui.setGameType(type),
+    setShowPowerBarUI: (enabled) => {
+      state.showPowerBarUI = Boolean(enabled);
+      ui.updateStaminaAndLiveUI();
+    },
   };
 
   // =========================================================================

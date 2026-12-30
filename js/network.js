@@ -624,12 +624,23 @@
       state.ai.x += (interp.aiX - state.ai.x) * alpha;
       state.ai.y += (interp.aiY - state.ai.y) * alpha;
 
-      // Smoothly advance swing animations at native 60 FPS between Host snapshots
+      // Smoothly advance swing animations & power meter timers at native 60 FPS between Host snapshots
       if (state.player.swingTimer > 0) {
         state.player.swingTimer = Math.max(0, state.player.swingTimer - dt);
       }
       if (state.ai.swingTimer > 0) {
         state.ai.swingTimer = Math.max(0, state.ai.swingTimer - dt);
+      }
+      if (state.player.lastShotTimer > 0) {
+        state.player.lastShotTimer = Math.max(0, state.player.lastShotTimer - dt);
+      }
+      if (state.ai.lastShotTimer > 0) {
+        state.ai.lastShotTimer = Math.max(0, state.ai.lastShotTimer - dt);
+      }
+      if (state.ai.charging) {
+        const rampSec =
+          (PB.CONSTANTS && PB.CONSTANTS.POWER_ZONES && PB.CONSTANTS.POWER_ZONES.CHARGE_RAMP_SEC) || 0.82;
+        state.ai.chargeAmount = Math.min(1, (state.ai.chargeAmount || 0.06) + dt / rampSec);
       }
     }
 
@@ -675,6 +686,9 @@
         charging: c.charging,
         chargeAmount: Math.round((c.chargeAmount || 0) * 100) / 100,
         chargeSkill: c.chargeSkill || 'drive',
+        lastShotPower: Math.round((c.lastShotPower || 0) * 100) / 100,
+        lastShotZone: c.lastShotZone || '',
+        lastShotTimer: Math.round((c.lastShotTimer || 0) * 100) / 100,
         swingTimer: Math.round(c.swingTimer * 1000) / 1000,
         swingDuration: Math.round((c.swingDuration || 0.23) * 1000) / 1000,
         swingDir: c.swingDir,

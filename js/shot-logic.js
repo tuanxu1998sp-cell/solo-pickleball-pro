@@ -49,6 +49,7 @@
       isSkillBlockedForServe,
       isBallInSwingReach,
       resolveSwingSide,
+      evaluatePowerZone,
     } = rules;
     const { spawnSliceSlashFX, spawnCounterAuraFX, spawnSkillImpactFX } = vfx;
 
@@ -409,6 +410,16 @@
         ? Math.min(COURT_TOP - 2, Math.max(22, char.y))
         : Math.max(COURT_BOTTOM + 2, Math.min(C.LOGICAL_H - 22, char.y));
       const contactZ = 30;
+      const servePower = Math.max(0, Math.min(1, chargeAmt));
+      const serveDistToNet = Math.abs(startY - NET_Y);
+      const powerEval = evaluatePowerZone(servePower, chosenId, {
+        distToNet: serveDistToNet,
+        ballZ: contactZ,
+        isServe: true,
+      });
+      char.lastShotPower = servePower;
+      char.lastShotZone = powerEval.zone;
+      char.lastShotTimer = 0.95;
 
       const tBox = state.serveTargetBox;
       const targetLeft = tBox.minX + 20;
@@ -437,46 +448,62 @@
         targetY = isTop
           ? randRange(BOT_NVZ_Y + 18, BOT_NVZ_Y + 46)
           : randRange(TOP_NVZ_Y - 46, TOP_NVZ_Y - 18);
-        serveSpeed = 345 + chargeAmt * 95;
+        serveSpeed = 395 + servePower * 95;
       } else if (chosenId === 'spin') {
-        targetY = isTop ? COURT_BOTTOM - 88 + chargeAmt * 46 : COURT_TOP + 88 - chargeAmt * 46;
-        serveSpeed = 445 + chargeAmt * 195;
-        curveAccelX = (state.serveSide > 0 ? -1 : 1) * (340 + chargeAmt * 340);
+        targetY = isTop ? COURT_BOTTOM - 145 + powerEval.depthBonus * 1.15 : COURT_TOP + 145 - powerEval.depthBonus * 1.15;
+        serveSpeed = 575 * powerEval.speedMult;
+        curveAccelX = (state.serveSide > 0 ? -1 : 1) * (340 + servePower * 340);
       } else if (chosenId === 'smash') {
-        targetY = isTop ? COURT_BOTTOM - 62 + chargeAmt * 34 : COURT_TOP + 62 - chargeAmt * 34;
-        serveSpeed = 525 + chargeAmt * 245;
+        targetY = isTop ? COURT_BOTTOM - 115 + powerEval.depthBonus * 1.0 : COURT_TOP + 115 - powerEval.depthBonus * 1.0;
+        serveSpeed = 610 * powerEval.speedMult;
       } else if (chosenId === 'lob') {
-        targetY = isTop ? COURT_BOTTOM - 54 + chargeAmt * 30 : COURT_TOP + 54 - chargeAmt * 30;
-        serveSpeed = 330 + chargeAmt * 75;
+        targetY = isTop ? COURT_BOTTOM - 115 + powerEval.depthBonus * 1.0 : COURT_TOP + 115 - powerEval.depthBonus * 1.0;
+        serveSpeed = 435 * powerEval.speedMult;
       } else if (chosenId === 'slice') {
-        targetY = isTop ? BOT_NVZ_Y + 40 + chargeAmt * 48 : TOP_NVZ_Y - 40 - chargeAmt * 48;
-        serveSpeed = 435 + chargeAmt * 165;
-        curveAccelX = (state.serveSide > 0 ? 1 : -1) * (120 + chargeAmt * 130);
+        targetY = isTop ? BOT_NVZ_Y + 58 + powerEval.depthBonus * 0.9 : TOP_NVZ_Y - 58 - powerEval.depthBonus * 0.9;
+        serveSpeed = 555 * powerEval.speedMult;
+        curveAccelX = (state.serveSide > 0 ? 1 : -1) * (120 + servePower * 130);
       } else {
-        targetY = isTop ? COURT_BOTTOM - 132 + chargeAmt * 88 : COURT_TOP + 132 - chargeAmt * 88;
-        serveSpeed = 445 + chargeAmt * 230;
+        targetY = isTop ? COURT_BOTTOM - 165 + powerEval.depthBonus * 1.25 : COURT_TOP + 165 - powerEval.depthBonus * 1.25;
+        serveSpeed = 580 * powerEval.speedMult;
       }
 
-      targetY = isTop
-        ? Math.max(BOT_NVZ_Y + 18, Math.min(COURT_BOTTOM - 20, targetY))
-        : Math.max(COURT_TOP + 20, Math.min(TOP_NVZ_Y - 18, targetY));
+      if (powerEval.zone === 'overpower' && powerEval.overshootPx > 0) {
+        // Over-powered serve sails past opponent's baseline -> authentic Out serve fault!
+        targetY = isTop
+          ? COURT_BOTTOM + powerEval.overshootPx
+          : COURT_TOP - powerEval.overshootPx;
+      } else if (powerEval.zone === 'weak') {
+        targetY = isTop
+          ? Math.max(NET_Y + 40, Math.min(BOT_NVZ_Y - 12, targetY))
+          : Math.min(NET_Y - 40, Math.max(TOP_NVZ_Y + 12, targetY));
+      } else {
+        targetY = isTop
+          ? Math.max(BOT_NVZ_Y + 26, Math.min(COURT_BOTTOM - 22, targetY))
+          : Math.max(COURT_TOP + 22, Math.min(TOP_NVZ_Y - 26, targetY));
+      }
 
       const distY = Math.max(240, isTop ? targetY - startY : startY - targetY);
-      const flightTime = distY / serveSpeed;
-      const dragApprox = Math.pow(AIR_DRAG, flightTime * 30);
+      const rawFlightT = distY / Math.max(260, serveSpeed);
+      const dragApprox = Math.pow(AIR_DRAG, rawFlightT * 30);
+      const flightTime = distY / Math.max(240, serveSpeed * dragApprox);
 
       let vz;
-      if (chosenId === 'lob') {
+      if (powerEval.forceNetClip) {
+        const rawTNet = Math.max(0.14, (isTop ? NET_Y - startY : startY - NET_Y) / Math.max(240, serveSpeed));
+        const tNet = rawTNet / Math.pow(AIR_DRAG, rawTNet * 30);
+        vz = (powerEval.netTargetZ - contactZ + 0.5 * GRAVITY * tNet * tNet) / tNet;
+      } else if (chosenId === 'lob') {
         vz = Math.max(
-          585 + chargeAmt * 130,
+          560 + servePower * 155,
           (0 - contactZ + 0.5 * GRAVITY * flightTime * flightTime) / flightTime
         );
       } else {
         vz = (0 - contactZ + 0.5 * GRAVITY * flightTime * flightTime) / flightTime;
-        const rawTNet = Math.max(0.14, (isTop ? NET_Y - startY : startY - NET_Y) / serveSpeed);
+        const rawTNet = Math.max(0.14, (isTop ? NET_Y - startY : startY - NET_Y) / Math.max(240, serveSpeed));
         const tNet = rawTNet / Math.pow(AIR_DRAG, rawTNet * 30);
         const zAtNet = contactZ + vz * tNet - 0.5 * GRAVITY * tNet * tNet;
-        const minNetZ = chosenId === 'slice' ? 48 : chosenId === 'smash' ? 46 : 54;
+        const minNetZ = powerEval.netTargetZ || (chosenId === 'slice' ? 48 : chosenId === 'smash' ? 46 : 54);
         if (zAtNet < minNetZ) {
           vz = (minNetZ - contactZ + 0.5 * GRAVITY * tNet * tNet) / tNet;
         }
@@ -496,7 +523,7 @@
         )
       );
       b.vy = isTop ? serveSpeed : -serveSpeed;
-      b.vz = Math.max(150, Math.min(740, vz));
+      b.vz = Math.max(150, Math.min(790, vz));
       b.curveAccelX = curveAccelX;
       b.sliceSpin = chosenId === 'slice';
       b.slicePower = 0.45 + chargeAmt * 0.55;
@@ -551,32 +578,44 @@
         });
       }
 
-      const powerPct = Math.round(chargeAmt * 100);
+      const powerPct = Math.round(servePower * 100);
       if (isTop) {
         callbacks.spawnPopup(
           b.x,
           b.y + 26,
-          chargeAmt > 0.65
-            ? `⚡ ${callbacks.getGuestDisplayName().toUpperCase()} GIAO MAX (${powerPct}%)!`
-            : `⚡ ${callbacks.getGuestDisplayName().toUpperCase()} GIAO BÓNG!`,
-          skill.color,
+          powerEval.zone === 'sweet'
+            ? `★ ${callbacks.getGuestDisplayName().toUpperCase()} GIAO SWEET (${powerPct}%)!`
+            : powerEval.zone === 'overpower'
+              ? `⚠️ ${callbacks.getGuestDisplayName().toUpperCase()} GIAO QUÁ LỰC (${powerPct}%)!`
+              : powerEval.zone === 'weak'
+                ? `⚠️ ${callbacks.getGuestDisplayName().toUpperCase()} GIAO QUÁ NHẸ (${powerPct}%)!`
+                : `⚡ ${callbacks.getGuestDisplayName().toUpperCase()} GIAO BÓNG!`,
+          powerEval.zone === 'sweet' || powerEval.zone === 'overpower' || powerEval.zone === 'weak'
+            ? powerEval.color
+            : skill.color,
           1.04
         );
+      } else if (powerEval.zone === 'weak') {
+        callbacks.spawnPopup(b.x, b.y - 26, `⚠️ GIAO QUÁ NHẸ (${powerPct}%)!`, '#f87171', 1.04);
+      } else if (powerEval.zone === 'overpower') {
+        callbacks.spawnPopup(b.x, b.y - 26, `⚠️ GIAO QUÁ LỰC (${powerPct}%)!`, '#ef4444', 1.08);
+      } else if (powerEval.zone === 'sweet') {
+        callbacks.spawnPopup(b.x, b.y - 26, `★ GIAO SWEET SPOT (${powerPct}%)!`, '#facc15', 1.14);
       } else {
         const serveLabels = {
-          drive: chargeAmt > 0.7 ? `⚡ GIAO BÓNG MAX (${powerPct}%)!` : '⚡ GIAO BÓNG!',
-          dink: chargeAmt > 0.6 ? `🪶 GIAO NGẮN SÁT BẾP (${powerPct}%)` : '🪶 GIAO BÓNG MỀM!',
-          spin: chargeAmt > 0.6 ? `🌀 GIAO XOÁY CỰC CONG (${powerPct}%)!` : '🌀 GIAO BÓNG XOÁY!',
-          smash: chargeAmt > 0.6 ? `🔥 GIAO ACE SẤM SÉT (${powerPct}%)!` : '🔥 GIAO BÓNG MẠNH!',
-          lob: chargeAmt > 0.6 ? `🌈 GIAO BỔNG SÂU (${powerPct}%)!` : '🌈 GIAO BÓNG BỔNG!',
-          slice: chargeAmt > 0.6 ? `🔪 GIAO SLICE SÁT LƯỚI (${powerPct}%)!` : '🔪 GIAO BÓNG CẮT!',
+          drive: '⚡ GIAO BÓNG!',
+          dink: '🪶 GIAO BÓNG MỀM!',
+          spin: '🌀 GIAO BÓNG XOÁY!',
+          smash: '🔥 GIAO BÓNG MẠNH!',
+          lob: '🌈 GIAO BÓNG BỔNG!',
+          slice: '🔪 GIAO BÓNG CẮT!',
         };
         callbacks.spawnPopup(
           b.x,
           b.y - 26,
           serveLabels[chosenId] || 'GIAO BÓNG!',
           skill.color,
-          1.05 + chargeAmt * 0.12
+          1.05
         );
       }
 
@@ -680,7 +719,9 @@
       if (state.mode !== 'playing') return;
 
       if (isSideBallInReach(char, isTop)) {
-        const carryCharge = char.charging ? char.chargeAmount : 0;
+        const PZ = C.POWER_ZONES || { DEFAULT_TAP_POWER: 0.5, DINK_TAP_POWER: 0.36 };
+        const defaultTap = chosenSkill === 'dink' ? PZ.DINK_TAP_POWER : PZ.DEFAULT_TAP_POWER;
+        const carryCharge = char.charging ? char.chargeAmount : defaultTap;
         char.charging = false;
         char.chargeAmount = 0;
         char.chargeKeyCode = null;
@@ -837,7 +878,16 @@
 
       const skillId = SKILLS[char.swingSkill] ? char.swingSkill : 'drive';
       const skill = SKILLS[skillId];
-      const chargeBoost = Math.max(0, Math.min(1, char.swingCharge || 0));
+      const chargeBoost = Math.max(0, Math.min(1, char.swingCharge !== undefined ? char.swingCharge : 0.5));
+      const distToNet = Math.max(40, isTop ? NET_Y - b.y : b.y - NET_Y);
+      const powerEval = evaluatePowerZone(chargeBoost, skillId, {
+        distToNet,
+        ballZ: b.z,
+        isServe: false,
+      });
+      char.lastShotPower = chargeBoost;
+      char.lastShotZone = powerEval.zone;
+      char.lastShotTimer = 0.95;
 
       // Lock Forehand/Backhand at actual impact coordinates
       const impactSwingSide = resolveSwingSide(char, b.x, isTop);
@@ -918,7 +968,10 @@
       let targetY = aim.y;
 
       const isVolley = b.bounces === 0;
-      const isSweetSpot = !isMisfire && elapsedSwing < 0.09;
+      const isSweetSpot = (!isMisfire && elapsedSwing < 0.09) || (!isMisfire && powerEval.zone === 'sweet');
+      const isPowerSweet = !isMisfire && powerEval.zone === 'sweet';
+      const isPowerOver = !isMisfire && powerEval.zone === 'overpower';
+      const isPowerWeak = !isMisfire && powerEval.zone === 'weak';
       const isMegaSmash = skillId === 'smash' && matchup.status === 'counter' && !isMisfire;
 
       state.rally += 1;
@@ -931,19 +984,7 @@
       }
 
       const rallyPace = Math.min(state.rally * 8, 150);
-      const chargeSpeedGain =
-        skillId === 'drive'
-          ? 0.42
-          : skillId === 'smash'
-            ? 0.36
-            : skillId === 'spin'
-              ? 0.28
-              : skillId === 'slice'
-                ? 0.24
-                : skillId === 'dink'
-                  ? 0.16
-                  : 0.14;
-      const chargeMult = 1 + chargeBoost * chargeSpeedGain;
+      const chargeMult = powerEval.speedMult;
       let skillSpeedMult = skill.speedMult;
       if (isMegaSmash) skillSpeedMult = 1.54;
       if (matchup.status === 'counter' && !isMisfire) skillSpeedMult *= 1.07;
@@ -951,17 +992,33 @@
       const backhandPaceMult =
         isBackhandImpact && (skillId === 'drive' || skillId === 'smash' || skillId === 'spin') ? 0.95 : 1.0;
       let forwardSpeed = Math.max(
-        290,
+        260,
         Math.min(
-          940,
-          (465 + rallyPace + (isSweetSpot ? 40 : 0)) * chargeMult * skillSpeedMult * backhandPaceMult
+          980,
+          (465 + rallyPace + (isSweetSpot ? 36 : 0)) * chargeMult * skillSpeedMult * backhandPaceMult
         )
       );
 
-      if (skillId === 'lob' && chargeBoost > 0.25 && (isTop || isDuelLike())) {
-        targetY = isTop
-          ? Math.min(COURT_BOTTOM - 16, targetY + chargeBoost * 24)
-          : Math.max(COURT_TOP + 16, targetY - chargeBoost * 24);
+      if (isTop || isDuelLike()) {
+        if (isPowerSweet && skillId !== 'dink') {
+          // Sweet Spot drives ball crisp & deep right inside the opponent baseline!
+          targetY = isTop
+            ? Math.max(targetY, randRange(COURT_BOTTOM - 46, COURT_BOTTOM - 18))
+            : Math.min(targetY, randRange(COURT_TOP + 18, COURT_TOP + 46));
+        } else if (isPowerOver && powerEval.overshootPx > 0) {
+          // Overpower sails past the opponent baseline (Out!), scaled by spin dip / overhead smash / net proximity
+          targetY = isTop
+            ? COURT_BOTTOM + powerEval.overshootPx
+            : COURT_TOP - powerEval.overshootPx;
+        } else if (skillId === 'dink' && powerEval.depthBonus > 0) {
+          targetY = isTop
+            ? Math.min(COURT_BOTTOM - 24, targetY + powerEval.depthBonus)
+            : Math.max(COURT_TOP + 24, targetY - powerEval.depthBonus);
+        } else if (skillId === 'lob' && chargeBoost > 0.25) {
+          targetY = isTop
+            ? Math.min(COURT_BOTTOM - 16, targetY + chargeBoost * 24)
+            : Math.max(COURT_TOP + 16, targetY - chargeBoost * 24);
+        }
       }
 
       let forceLowNet = false;
@@ -1013,8 +1070,9 @@
       let vx;
       if (isTop || isDuelLike()) {
         const distY = Math.max(120, isTop ? targetY - b.y : b.y - targetY);
-        const flightTime = distY / forwardSpeed;
-        const dragApprox = Math.pow(AIR_DRAG, flightTime * 30);
+        const rawFlightT = distY / forwardSpeed;
+        const dragApprox = Math.pow(AIR_DRAG, rawFlightT * 30);
+        const flightTime = distY / Math.max(220, forwardSpeed * dragApprox);
 
         vx =
           (targetX - b.x - 0.42 * curveAccelX * flightTime * flightTime) /
@@ -1032,27 +1090,30 @@
           };
         }
 
-        const distToNet = Math.max(40, isTop ? NET_Y - b.y : b.y - NET_Y);
         if (forceLowNet) {
           const tNet = distToNet / forwardSpeed;
           vz = (18 - b.z + 0.5 * GRAVITY * tNet * tNet) / Math.max(0.14, tNet);
+        } else if (isPowerWeak && powerEval.forceNetClip) {
+          const rawTNet = Math.max(0.14, distToNet / forwardSpeed);
+          const tNet = rawTNet / Math.pow(AIR_DRAG, rawTNet * 30);
+          vz = (powerEval.netTargetZ - b.z + 0.5 * GRAVITY * tNet * tNet) / tNet;
         } else if (forcePopUp) {
           vz = 470;
           forwardSpeed *= 0.72;
         } else if (skillId === 'lob') {
           vz = Math.max(
-            590 + chargeBoost * 135,
+            565 + chargeBoost * 150,
             (0 - b.z + 0.5 * GRAVITY * flightTime * flightTime) / Math.max(0.55, flightTime)
           );
         } else if (skillId === 'slice') {
           const rawTNet = Math.max(0.14, distToNet / forwardSpeed);
           const tNet = rawTNet / Math.pow(AIR_DRAG, rawTNet * 30);
-          vz = (48 - b.z + 0.5 * GRAVITY * tNet * tNet) / tNet;
+          vz = ((powerEval.netTargetZ || 48) - b.z + 0.5 * GRAVITY * tNet * tNet) / tNet;
         } else {
           vz = (0 - b.z + 0.5 * GRAVITY * flightTime * flightTime) / Math.max(0.24, flightTime);
           const tNet = distToNet / forwardSpeed;
           const zAtNet = b.z + vz * tNet - 0.5 * GRAVITY * tNet * tNet;
-          const minNetZ = isMegaSmash ? 44 : 50;
+          const minNetZ = isMegaSmash ? 44 : powerEval.netTargetZ || 50;
           if (zAtNet < minNetZ) {
             vz = (minNetZ - b.z + 0.5 * GRAVITY * tNet * tNet) / Math.max(0.14, tNet);
           }
@@ -1197,8 +1258,23 @@
             'quack'
           );
         }
+      } else if (isPowerWeak && powerEval.forceNetClip) {
+        callbacks.spawnPopup(b.x, b.y + popYOff, `⚠️ QUÁ NHẸ (${Math.round(chargeBoost * 100)}%)!`, '#f87171', 1.0);
+      } else if (
+        isPowerOver &&
+        powerEval.overshootPx >= (skillId === 'spin' ? 32 : skillId === 'smash' ? 24 : 18)
+      ) {
+        callbacks.spawnPopup(b.x, b.y + popYOff, `⚠️ QUÁ LỰC (${Math.round(chargeBoost * 100)}%)!`, '#ef4444', 1.06);
       } else {
-        if (skillId === 'smash') {
+        if (isPowerSweet) {
+          callbacks.spawnPopup(
+            b.x,
+            b.y + popYOff,
+            `★ SWEET SPOT ${Math.round(chargeBoost * 100)}%!`,
+            '#facc15',
+            1.14
+          );
+        } else if (skillId === 'smash') {
           callbacks.spawnPopup(
             b.x,
             b.y + popYOff,

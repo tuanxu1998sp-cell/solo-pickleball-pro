@@ -338,10 +338,12 @@
       char.tilt += (targetTilt - char.tilt) * (1 - Math.exp(-16 * dt));
 
       if (char.charging) {
+        const rampSec = (C.POWER_ZONES && C.POWER_ZONES.CHARGE_RAMP_SEC) || 0.82;
         const elapsedSec = Math.max(0, (performance.now() - char.chargeStartMs) / 1000);
-        char.chargeAmount = Math.min(1, 0.06 + elapsedSec / 0.62);
+        char.chargeAmount = Math.min(1, 0.06 + elapsedSec / rampSec);
       }
 
+      if (char.lastShotTimer > 0) char.lastShotTimer = Math.max(0, char.lastShotTimer - dt);
       if (char.hitFlash > 0) char.hitFlash = Math.max(0, char.hitFlash - dt * 5.5);
       if (char.counterAuraTimer > 0) char.counterAuraTimer = Math.max(0, char.counterAuraTimer - dt);
       if (char.swingTimer > 0) char.swingTimer = Math.max(0, char.swingTimer - dt);

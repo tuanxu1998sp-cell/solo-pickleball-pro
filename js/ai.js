@@ -31,7 +31,7 @@
     } = C;
 
     const { pickRandomTaunt } = utils;
-    const { getSpeedMultForStamina, evaluateMatchup, resolveSwingSide, isLandingOutOfBounds } = rules;
+    const { getSpeedMultForStamina, evaluateMatchup, resolveSwingSide, evaluatePowerZone, isLandingOutOfBounds } = rules;
     const { predictBallLanding, triggerCharDash } = physics;
     const { spawnSkillImpactFX, spawnCounterAuraFX } = vfx;
 
@@ -98,7 +98,34 @@
         aimX += (Math.random() < 0.5 ? -1 : 1) * 95;
       }
 
-      const targetLandY = isPopUp
+      // AI selects realistic power on the same 4-zone scale (smart enough to stay mostly Safe/Sweet, occasional human error on Easy/tired)
+      let aiPower;
+      if (aiSkillId === 'dink') {
+        aiPower = 0.28 + Math.random() * 0.24;
+      } else if (state.difficulty === 'hard') {
+        aiPower = aiTired ? 0.34 + Math.random() * 0.38 : 0.64 + Math.random() * 0.25;
+      } else if (state.difficulty === 'easy') {
+        const errRoll = Math.random();
+        if (errRoll < 0.06) aiPower = 0.16 + Math.random() * 0.07; // occasional weak net error
+        else if (errRoll > 0.94) aiPower = 0.92 + Math.random() * 0.06; // occasional overpower out
+        else aiPower = 0.34 + Math.random() * 0.38;
+      } else {
+        const errRoll = Math.random();
+        if (aiTired && errRoll < 0.05) aiPower = 0.18 + Math.random() * 0.06;
+        else if (errRoll > 0.97) aiPower = 0.91 + Math.random() * 0.05;
+        else aiPower = 0.44 + Math.random() * 0.42;
+      }
+      const aiDistToNet = Math.max(40, NET_Y - b.y);
+      const aiPowerEval = evaluatePowerZone(aiPower, aiSkillId, {
+        distToNet: aiDistToNet,
+        ballZ: b.z,
+        isServe: false,
+      });
+      ai.lastShotPower = aiPower;
+      ai.lastShotZone = aiPowerEval.zone;
+      ai.lastShotTimer = 0.95;
+
+      let targetLandY = isPopUp
         ? BOT_NVZ_Y + 60
         : aiSkillId === 'dink'
           ? BOT_NVZ_Y - 26
@@ -108,22 +135,29 @@
               ? COURT_BOTTOM - 54
               : COURT_BOTTOM - 120;
 
+      if (!isPopUp && aiPowerEval.zone === 'sweet' && aiSkillId !== 'dink') {
+        targetLandY = Math.max(targetLandY, COURT_BOTTOM - 36);
+      } else if (!isPopUp && aiPowerEval.zone === 'overpower' && aiPowerEval.overshootPx > 0) {
+        targetLandY = COURT_BOTTOM + aiPowerEval.overshootPx;
+      }
+
       const rallyBoost = Math.min(state.rally * 7, 130);
       const backhandPaceMult =
         isBackhand && (aiSkillId === 'drive' || aiSkillId === 'smash' || aiSkillId === 'spin') ? 0.95 : 1.0;
       const forwardSpeed = isPopUp
         ? 295
         : Math.max(
-            285,
+            265,
             Math.min(
-              630,
+              670,
               (395 + rallyBoost) *
                 preset.returnPace *
+                aiPowerEval.speedMult *
                 backhandPaceMult *
                 (aiSkillId === 'dink' || aiSkillId === 'lob'
                   ? 0.68
                   : aiSkillId === 'smash'
-                    ? 1.28
+                    ? 1.24
                     : 1.0)
             )
           );
@@ -135,12 +169,14 @@
       b.vy = forwardSpeed;
 
       let vz = (0 - b.z + 0.5 * GRAVITY * flightTime * flightTime) / Math.max(0.28, flightTime);
-      if (isPopUp || aiSkillId === 'lob') {
+      if (!isPopUp && aiPowerEval.forceNetClip) {
+        const tNet = Math.max(0.14, aiDistToNet / forwardSpeed);
+        vz = (aiPowerEval.netTargetZ - b.z + 0.5 * GRAVITY * tNet * tNet) / tNet;
+      } else if (isPopUp || aiSkillId === 'lob') {
         vz = Math.max(460, vz * 1.15);
       } else if (aiSkillId === 'slice') {
-        const distToNet = Math.max(40, NET_Y - b.y);
-        const tNet = distToNet / forwardSpeed;
-        vz = (44 - b.z + 0.5 * GRAVITY * tNet * tNet) / Math.max(0.14, tNet);
+        const tNet = Math.max(0.14, aiDistToNet / forwardSpeed);
+        vz = ((aiPowerEval.netTargetZ || 44) - b.z + 0.5 * GRAVITY * tNet * tNet) / tNet;
       }
 
       b.vz = Math.max(165, Math.min(590, vz));
@@ -162,7 +198,7 @@
         state.screenShake = Math.max(state.screenShake, 6.5);
       }
       spawnSkillImpactFX(b.shotType, b.x, b.y, b.vx, b.vy, {
-        chargeBoost: aiSkillId === 'smash' ? 0.55 : 0.25,
+        chargeBoost: aiPower,
         isMegaSmash: aiSkillId === 'smash' && aiMatchup.status === 'counter' && !aiMisfire,
         isMisfire: aiMisfire,
         char: ai,
