@@ -103,7 +103,6 @@
         proRules: true,
         winScore: prefs.winScore || C.WIN_SCORE || 11,
         hapticEnabled: prefs.hapticEnabled !== false,
-        showPowerBarUI: Boolean(C.SHOW_POWER_BAR_UI), // false = background power physics only; set true for debug/training bar
         showMobileDashButton: Boolean(C.SHOW_MOBILE_DASH_BUTTON), // false = hidden on mobile; slide/dash runs via smart joystick gesture
         autoGestureDash:
           prefs.autoGestureDash !== undefined

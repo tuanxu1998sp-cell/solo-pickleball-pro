@@ -1603,18 +1603,18 @@ kbd {
   .app-shell {
     height: 100dvh;
     max-width: 100%;
-    padding-top: calc(3px + env(safe-area-inset-top, 0px));
-    padding-right: calc(4px + env(safe-area-inset-right, 0px));
-    padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
-    padding-left: calc(4px + env(safe-area-inset-left, 0px));
-    gap: 3px;
+    padding-top: calc(2px + env(safe-area-inset-top, 0px));
+    padding-right: calc(2px + env(safe-area-inset-right, 0px));
+    padding-bottom: calc(3px + env(safe-area-inset-bottom, 0px));
+    padding-left: calc(2px + env(safe-area-inset-left, 0px));
+    gap: 2px;
   }
 
   /* Ultra-compact single-row top HUD (flushed to top edge -> maximizes Portrait court area!) */
   .hud {
-    padding: 3px 6px;
-    border-radius: 10px;
-    gap: 4px;
+    padding: 2px 5px;
+    border-radius: 9px;
+    gap: 3px;
     flex-wrap: nowrap;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -1710,7 +1710,7 @@ kbd {
     display: grid;
     grid-template-columns: minmax(120px, 1fr) 204px;
     grid-template-rows: auto minmax(0, 1fr) auto;
-    gap: 3px 4px;
+    gap: 2px 4px;
     align-items: stretch;
     justify-items: stretch;
   }
@@ -1737,31 +1737,31 @@ kbd {
     flex-direction: row;
     align-items: center;
     gap: 8px;
-    padding: 3px 8px;
-    border-radius: 9px;
+    padding: 2px 7px;
+    border-radius: 8px;
     background: var(--bg-panel);
     border: 1px solid var(--border-subtle);
   }
 
   .stamina-row {
     flex: 1;
-    gap: 2px;
+    gap: 1.5px;
   }
 
   .stamina-meta {
-    font-size: 0.58rem;
-    line-height: 1.05;
+    font-size: 0.56rem;
+    line-height: 1;
   }
 
   .stamina-track {
-    height: 5px;
+    height: 4.5px;
   }
 
   .stamina-status {
     display: none;
   }
 
-  /* Row 2: Portrait Court Canvas — scales to max phone width while keeping exact 640x860 ratio & clear baseline! */
+  /* Row 2: Portrait Court Canvas — edge-to-edge width & full baseline/sideline aprons (zero overlap!) */
   .stage-wrap {
     grid-column: 1 / -1;
     grid-row: 2;
@@ -1780,7 +1780,9 @@ kbd {
     height: min(100cqh, calc(100cqw * 860 / 640));
     max-width: 100%;
     max-height: 100%;
-    border-radius: 10px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
     box-shadow: none;
   }
 
@@ -1824,7 +1826,7 @@ kbd {
     grid-row: 3;
     position: relative;
     z-index: 42;
-    height: 168px;
+    height: 160px;
     min-width: 204px;
     padding: 0;
     border: none;
@@ -2508,154 +2510,6 @@ kbd {
   .floating-joystick.active .floating-joystick-knob {
     background: rgba(255, 255, 255, 0.85);
     border-color: rgba(255, 255, 255, 0.95);
-  }
-}
-
-/* =========================================================================
-   SIDE POWER METER (4-ZONE REALISTIC PHYSICS BAR — ZERO BLUR / TRANSITION)
-   0%-25%: Deep Red (Net Fault) | 25%-75%: Green (Safe)
-   75%-90%: Bright Gold/Amber (Sweet Spot) | 90%-100%: Sharp Red (Overpower/Out)
-   ========================================================================= */
-.power-meter {
-  position: absolute;
-  right: 6px;
-  top: 12%;
-  height: 44%;
-  width: 28px;
-  padding: 4px 4px 5px;
-  border-radius: 11px;
-  background: rgba(9, 17, 28, 0.82);
-  border: 1.5px solid rgba(255, 255, 255, 0.18);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  pointer-events: none;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  z-index: 12;
-  opacity: 0.72;
-}
-
-.power-meter.pm-hidden {
-  display: none;
-}
-
-.power-meter.pm-active {
-  opacity: 1;
-  border-color: rgba(255, 255, 255, 0.42);
-}
-
-.pm-cap {
-  font-size: 7.5px;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.pm-cap-out { color: #f87171; }
-.pm-cap-net { color: #fca5a5; }
-
-.pm-track {
-  position: relative;
-  flex: 1;
-  width: 12px;
-  border-radius: 999px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: #0f172a;
-}
-
-.pm-bands {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to top,
-    #991b1b 0%,
-    #dc2626 24.5%,
-    #16a34a 25.5%,
-    #22c55e 74.5%,
-    #facc15 75.5%,
-    #fb923c 89.5%,
-    #ef4444 90.5%,
-    #b91c1c 100%
-  );
-}
-
-.pm-cover {
-  position: absolute;
-  inset: 0;
-  background: rgba(9, 17, 28, 0.76);
-  transform-origin: top center;
-  transform: scaleY(1);
-  will-change: transform;
-}
-
-.pm-tick {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 1.5px;
-  background: rgba(255, 255, 255, 0.72);
-  pointer-events: none;
-}
-
-.pm-tick-90 { bottom: 90%; }
-.pm-tick-75 { bottom: 75%; }
-.pm-tick-25 { bottom: 25%; }
-
-.pm-needle-rail {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  transform: translate3d(0, 100%, 0);
-  will-change: transform;
-}
-
-.pm-needle {
-  position: absolute;
-  top: -2px;
-  left: -2px;
-  right: -2px;
-  height: 4px;
-  border-radius: 2px;
-  background: #ffffff;
-  border: 1px solid #09111c;
-}
-
-.pm-tag {
-  font-size: 7.5px;
-  font-weight: 900;
-  line-height: 1;
-  color: #cbd5e1;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.power-meter.pm-zone-weak .pm-tag { color: #f87171; }
-.power-meter.pm-zone-safe .pm-tag { color: #4ade80; }
-.power-meter.pm-zone-sweet .pm-tag { color: #facc15; }
-.power-meter.pm-zone-overpower .pm-tag { color: #ef4444; }
-
-@media (max-width: 768px) {
-  .power-meter {
-    right: 4px;
-    top: 11%;
-    height: 45%;
-    width: 24px;
-    padding: 3px 3px 4px;
-    border-radius: 9px;
-  }
-
-  .pm-track {
-    width: 10px;
-  }
-
-  .pm-cap,
-  .pm-tag {
-    font-size: 6.5px;
   }
 }
 

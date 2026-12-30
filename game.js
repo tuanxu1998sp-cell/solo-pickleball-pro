@@ -430,24 +430,26 @@
   // =========================================================================
   const FIXED_DT = 1 / 60;
   const MAX_STEPS_PER_FRAME = 5;
+  const MATCH_SPEED_SCALE = C.MATCH_SPEED_SCALE || 0.85;
   let lastTimestamp = 0;
   let accumulator = 0;
 
   function stepSimulation(dt) {
     state.time += dt;
+    const simDt = dt * MATCH_SPEED_SCALE;
 
     if (state.mode === 'playing') {
       if (state.hitStopTimer > 0) {
         state.hitStopTimer = Math.max(0, state.hitStopTimer - dt);
         physics.updateEffects(dt * 0.25);
       } else {
-        stepLocalAthletes(dt);
-        if (!isOnlineHost()) aiMod.updateAI(dt);
-        physics.updateBall(dt);
+        stepLocalAthletes(simDt);
+        if (!isOnlineHost()) aiMod.updateAI(simDt);
+        physics.updateBall(simDt);
         physics.updateEffects(dt);
       }
     } else if (state.mode === 'serve_ready') {
-      stepLocalAthletes(dt);
+      stepLocalAthletes(simDt);
       physics.updateEffects(dt);
       if (state.gameType === 'online' && state.server === 'ai') {
         state.ball.x = state.ai.x - 14;
@@ -457,9 +459,9 @@
         state.ball.y = state.proRules ? COURT_BOTTOM + 2 : Math.min(COURT_BOTTOM - 22, state.player.y - 24);
       }
       state.ball.z = 22 + Math.abs(Math.sin(state.time * 4.5)) * 14;
-      state.ball.rotX += dt * 1.2;
+      state.ball.rotX += simDt * 1.2;
     } else if (state.mode === 'point_pause') {
-      stepLocalAthletes(dt);
+      stepLocalAthletes(simDt);
       physics.updateEffects(dt);
       state.pointPauseTimer -= dt;
       if (state.pointPauseTimer <= 0) {
@@ -643,10 +645,6 @@
     requestSwing: (skillOverride, chargePower = 0.5) =>
       shotLogic.requestSideSwing('player', skillOverride, chargePower, 0),
     setGameType: (type) => ui.setGameType(type),
-    setShowPowerBarUI: (enabled) => {
-      state.showPowerBarUI = Boolean(enabled);
-      ui.updateStaminaAndLiveUI();
-    },
     setShowMobileDashButton: (enabled) => {
       state.showMobileDashButton = Boolean(enabled);
       ui.updateHUD();

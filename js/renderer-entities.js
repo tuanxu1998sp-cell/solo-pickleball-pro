@@ -826,22 +826,6 @@
               c.arc(char.x, char.y, radius + 4.5, 0, Math.PI * 2);
               c.stroke();
             }
-
-            // Verbose numeric label shown only when debug/training side bar flag is turned on
-            if (state.showPowerBarUI) {
-              c.globalAlpha = 1;
-              const pct = Math.round(amt * 100);
-              const zoneTag = isOver ? ' OUT!' : isSweet ? ' ★SWEET!' : isWeak ? ' LƯỚI!' : '';
-              const prefix = state.mode === 'serve_ready' ? 'GIAO ' : '';
-              c.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
-              c.textAlign = 'center';
-              c.lineWidth = 3.2;
-              c.strokeStyle = 'rgba(8, 15, 26, 0.92)';
-              const label = `${prefix}${chSkill.label.toUpperCase()} • ${pct}%${zoneTag}`;
-              c.strokeText(label, char.x, char.y - radius - 14);
-              c.fillStyle = arcColor;
-              c.fillText(label, char.x, char.y - radius - 14);
-            }
             c.restore();
           }
         }
@@ -1345,7 +1329,6 @@
       const isDinkBall = shot === 'dink';
       const dpr = getSpriteDpr();
 
-      const isCompactLandscape = Boolean(camera && camera.isLandscape);
       const bx = viewX(b.x);
       const by = viewY(b.y);
       const visualZ = Math.min(b.z, isLobBall ? 340 : 270);
@@ -1359,30 +1342,19 @@
       const heightNorm = Math.min(1, visualZ / (isLobBall ? 280 : 220));
       const proximity = 1 - heightNorm; // 1.0 right on court surface -> 0.0 at peak apex
 
-      // Height-responsive shadow scaling:
+      // Height-responsive ground shadow scaling (crisp depth cues for Portrait 1-bounce timing):
       // - Outer penumbra widens & softens as ball rises
-      // - Inner umbra contracts & sharpens tightly as ball approaches the court for 1-bounce timing
-      const penumbraScale = isCompactLandscape
-        ? 1.18 + heightNorm * (isLobBall ? 1.48 : 1.08)
-        : 1.14 + heightNorm * (isLobBall ? 1.32 : 0.92);
+      // - Inner umbra contracts & darkens tightly right before court contact!
+      const penumbraScale = 1.12 + heightNorm * (isLobBall ? 1.38 : 0.96);
       const shadowRx = BALL_RADIUS * penumbraScale;
-      const shadowRy = BALL_RADIUS * (0.76 + heightNorm * (isLobBall ? 1.0 : 0.68));
-      const coreScale = 0.88 + heightNorm * (isLobBall ? 0.45 : 0.28);
+      const shadowRy = BALL_RADIUS * (0.74 + heightNorm * (isLobBall ? 0.96 : 0.64));
+      const coreScale = 0.84 + heightNorm * (isLobBall ? 0.44 : 0.28);
       const coreRx = BALL_RADIUS * coreScale;
-      const coreRy = BALL_RADIUS * (0.62 + heightNorm * (isLobBall ? 0.3 : 0.18));
+      const coreRy = BALL_RADIUS * (0.58 + heightNorm * (isLobBall ? 0.3 : 0.18));
 
-      const penumbraAlpha = Math.max(
-        isCompactLandscape ? 0.14 : 0.07,
-        (isCompactLandscape ? 0.38 : 0.3) * Math.pow(0.28 + proximity * 0.72, 1.25)
-      );
-      const coreAlpha = Math.max(
-        isCompactLandscape ? 0.22 : 0.12,
-        (isCompactLandscape ? 0.68 : 0.56) * Math.pow(0.22 + proximity * 0.78, 1.35)
-      );
-      const rimAlpha = Math.max(
-        isCompactLandscape ? 0.16 : 0.08,
-        (isCompactLandscape ? 0.42 : 0.24) * proximity
-      );
+      const penumbraAlpha = Math.max(0.11, 0.36 * Math.pow(0.26 + proximity * 0.74, 1.22));
+      const coreAlpha = Math.max(0.18, 0.68 * Math.pow(0.24 + proximity * 0.76, 1.3));
+      const rimAlpha = Math.max(0.1, 0.34 * proximity);
 
       ctx.save();
       if (courtCache) {
@@ -1422,7 +1394,7 @@
       // 3. Subtle contrast rim around shadow so it stays legible on both blue court & dark Kitchen
       ctx.globalAlpha = rimAlpha;
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = isCompactLandscape ? 1.5 : 1.1;
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.ellipse(shadowX, shadowY, coreRx * 1.06, coreRy * 1.06, 0, 0, Math.PI * 2);
       ctx.stroke();
@@ -1432,33 +1404,22 @@
       if (b.z > 8) {
         const isIncomingLocal = b.phase === (mirrored ? 'to_opponent' : 'to_player');
         const hasOneBounce = state.mode === 'playing' && isIncomingLocal && b.bounces === 1;
+        const nearGround = b.z < 36 && b.vz < 0;
         const stemColor = hasOneBounce
           ? 'rgba(251, 191, 36, 0.92)'
           : isLobBall
-            ? isCompactLandscape
-              ? 'rgba(52, 211, 153, 0.9)'
-              : 'rgba(52, 211, 153, 0.74)'
+            ? 'rgba(52, 211, 153, 0.84)'
             : zone === 'high' || isSmashBall
-              ? isCompactLandscape
-                ? 'rgba(251, 146, 60, 0.9)'
-                : 'rgba(251, 146, 60, 0.74)'
+              ? 'rgba(251, 146, 60, 0.84)'
               : zone === 'low' || isDinkBall
-                ? isCompactLandscape
-                  ? 'rgba(56, 189, 248, 0.82)'
-                  : 'rgba(56, 189, 248, 0.6)'
-                : isCompactLandscape
-                  ? 'rgba(229, 255, 92, 0.78)'
-                  : 'rgba(229, 255, 92, 0.52)';
+                ? 'rgba(56, 189, 248, 0.72)'
+                : nearGround
+                  ? 'rgba(229, 255, 92, 0.85)'
+                  : 'rgba(229, 255, 92, 0.62)';
 
         // Vertical drop-line connecting exact court spot (bx, by) to airborne ball
         ctx.strokeStyle = stemColor;
-        ctx.lineWidth = isCompactLandscape
-          ? isLobBall || zone === 'high' || hasOneBounce
-            ? 2.8
-            : 2.2
-          : isLobBall || zone === 'high'
-            ? 2.1
-            : 1.5;
+        ctx.lineWidth = isLobBall || zone === 'high' || hasOneBounce ? 2.2 : 1.7;
         ctx.setLineDash(DASH_4_3);
         ctx.beginPath();
         ctx.moveTo(bx, by);
@@ -1467,9 +1428,8 @@
         ctx.setLineDash(DASH_EMPTY);
 
         // Height-shrinking ground target ring: tightens smoothly onto (bx, by) as ball drops to bounce!
-        const groundRingR =
-          (isCompactLandscape ? 5.6 : 4.8) + heightNorm * (isCompactLandscape ? 12.5 : 9.5);
-        ctx.lineWidth = isCompactLandscape ? (hasOneBounce ? 2.8 : 2.3) : 1.7;
+        const groundRingR = 4.8 + heightNorm * 10.5;
+        ctx.lineWidth = hasOneBounce || nearGround ? 2.2 : 1.8;
         ctx.beginPath();
         ctx.arc(bx, by, groundRingR, 0, Math.PI * 2);
         ctx.stroke();
@@ -1477,7 +1437,7 @@
         // Crisp center dot marking exact vertical projection on court floor
         ctx.fillStyle = stemColor;
         ctx.beginPath();
-        ctx.arc(bx, by, isCompactLandscape ? 2.8 : 2.2, 0, Math.PI * 2);
+        ctx.arc(bx, by, 2.4, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -1610,11 +1570,11 @@
             strokeBandedLinear(_trailX, _trailY, n, bands, '#f472b6', 0.52, 1.2, 3.0);
             strokeBandedLinear(_trailX, _trailY, n, bands, '#fdf2f8', 0.92, 0.7, 1.1);
           } else if (isDinkBall) {
-            strokeBandedTrail(_trailX, _trailY, n, bands, '#38bdf8', 0.34, 1.25, 1.5);
-            strokeBandedTrail(_trailX, _trailY, n, bands, '#e0f2fe', 0.65, 0.36, 0.8);
+            strokeBandedTrail(_trailX, _trailY, n, bands, '#38bdf8', 0.3, 1.15, 1.4);
+            strokeBandedTrail(_trailX, _trailY, n, bands, '#e0f2fe', 0.6, 0.34, 0.8);
           } else {
-            strokeBandedTrail(_trailX, _trailY, n, bands, '#e5ff5c', 0.36, 1.48, 2);
-            strokeBandedTrail(_trailX, _trailY, n, bands, '#f7ffad', 0.78, 0.52, 1);
+            strokeBandedTrail(_trailX, _trailY, n, bands, '#e5ff5c', 0.31, 1.32, 1.8);
+            strokeBandedTrail(_trailX, _trailY, n, bands, '#f7ffad', 0.72, 0.46, 1);
           }
           ctx.restore();
         }

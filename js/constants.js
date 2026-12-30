@@ -67,8 +67,6 @@
   const MOVE_ACCEL = 5400;
   const MOVE_REVERSE_ACCEL = 8400;
   const MOVE_DECEL = 5800;
-  const DPAD_DEADZONE = 0.1;
-  const DPAD_SATURATE_RANGE = 0.5;
   const JOYSTICK_BASE_RADIUS = 60;
   const JOYSTICK_KNOB_RADIUS = 24;
   const JOYSTICK_MAX_RADIUS = JOYSTICK_BASE_RADIUS - JOYSTICK_KNOB_RADIUS;
@@ -316,9 +314,10 @@
     },
   };
 
+  // Global Match Simulation Speed Scale (0.85 = 15% slower pace for cleaner reads; shared by Host & Guest)
+  const MATCH_SPEED_SCALE = 0.85;
+
   // Realistic Power Meter Zones (0-25% Weak/Net, 25-75% Safe, 75-90% Sweet Spot, 90-100% Overpower/Out)
-  // Set SHOW_POWER_BAR_UI = true to reveal the right-side vertical debug/training meter.
-  const SHOW_POWER_BAR_UI = false;
   const POWER_ZONES = {
     WEAK_MAX: 0.25,
     SAFE_MAX: 0.75,
@@ -541,8 +540,6 @@
     MOVE_ACCEL,
     MOVE_REVERSE_ACCEL,
     MOVE_DECEL,
-    DPAD_DEADZONE,
-    DPAD_SATURATE_RANGE,
     JOYSTICK_BASE_RADIUS,
     JOYSTICK_KNOB_RADIUS,
     JOYSTICK_MAX_RADIUS,
@@ -564,7 +561,7 @@
     TROLL_LINES,
     PROFILE_PRESETS,
     AI_PRESETS,
-    SHOW_POWER_BAR_UI,
+    MATCH_SPEED_SCALE,
     POWER_ZONES,
     SWING_DURATIONS,
     SKILLS,

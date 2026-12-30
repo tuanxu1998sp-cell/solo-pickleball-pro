@@ -703,34 +703,21 @@
         b.bounces === 0 &&
         (lx < COURT_LEFT - 14 || lx > COURT_RIGHT + 14 || ly > COURT_BOTTOM + 14);
 
-      const isCompactLandscape = Boolean(camera && camera.isLandscape);
       const progress = Math.max(0.25, Math.min(1, landing.t / 1.1));
-      const ringR = (isCompactLandscape ? 13 : 11) + progress * 16;
+      const ringR = 11.5 + progress * 15.5;
 
       ctx.save();
-      ctx.strokeStyle = isOut
-        ? isCompactLandscape
-          ? 'rgba(248, 113, 113, 0.88)'
-          : 'rgba(248, 113, 113, 0.72)'
-        : isCompactLandscape
-          ? 'rgba(229, 255, 92, 0.82)'
-          : 'rgba(229, 255, 92, 0.58)';
-      ctx.lineWidth = isCompactLandscape ? 2.8 : 2;
+      ctx.strokeStyle = isOut ? 'rgba(248, 113, 113, 0.8)' : 'rgba(229, 255, 92, 0.68)';
+      ctx.lineWidth = 2.2;
       ctx.setLineDash(DASH_5_4);
       ctx.beginPath();
       ctx.arc(lx, ly, ringR, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash(DASH_EMPTY);
 
-      ctx.fillStyle = isOut
-        ? isCompactLandscape
-          ? 'rgba(248, 113, 113, 0.92)'
-          : 'rgba(248, 113, 113, 0.75)'
-        : isCompactLandscape
-          ? 'rgba(229, 255, 92, 0.88)'
-          : 'rgba(229, 255, 92, 0.65)';
+      ctx.fillStyle = isOut ? 'rgba(248, 113, 113, 0.86)' : 'rgba(229, 255, 92, 0.76)';
       ctx.beginPath();
-      ctx.arc(lx, ly, isCompactLandscape ? 4.4 : 3.2, 0, Math.PI * 2);
+      ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
       ctx.fill();
 
       if (isOut) {
@@ -1113,28 +1100,8 @@
       }
     }
 
-    function drawLandscapeBackdrop() {
-      const vw = camera.viewW;
-      const vh = camera.viewH;
-      const backdrop = courtCache.getLandscapeBackdropCanvas(
-        getCurrentDpr(),
-        isDuelLike(),
-        vw,
-        vh,
-        camera.scale,
-        camera.offsetX,
-        camera.offsetY
-      );
-      ctx.drawImage(backdrop, 0, 0, vw, vh);
-    }
-
     function render() {
       ctx.save();
-      if (camera && camera.isLandscape) {
-        drawLandscapeBackdrop();
-        ctx.translate(camera.offsetX, camera.offsetY);
-        ctx.scale(camera.scale, camera.scale);
-      }
       if (state.screenShake > 0.1) {
         const sx = (Math.random() - 0.5) * state.screenShake;
         const sy = (Math.random() - 0.5) * state.screenShake;

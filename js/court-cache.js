@@ -5,7 +5,7 @@
 
   // =========================================================================
   // OFFSCREEN COURT & STATIC SPRITE CACHE
-  // Pre-renders static courts, net, landscape backdrop, altitude gauge,
+  // Pre-renders static courts, net, altitude gauge,
   // standard drop shadows, scorch smudge & ball base spheres -> 60FPS mobile!
   // =========================================================================
   PB.createCourtCache = function createCourtCache(C) {
@@ -19,16 +19,6 @@
     let scorchSprite = null;
     let ballSprites = null;
     let builtDpr = 0;
-
-    // Landscape backdrop cache (reuses single canvas, rebuilt only on resize/mode/dpr change)
-    let landscapeCanvas = null;
-    let landscapeDpr = 0;
-    let landscapeIsDuel = null;
-    let landscapeW = 0;
-    let landscapeH = 0;
-    let landscapeScale = 0;
-    let landscapeOffsetX = 0;
-    let landscapeOffsetY = 0;
 
     function createOrResizeCanvas(existing, w, h) {
       const cv = existing || document.createElement('canvas');
@@ -47,23 +37,24 @@
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const apronGrad = c.createLinearGradient(0, 0, 0, C.LOGICAL_H);
-      apronGrad.addColorStop(0, '#164738');
-      apronGrad.addColorStop(0.5, '#1e5b47');
-      apronGrad.addColorStop(1, '#154435');
+      apronGrad.addColorStop(0, '#113b2e');
+      apronGrad.addColorStop(0.5, '#174e3d');
+      apronGrad.addColorStop(1, '#10372b');
       c.fillStyle = apronGrad;
       c.fillRect(0, 0, C.LOGICAL_W, C.LOGICAL_H);
 
-      c.fillStyle = 'rgba(255, 255, 255, 0.02)';
+      c.fillStyle = 'rgba(255, 255, 255, 0.016)';
       for (let y = 0; y < C.LOGICAL_H; y += 24) c.fillRect(0, y, C.LOGICAL_W, 12);
 
+      // High-contrast pro tournament blue court (makes optic-lime ball & ground shadow pop!)
       const courtGrad = c.createLinearGradient(0, C.COURT_TOP, 0, C.COURT_BOTTOM);
-      courtGrad.addColorStop(0, '#1a5d98');
-      courtGrad.addColorStop(0.5, '#1f70b5');
-      courtGrad.addColorStop(1, '#1a5d98');
+      courtGrad.addColorStop(0, '#164f82');
+      courtGrad.addColorStop(0.5, '#1a5f9c');
+      courtGrad.addColorStop(1, '#164f82');
       c.fillStyle = courtGrad;
       c.fillRect(C.COURT_LEFT, C.COURT_TOP, C.COURT_W, C.COURT_H);
 
-      c.fillStyle = '#144b7c';
+      c.fillStyle = '#103e68';
       c.fillRect(C.COURT_LEFT, C.TOP_NVZ_Y, C.COURT_W, C.NVZ_DEPTH * 2);
 
       // Baked Kitchen diagonal hatch stripes (eliminates per-frame clip + ~36 strokes!)
@@ -71,7 +62,7 @@
       c.beginPath();
       c.rect(C.COURT_LEFT, C.TOP_NVZ_Y, C.COURT_W, C.NVZ_DEPTH * 2);
       c.clip();
-      c.strokeStyle = 'rgba(255, 255, 255, 0.038)';
+      c.strokeStyle = 'rgba(255, 255, 255, 0.032)';
       c.lineWidth = 7;
       c.beginPath();
       for (let x = C.COURT_LEFT - 260; x < C.COURT_RIGHT + 260; x += 26) {
@@ -82,15 +73,15 @@
       c.restore();
 
       // Static top KITCHEN (NVZ) label (bottom label stays dynamic for foot-fault warning)
-      c.fillStyle = 'rgba(255, 255, 255, 0.13)';
+      c.fillStyle = 'rgba(255, 255, 255, 0.11)';
       c.font = '800 13px "Segoe UI", system-ui, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillText('KITCHEN (NVZ)', C.CENTER_X, C.TOP_NVZ_Y + C.NVZ_DEPTH * 0.5);
 
-      // Standard Court Lines
-      c.strokeStyle = '#f4f8fc';
-      c.lineWidth = 4;
+      // Crisp non-glare court lines (sharp boundaries without washing out the bright ball)
+      c.strokeStyle = 'rgba(238, 246, 255, 0.88)';
+      c.lineWidth = 3.6;
       c.lineCap = 'square';
       c.strokeRect(C.COURT_LEFT, C.COURT_TOP, C.COURT_W, C.COURT_H);
       c.beginPath();
@@ -117,28 +108,28 @@
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const apronGrad = c.createLinearGradient(0, C.WALL_BOTTOM, 0, C.LOGICAL_H);
-      apronGrad.addColorStop(0, '#1e5b47');
-      apronGrad.addColorStop(1, '#154435');
+      apronGrad.addColorStop(0, '#174e3d');
+      apronGrad.addColorStop(1, '#10372b');
       c.fillStyle = apronGrad;
       c.fillRect(0, 0, C.LOGICAL_W, C.LOGICAL_H);
 
       const courtGrad = c.createLinearGradient(0, C.WALL_BOTTOM, 0, C.WALL_COURT_BOTTOM);
-      courtGrad.addColorStop(0, '#1f6fb2');
-      courtGrad.addColorStop(1, '#1a5d98');
+      courtGrad.addColorStop(0, '#1a5f9c');
+      courtGrad.addColorStop(1, '#164f82');
       c.fillStyle = courtGrad;
       c.fillRect(C.WALL_COURT_LEFT, C.WALL_BOTTOM, C.WALL_COURT_W, C.WALL_COURT_BOTTOM - C.WALL_BOTTOM);
 
-      c.fillStyle = '#144c7c';
+      c.fillStyle = '#103e68';
       c.fillRect(C.WALL_COURT_LEFT, C.WALL_BOTTOM, C.WALL_COURT_W, C.WALL_NVZ_Y - C.WALL_BOTTOM);
 
-      c.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      c.fillStyle = 'rgba(255, 255, 255, 0.12)';
       c.font = '800 16px "Segoe UI", system-ui, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillText('NON-VOLLEY ZONE  •  KITCHEN', C.CENTER_X, C.WALL_BOTTOM + (C.WALL_NVZ_Y - C.WALL_BOTTOM) * 0.52);
 
-      c.strokeStyle = '#f4f8fc';
-      c.lineWidth = 4;
+      c.strokeStyle = 'rgba(238, 246, 255, 0.88)';
+      c.lineWidth = 3.6;
       c.strokeRect(C.WALL_COURT_LEFT, C.WALL_BOTTOM, C.WALL_COURT_W, C.WALL_COURT_BOTTOM - C.WALL_BOTTOM);
       c.beginPath();
       c.moveTo(C.WALL_COURT_LEFT, C.WALL_NVZ_Y);
@@ -302,6 +293,12 @@
       c.beginPath();
       c.arc(half, half, r, 0, Math.PI * 2);
       c.fill();
+      // Subtle baked dark silhouette rim so ball stays razor-clear even over white lines & net tape!
+      c.strokeStyle = 'rgba(9, 17, 28, 0.5)';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.arc(half, half, r - 0.8, 0, Math.PI * 2);
+      c.stroke();
       return cv;
     }
 
@@ -327,6 +324,12 @@
       c.beginPath();
       c.arc(half, half, r, 0, Math.PI * 2);
       c.fill();
+      // Subtle baked dark silhouette rim so ball stays razor-clear even over white lines & net tape!
+      c.strokeStyle = 'rgba(9, 17, 28, 0.5)';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.arc(half, half, r - 0.8, 0, Math.PI * 2);
+      c.stroke();
       return cv;
     }
 
@@ -372,6 +375,12 @@
       c.beginPath();
       c.arc(half, half, r, 0, Math.PI * 2);
       c.fill();
+      // Subtle baked dark silhouette rim so ball stays razor-clear even over white lines & net tape!
+      c.strokeStyle = 'rgba(9, 17, 28, 0.5)';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.arc(half, half, r - 0.8, 0, Math.PI * 2);
+      c.stroke();
       return cv;
     }
 
@@ -404,6 +413,12 @@
       c.beginPath();
       c.arc(half, half, r, 0, Math.PI * 2);
       c.fill();
+      // Subtle baked dark silhouette rim so ball stays razor-clear even over white lines & net tape!
+      c.strokeStyle = 'rgba(9, 17, 28, 0.5)';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.arc(half, half, r - 0.8, 0, Math.PI * 2);
+      c.stroke();
       return cv;
     }
 
@@ -414,92 +429,6 @@
         smashCue: buildBallBaseSprite(prev.smashCue, dpr, '#fff5b8', '#facc15', '#ea580c', 0.55),
         smashBall: buildBallBaseSprite(prev.smashBall, dpr, '#fef9c3', '#fb923c', '#dc2626', 0.5),
       };
-    }
-
-    // Pre-rendered Mobile Landscape Backdrop (eliminates 3-4 gradients + ~38 fillRects every frame!)
-    function getLandscapeBackdropCanvas(dpr, isDuel, viewW, viewH, scale, offsetX, offsetY) {
-      if (
-        landscapeCanvas &&
-        landscapeDpr === dpr &&
-        landscapeIsDuel === isDuel &&
-        landscapeW === viewW &&
-        landscapeH === viewH &&
-        landscapeScale === scale &&
-        landscapeOffsetX === offsetX &&
-        landscapeOffsetY === offsetY
-      ) {
-        return landscapeCanvas;
-      }
-
-      landscapeDpr = dpr;
-      landscapeIsDuel = isDuel;
-      landscapeW = viewW;
-      landscapeH = viewH;
-      landscapeScale = scale;
-      landscapeOffsetX = offsetX;
-      landscapeOffsetY = offsetY;
-
-      const pw = Math.max(1, Math.round(viewW * dpr));
-      const ph = Math.max(1, Math.round(viewH * dpr));
-      landscapeCanvas = createOrResizeCanvas(landscapeCanvas, pw, ph);
-      const c = landscapeCanvas.getContext('2d', { alpha: false }) || landscapeCanvas.getContext('2d');
-      c.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      const courtVisH = C.LOGICAL_H * scale;
-      if (isDuel) {
-        const apronGrad = c.createLinearGradient(0, offsetY, 0, offsetY + courtVisH);
-        apronGrad.addColorStop(0, '#164738');
-        apronGrad.addColorStop(0.5, '#1e5b47');
-        apronGrad.addColorStop(1, '#154435');
-        c.fillStyle = apronGrad;
-        c.fillRect(0, 0, viewW, viewH);
-
-        c.fillStyle = 'rgba(255, 255, 255, 0.02)';
-        const stripeStep = 24 * scale;
-        const stripeH = 12 * scale;
-        if (stripeStep >= 2) {
-          for (let y = offsetY; y < viewH; y += stripeStep) {
-            c.fillRect(0, y, viewW, stripeH);
-          }
-        }
-      } else {
-        const wallTopY = offsetY + C.WALL_TOP * scale;
-        const wallBotY = offsetY + C.WALL_BOTTOM * scale;
-        const apronGrad = c.createLinearGradient(0, wallBotY, 0, offsetY + courtVisH);
-        apronGrad.addColorStop(0, '#1e5b47');
-        apronGrad.addColorStop(1, '#154435');
-        c.fillStyle = apronGrad;
-        c.fillRect(0, 0, viewW, viewH);
-
-        c.fillStyle = '#0d1826';
-        c.fillRect(0, 0, viewW, Math.max(0, wallTopY));
-        const wallGrad = c.createLinearGradient(0, wallTopY, 0, wallBotY);
-        wallGrad.addColorStop(0, '#2a3d54');
-        wallGrad.addColorStop(1, '#172332');
-        c.fillStyle = wallGrad;
-        c.fillRect(0, wallTopY, viewW, Math.max(0, wallBotY - wallTopY));
-      }
-
-      const leftEdge = Math.max(0, offsetX + 14 * scale);
-      const rightStart = Math.min(viewW, offsetX + (C.LOGICAL_W - 14) * scale);
-      if (leftEdge > 24) {
-        const lg = c.createLinearGradient(0, 0, leftEdge, 0);
-        lg.addColorStop(0, 'rgba(7, 15, 26, 0.44)');
-        lg.addColorStop(0.75, 'rgba(7, 15, 26, 0.18)');
-        lg.addColorStop(1, 'rgba(7, 15, 26, 0)');
-        c.fillStyle = lg;
-        c.fillRect(0, 0, leftEdge, viewH);
-      }
-      if (viewW - rightStart > 24) {
-        const rg = c.createLinearGradient(rightStart, 0, viewW, 0);
-        rg.addColorStop(0, 'rgba(7, 15, 26, 0)');
-        rg.addColorStop(0.25, 'rgba(7, 15, 26, 0.18)');
-        rg.addColorStop(1, 'rgba(7, 15, 26, 0.44)');
-        c.fillStyle = rg;
-        c.fillRect(rightStart, 0, viewW - rightStart, viewH);
-      }
-
-      return landscapeCanvas;
     }
 
     function ensure(dpr) {
@@ -536,7 +465,6 @@
         ensure(dpr);
         return gaugeCache;
       },
-      getLandscapeBackdropCanvas,
       getBallShadowPenumbra: (dpr) => {
         ensure(dpr);
         return ballShadowPenumbra;

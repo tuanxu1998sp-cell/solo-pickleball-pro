@@ -730,6 +730,8 @@
       const airDrag = C.AIR_DRAG || 0.996;
       const baseSpeed = C.PLAYER_BASE_SPEED || 450;
       const maxTrail = C.MAX_TRAIL_POINTS || 22;
+      const speedScale = C.MATCH_SPEED_SCALE || 0.85;
+      const simDt = dt * speedScale;
 
       // Adaptive capped extrapolation window (<= 90ms) eliminates stutter during mobile jitter
       // without ever overshooting wildly on packet drops!
@@ -739,7 +741,7 @@
       interp.extrapTime = prevExtrap + dt;
 
       if (state.mode === 'playing' && prevExtrap < maxBallExtrap) {
-        const stepDt = Math.min(dt, maxBallExtrap - prevExtrap);
+        const stepDt = Math.min(dt, maxBallExtrap - prevExtrap) * speedScale;
         const dragScale = Math.pow(airDrag, stepDt * 60);
         if (interp.ballCurveX) {
           interp.ballVx += interp.ballCurveX * stepDt;
@@ -761,7 +763,7 @@
 
         // Smooth Host character velocity dead-reckoning (capped at 65ms)
         if (prevExtrap < 0.065) {
-          const charDt = Math.min(stepDt, 0.065 - prevExtrap);
+          const charDt = Math.min(dt, 0.065 - prevExtrap) * speedScale;
           const nextHost = clampAthletePosition(
             interp.playerX + (interp.playerVx || 0) * charDt,
             interp.playerY + (interp.playerVy || 0) * charDt,
@@ -826,8 +828,8 @@
           const inv = getInvertedGuestVector(raw.dx, raw.dy);
           const speedMult = getSpeedMultForStamina(state.ai.stamina);
           const predSpeed = baseSpeed * speedMult * 0.88;
-          let predX = state.ai.x + inv.dx * predSpeed * dt;
-          let predY = state.ai.y + inv.dy * predSpeed * dt;
+          let predX = state.ai.x + inv.dx * predSpeed * simDt;
+          let predY = state.ai.y + inv.dy * predSpeed * simDt;
           const clamped = clampAthletePosition(predX, predY, true);
           predX = clamped.x;
           predY = clamped.y;
@@ -856,22 +858,22 @@
       }
       state.ai.walkPhase += Math.hypot(state.ai.x - prevAiX, state.ai.y - prevAiY) * 0.14;
 
-      // Smoothly advance swing animations & power meter timers at native 60 FPS between Host snapshots
+      // Smoothly advance swing animations & charge timers at native 60 FPS between Host snapshots (scaled to match speed)
       if (state.player.swingTimer > 0) {
-        state.player.swingTimer = Math.max(0, state.player.swingTimer - dt);
+        state.player.swingTimer = Math.max(0, state.player.swingTimer - simDt);
       }
       if (state.ai.swingTimer > 0) {
-        state.ai.swingTimer = Math.max(0, state.ai.swingTimer - dt);
+        state.ai.swingTimer = Math.max(0, state.ai.swingTimer - simDt);
       }
       if (state.player.lastShotTimer > 0) {
-        state.player.lastShotTimer = Math.max(0, state.player.lastShotTimer - dt);
+        state.player.lastShotTimer = Math.max(0, state.player.lastShotTimer - simDt);
       }
       if (state.ai.lastShotTimer > 0) {
-        state.ai.lastShotTimer = Math.max(0, state.ai.lastShotTimer - dt);
+        state.ai.lastShotTimer = Math.max(0, state.ai.lastShotTimer - simDt);
       }
       if (state.ai.charging) {
         const rampSec = (C.POWER_ZONES && C.POWER_ZONES.CHARGE_RAMP_SEC) || 0.82;
-        state.ai.chargeAmount = Math.min(1, (state.ai.chargeAmount || 0.06) + dt / rampSec);
+        state.ai.chargeAmount = Math.min(1, (state.ai.chargeAmount || 0.06) + simDt / rampSec);
       }
     }
 
