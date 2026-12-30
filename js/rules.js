@@ -159,6 +159,20 @@
       return normX * normX + normY * normY <= 1.08;
     }
 
+    // Resolve Forehand vs Backhand for a right-handed athlete facing the net.
+    // Bottom athlete (isTopSide=false, facing UP): right is +X (ballX > char.x -> forehand).
+    // Top athlete (isTopSide=true, facing DOWN): right is -X (ballX < char.x -> forehand).
+    // Near body center (|relRight| <= 12): flexibly favors backhand block when jammed or moving right.
+    function resolveSwingSide(char, ballX, isTopSide = false) {
+      const relRight = isTopSide ? char.x - ballX : ballX - char.x;
+      if (relRight > 12) return 'forehand';
+      if (relRight < -12) return 'backhand';
+      const relVx = isTopSide ? -(char.vx || 0) : char.vx || 0;
+      if (relVx > 35) return 'backhand';
+      if (relVx < -35) return 'forehand';
+      return relRight <= 4 ? 'backhand' : 'forehand';
+    }
+
     // Unified predicted landing out-of-bounds check (world coordinates)
     function isLandingOutOfBounds(landing, { isTopSide = false, margin = 26 } = {}) {
       if (!landing || !perspective.isDuelLike() || state.ball.bounces !== 0) return false;
@@ -178,6 +192,7 @@
       getAthleteBounds,
       clampAthletePosition,
       isBallInSwingReach,
+      resolveSwingSide,
       isLandingOutOfBounds,
     };
   };

@@ -15,6 +15,7 @@
 
     ensureContext() {
       if (!this.enabled) return null;
+      if (this.ctx && this.ctx.state === 'running') return this.ctx;
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) this.ctx = new AudioCtx();
@@ -293,7 +294,7 @@
       const osc = c.createOscillator();
       const gain = c.createGain();
       osc.type = 'sine';
-      const freq = bounceNum === 1 ? 320 : bounceNum === 2 ? 250 : 170;
+      const freq = bounceNum === 1 ? 320 : 170;
       osc.frequency.setValueAtTime(freq, now);
       osc.frequency.exponentialRampToValueAtTime(110, now + 0.055);
       gain.gain.setValueAtTime(0.17, now);

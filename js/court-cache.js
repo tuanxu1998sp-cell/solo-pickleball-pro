@@ -15,7 +15,7 @@
       const cv = document.createElement('canvas');
       cv.width = Math.round(C.LOGICAL_W * dpr);
       cv.height = Math.round(C.LOGICAL_H * dpr);
-      const c = cv.getContext('2d');
+      const c = cv.getContext('2d', { alpha: false }) || cv.getContext('2d');
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const apronGrad = c.createLinearGradient(0, 0, 0, C.LOGICAL_H);
@@ -61,7 +61,7 @@
       const cv = document.createElement('canvas');
       cv.width = Math.round(C.LOGICAL_W * dpr);
       cv.height = Math.round(C.LOGICAL_H * dpr);
-      const c = cv.getContext('2d');
+      const c = cv.getContext('2d', { alpha: false }) || cv.getContext('2d');
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const apronGrad = c.createLinearGradient(0, C.WALL_BOTTOM, 0, C.LOGICAL_H);

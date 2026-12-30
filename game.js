@@ -149,8 +149,12 @@
     },
   });
 
-  // 5. Canvas Hi-DPI Setup & Pure Renderers
-  let currentDpr = Math.min(window.devicePixelRatio || 1, 2);
+  // 5. Canvas Hi-DPI Setup & Pure Renderers (Cap DPR to 1.5 on mobile <= 768px -> ~44% fewer pixels!)
+  function getTargetDpr() {
+    const cap = window.innerWidth <= 768 ? 1.5 : 2;
+    return Math.min(window.devicePixelRatio || 1, cap);
+  }
+  let currentDpr = getTargetDpr();
 
   rendererEntities = PB.createRendererEntities({
     ctx: ui.ctx,
@@ -180,7 +184,7 @@
   });
 
   function setupCanvasResolution() {
-    currentDpr = Math.min(window.devicePixelRatio || 1, 2);
+    currentDpr = getTargetDpr();
     ui.canvas.width = Math.round(LOGICAL_W * currentDpr);
     ui.canvas.height = Math.round(LOGICAL_H * currentDpr);
     ui.ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
@@ -286,6 +290,7 @@
     state.online.matchOverSent = false;
     state.online.ballHistory = [];
 
+    ui.clearAllMovementInputs();
     ui.hideMatchStartOverlays();
     shotLogic.setupNextServe();
     ui.updateHUD();
@@ -316,7 +321,13 @@
     const rawMove = ui.getLocalMoveInput();
     physics.updateControlledAthlete(
       state.player,
-      { dx: rawMove.dx, dy: rawMove.dy, autoChase: state.autoChase, bias: 0 },
+      {
+        dx: rawMove.dx,
+        dy: rawMove.dy,
+        autoChase: state.autoChase,
+        manualHold: state.analogMove.holding,
+        bias: 0,
+      },
       {
         isTopSide: false,
         fallbackSkill: state.armedSkill,
@@ -363,10 +374,10 @@
       stepLocalAthletes(dt);
       physics.updateEffects(dt);
       if (state.gameType === 'online' && state.server === 'ai') {
-        state.ball.x = state.ai.x + state.ai.handSide * 14;
+        state.ball.x = state.ai.x - 14;
         state.ball.y = state.proRules ? COURT_TOP - 2 : Math.max(COURT_TOP + 22, state.ai.y + 24);
       } else {
-        state.ball.x = state.player.x + state.player.handSide * 14;
+        state.ball.x = state.player.x + 14;
         state.ball.y = state.proRules ? COURT_BOTTOM + 2 : Math.min(COURT_BOTTOM - 22, state.player.y - 24);
       }
       state.ball.z = 22 + Math.abs(Math.sin(state.time * 4.5)) * 14;
@@ -489,6 +500,11 @@
           viewX: viewX(state.player.x),
           viewY: viewY(state.player.y),
           stamina: state.player.stamina,
+          swingSkill: state.player.swingSkill,
+          swingType: state.player.swingType,
+          swingSide: state.player.swingSide,
+          swingTimer: state.player.swingTimer,
+          swingDuration: state.player.swingDuration,
         },
         ai: {
           x: state.ai.x,
@@ -496,6 +512,11 @@
           viewX: viewX(state.ai.x),
           viewY: viewY(state.ai.y),
           stamina: state.ai.stamina,
+          swingSkill: state.ai.swingSkill,
+          swingType: state.ai.swingType,
+          swingSide: state.ai.swingSide,
+          swingTimer: state.ai.swingTimer,
+          swingDuration: state.ai.swingDuration,
         },
         ball: {
           x: state.ball.x,

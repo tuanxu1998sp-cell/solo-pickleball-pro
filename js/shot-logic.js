@@ -48,6 +48,7 @@
       evaluateMatchup,
       isSkillBlockedForServe,
       isBallInSwingReach,
+      resolveSwingSide,
     } = rules;
     const { spawnSliceSlashFX, spawnCounterAuraFX, spawnSkillImpactFX } = vfx;
 
@@ -211,8 +212,12 @@
 
           p.x = CENTER_X + state.serveSide * 90;
           p.y = COURT_BOTTOM + 14;
+          p.swingSide = 'forehand';
+          p.handSide = 1;
           ai.x = CENTER_X - state.serveSide * 92;
           ai.y = COURT_TOP - 8;
+          ai.swingSide = 'forehand';
+          ai.handSide = -1;
 
           b.x = p.x + p.handSide * 14;
           b.prevY = COURT_BOTTOM + 2;
@@ -251,8 +256,12 @@
           ai.chargeKeyCode = null;
           ai.x = CENTER_X + state.serveSide * 90;
           ai.y = COURT_TOP - 14;
+          ai.swingSide = 'forehand';
+          ai.handSide = -1;
           p.x = CENTER_X - state.serveSide * 92;
           p.y = COURT_BOTTOM + 8;
+          p.swingSide = 'forehand';
+          p.handSide = 1;
 
           b.x = ai.x + ai.handSide * 14;
           b.prevY = COURT_TOP - 2;
@@ -284,8 +293,12 @@
           ai.x = CENTER_X + state.serveSide * 86;
           ai.y = COURT_TOP - 10;
           ai.swingDir = -state.serveSide;
+          ai.handSide = -1;
+          ai.swingDuration = (C.SWING_DURATIONS && C.SWING_DURATIONS.drive) || 0.23;
           ai.swingTimer = ai.swingDuration;
           ai.swingSkill = 'drive';
+          ai.swingType = 'drive';
+          ai.swingSide = 'forehand';
           ai.hitFlash = 0.8;
 
           p.x = CENTER_X - state.serveSide * 86;
@@ -359,16 +372,32 @@
       }
       const skill = SKILLS[chosenId];
 
+      const serveDur = (C.SWING_DURATIONS && C.SWING_DURATIONS[chosenId]) || 0.23;
       state.mode = 'playing';
       char.charging = false;
       char.chargeAmount = 0;
       char.chargeKeyCode = null;
-      char.swingTimer = char.swingDuration;
+      char.swingDuration = serveDur;
+      char.swingTimer = serveDur;
       char.swingCooldown = 0.22;
       char.swingDir = -state.serveSide;
+      char.handSide = isTop ? -1 : 1;
       char.swingSkill = chosenId;
+      char.swingType = chosenId;
+      char.swingSide = 'forehand';
       char.swingHitApplied = true;
       char.hitFlash = 1;
+      if (callbacks.queueNetFx) {
+        callbacks.queueNetFx({
+          t: 'swing',
+          top: isTop,
+          sk: chosenId,
+          st: chosenId,
+          sd: 'f',
+          dur: Math.round(serveDur * 1000) / 1000,
+          dir: char.swingDir,
+        });
+      }
 
       const baseServeCost = Math.max(4, Math.round(skill.cost * 0.75));
       const serveCost = baseServeCost + Math.round(baseServeCost * 0.45 * chargeAmt);
@@ -717,20 +746,39 @@
       const isTop = side === 'ai';
       const char = isTop ? state.ai : state.player;
       const b = state.ball;
+      const validSkill = SKILLS[skillId] ? skillId : 'drive';
+      const swingSide = resolveSwingSide(char, b.x, isTop);
+      const isBackhand = swingSide === 'backhand';
       const exhaustedSlow = getStaminaTier(char.stamina) === 'exhausted' ? 1.28 : 1.0;
+      const baseDur =
+        ((C.SWING_DURATIONS && C.SWING_DURATIONS[validSkill]) || 0.23) * (isBackhand ? 0.92 : 1.0);
 
-      char.swingTimer = char.swingDuration * exhaustedSlow;
-      char.swingCooldown = 0.2 * exhaustedSlow;
+      char.swingDuration = baseDur * exhaustedSlow;
+      char.swingTimer = char.swingDuration;
+      char.swingCooldown = (isBackhand ? 0.175 : 0.2) * exhaustedSlow;
       char.swingHitApplied = false;
       char.swingBufferTimer = 0;
-      char.swingSkill = skillId;
+      char.swingSkill = validSkill;
+      char.swingType = validSkill;
+      char.swingSide = swingSide;
       char.swingCharge = chargePower;
 
       char.swingDir = b.x >= char.x ? 1 : -1;
       char.handSide = char.swingDir;
-      sfx.playSwingWhoosh(skillId);
-      if (isTop) callbacks.queueNetSfx('whoosh', [skillId]);
-      if (skillId === 'slice') {
+      sfx.playSwingWhoosh(validSkill);
+      if (isTop) callbacks.queueNetSfx('whoosh', [validSkill]);
+      if (callbacks.queueNetFx) {
+        callbacks.queueNetFx({
+          t: 'swing',
+          top: isTop,
+          sk: validSkill,
+          st: validSkill,
+          sd: isBackhand ? 'b' : 'f',
+          dur: Math.round(char.swingDuration * 1000) / 1000,
+          dir: char.swingDir,
+        });
+      }
+      if (validSkill === 'slice') {
         spawnSliceSlashFX(char, isTop);
         if (callbacks.queueNetFx) {
           callbacks.queueNetFx({ t: 'slash', top: isTop });
@@ -791,6 +839,24 @@
       const skill = SKILLS[skillId];
       const chargeBoost = Math.max(0, Math.min(1, char.swingCharge || 0));
 
+      // Lock Forehand/Backhand at actual impact coordinates
+      const impactSwingSide = resolveSwingSide(char, b.x, isTop);
+      const isBackhandImpact = impactSwingSide === 'backhand';
+      if (char.swingSide !== impactSwingSide) {
+        char.swingSide = impactSwingSide;
+        if (callbacks.queueNetFx) {
+          callbacks.queueNetFx({
+            t: 'swing',
+            top: isTop,
+            sk: skillId,
+            st: char.swingType || skillId,
+            sd: isBackhandImpact ? 'b' : 'f',
+            dur: Math.round((char.swingDuration || 0.23) * 1000) / 1000,
+            dir: char.swingDir,
+          });
+        }
+      }
+
       char.swingHitApplied = true;
       char.hitFlash = 1;
       b.lastHitTime = state.time;
@@ -817,6 +883,26 @@
         sfx.playCounterChime();
         callbacks.queueNetSfx('counter', []);
         sideStats.counters += 1;
+        if (skillId === 'dink') {
+          const counterDur =
+            ((C.SWING_DURATIONS && C.SWING_DURATIONS.counter) || 0.19) *
+            (isBackhandImpact ? 0.92 : 1.0) *
+            (isExhausted ? 1.28 : 1.0);
+          char.swingType = 'counter';
+          char.swingDuration = counterDur;
+          char.swingTimer = counterDur;
+          if (callbacks.queueNetFx) {
+            callbacks.queueNetFx({
+              t: 'swing',
+              top: isTop,
+              sk: skillId,
+              st: 'counter',
+              sd: isBackhandImpact ? 'b' : 'f',
+              dur: Math.round(counterDur * 1000) / 1000,
+              dir: char.swingDir,
+            });
+          }
+        }
       }
       if (skillId === 'smash' && !isMisfire) {
         sideStats.smashes += 1;
@@ -862,9 +948,14 @@
       if (isMegaSmash) skillSpeedMult = 1.54;
       if (matchup.status === 'counter' && !isMisfire) skillSpeedMult *= 1.07;
 
+      const backhandPaceMult =
+        isBackhandImpact && (skillId === 'drive' || skillId === 'smash' || skillId === 'spin') ? 0.95 : 1.0;
       let forwardSpeed = Math.max(
         290,
-        Math.min(940, (465 + rallyPace + (isSweetSpot ? 40 : 0)) * chargeMult * skillSpeedMult)
+        Math.min(
+          940,
+          (465 + rallyPace + (isSweetSpot ? 40 : 0)) * chargeMult * skillSpeedMult * backhandPaceMult
+        )
       );
 
       if (skillId === 'lob' && chargeBoost > 0.25 && (isTop || isDuelLike())) {

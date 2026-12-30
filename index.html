@@ -12,7 +12,7 @@
   <title>Solo Pickleball Pro — 2 Characters, Stamina &amp; QWERF</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="style.css?v=pro12" />
+  <link rel="stylesheet" href="style.css?v=pro20" />
 </head>
 <body>
   <div class="app-shell">
@@ -44,9 +44,8 @@
         </div>
         <div class="stat-card stat-bounces">
           <span class="stat-label" id="bouncesLabel">LẦN NẢY</span>
-          <div class="bounce-dots" id="bounceDots" aria-label="Số lần bóng nảy">
+          <div class="bounce-dots" id="bounceDots" aria-label="Số lần bóng nảy (tối đa 1 lần)">
             <span class="bounce-dot" data-bounce="1"></span>
-            <span class="bounce-dot" data-bounce="2"></span>
           </div>
         </div>
       </div>
@@ -106,30 +105,17 @@
           </div>
         </div>
 
-        <!-- 4-Direction / 360° Slide Movement Pad + Quick Dash Center + Smart Toggles -->
+        <!-- 360° Concentric 2-Circle Virtual Joystick + Quick Dash + Smart Toggles -->
         <div class="dpad-zone">
-          <div class="dpad" id="dpadPad" role="group" aria-label="Điều khiển di chuyển 360 độ và Lướt nhanh">
-            <button class="dpad-btn dpad-up" type="button" data-move="up" aria-label="Di chuyển lên">
-              <span class="dpad-arrow">▲</span>
-              <span class="dpad-key">↑</span>
-            </button>
-            <button class="dpad-btn dpad-left" type="button" data-move="left" aria-label="Di chuyển trái">
-              <span class="dpad-arrow">◀</span>
-              <span class="dpad-key">←</span>
-            </button>
-            <button class="dpad-center dpad-dash-btn" id="dashBtn" type="button" title="Lướt nhanh cứu bóng (Shift / Nhấn đúp phím mũi tên)" aria-label="Lướt nhanh cứu bóng">
-              <span class="dash-icon">⚡</span>
-              <span class="dash-label">LƯỚT</span>
-            </button>
-            <button class="dpad-btn dpad-right" type="button" data-move="right" aria-label="Di chuyển phải">
-              <span class="dpad-arrow">▶</span>
-              <span class="dpad-key">→</span>
-            </button>
-            <button class="dpad-btn dpad-down" type="button" data-move="down" aria-label="Di chuyển xuống">
-              <span class="dpad-arrow">▼</span>
-              <span class="dpad-key">↓</span>
+          <div class="desktop-joystick-wrap" id="desktopJoystickWrap">
+            <div class="desktop-joystick" id="desktopJoystick" role="application" aria-label="Joystick ảo 360 độ">
+              <div class="desktop-joystick-knob" id="desktopJoystickKnob"></div>
+            </div>
+            <button class="dpad-dash-btn desktop-dash-btn" id="dashBtn" type="button" title="Lướt nhanh cứu bóng (Shift / Nhấn đúp phím mũi tên)" aria-label="Lướt nhanh cứu bóng">
+              ⚡ LƯỚT NHANH (Shift)
             </button>
           </div>
+          <div class="joystick-anchor-slot" id="joystickAnchorSlot" aria-hidden="true"></div>
           <div class="move-toggles-row">
             <button id="autoChaseBtn" class="auto-chase-btn" type="button" aria-pressed="false" title="Tự động chạy đón bóng thông minh (Phím C)">
               🧲 Tự đón (C): TẮT
@@ -141,9 +127,9 @@
         </div>
 
         <div class="aim-tip-card move-guide-card">
-          <div class="mg-row"><kbd>↑↓←→</kbd> / <strong>Kéo trượt D-Pad 360°</strong>: Chạy mượt 8 hướng</div>
+          <div class="mg-row"><kbd>↑↓←→</kbd> / <strong>Joystick ảo 360°</strong>: Chạy mượt mọi hướng</div>
           <div class="mg-row"><kbd>Shift</kbd> / <strong>⚡ LƯỚT</strong>: Bước lướt cứu bóng xa (-12⚡)</div>
-          <div class="mg-row"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> lúc đánh: <strong>Bẻ góc trái / phải</strong> <em>(W là Xoáy)</em></div>
+          <div class="mg-row"><kbd>←</kbd><kbd>→</kbd> / <strong>Joystick</strong> lúc đánh: <strong>Bẻ góc trái / phải</strong> <em>(W là Xoáy)</em></div>
         </div>
 
         <!-- Live Ball Height Sensor -->
@@ -203,7 +189,7 @@
                   <span>Lướt nhanh cứu bóng</span> •
                   <span class="key-pill">C</span>
                   <span>Tự đón bóng</span>
-                  <p>Trên điện thoại có thể <strong>kéo trượt 360° trên D-Pad</strong> &amp; bấm nút giữa <strong>⚡ LƯỚT</strong>. Giữ <strong>←/→</strong> lúc đánh để bẻ góc. <em>(Di chuyển dùng phím mũi tên, cụm Q W E R F dùng riêng cho Skill!)</em></p>
+                  <p>Trên điện thoại dùng <strong>Joystick tròn nổi nửa trái</strong> để di chuyển 360° &amp; bấm nút <strong>⚡ LƯỚT</strong> bên phải cùng cụm Skill. Giữ <strong>←/→</strong> (hoặc nghiêng Joystick) lúc đánh để bẻ góc. <em>(Di chuyển dùng phím mũi tên, cụm Q W E R F dùng riêng cho Skill!)</em></p>
                 </div>
                 <div class="control-item">
                   <span class="key-pill">Space</span>
@@ -450,6 +436,10 @@
           Khắc chế gợi ý: <strong id="counterHintText">Đọc đường bóng...</strong>
         </div>
 
+        <button class="mobile-dash-btn" id="mobileDashBtn" type="button" title="Lướt nhanh cứu bóng (-12⚡)" aria-label="Lướt nhanh cứu bóng">
+          ⚡ LƯỚT CỨU BÓNG <span class="mobile-dash-cost">⚡12</span>
+        </button>
+
         <div class="skill-list">
           <button class="skill-btn skill-drive" type="button" data-skill="drive" id="skillBtnDrive">
             <div class="skill-top">
@@ -525,21 +515,26 @@
     </main>
   </div>
 
+  <!-- Mobile Floating Joystick (Đúng 2 vòng tròn đồng tâm — zero blur, zero shadow, zero transition) -->
+  <div id="floatingJoystick" class="floating-joystick js-hidden" aria-hidden="true">
+    <div id="floatingJoystickKnob" class="floating-joystick-knob"></div>
+  </div>
+
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/constants.js?v=pro12"></script>
-  <script src="js/utils.js?v=pro12"></script>
-  <script src="js/state.js?v=pro12"></script>
-  <script src="js/rules.js?v=pro12"></script>
-  <script src="js/audio.js?v=pro12"></script>
-  <script src="js/court-cache.js?v=pro12"></script>
-  <script src="js/vfx.js?v=pro12"></script>
-  <script src="js/physics.js?v=pro12"></script>
-  <script src="js/shot-logic.js?v=pro12"></script>
-  <script src="js/ai.js?v=pro12"></script>
-  <script src="js/network.js?v=pro12"></script>
-  <script src="js/renderer-entities.js?v=pro12"></script>
-  <script src="js/renderer.js?v=pro12"></script>
-  <script src="js/ui.js?v=pro12"></script>
-  <script src="game.js?v=pro12"></script>
+  <script src="js/constants.js?v=pro20"></script>
+  <script src="js/utils.js?v=pro20"></script>
+  <script src="js/state.js?v=pro20"></script>
+  <script src="js/rules.js?v=pro20"></script>
+  <script src="js/audio.js?v=pro20"></script>
+  <script src="js/court-cache.js?v=pro20"></script>
+  <script src="js/vfx.js?v=pro20"></script>
+  <script src="js/physics.js?v=pro20"></script>
+  <script src="js/shot-logic.js?v=pro20"></script>
+  <script src="js/ai.js?v=pro20"></script>
+  <script src="js/network.js?v=pro20"></script>
+  <script src="js/renderer-entities.js?v=pro20"></script>
+  <script src="js/renderer.js?v=pro20"></script>
+  <script src="js/ui.js?v=pro20"></script>
+  <script src="game.js?v=pro20"></script>
 </body>
 </html>

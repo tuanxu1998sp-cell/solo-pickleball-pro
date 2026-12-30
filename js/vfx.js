@@ -333,7 +333,7 @@
       }
     }
 
-    function spawnBounceSkillFX(b, label = '1/2') {
+    function spawnBounceSkillFX(b, label = '1/1') {
       const shot = b.shotType || 'drive';
       if (shot === 'dink') {
         const nearNet = !isDuelLike() || Math.abs(b.y - C.NET_Y) <= C.NVZ_DEPTH + 48;

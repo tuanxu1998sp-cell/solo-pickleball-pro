@@ -70,7 +70,7 @@
       net.sendSeq = 0;
       net.lastSeq = 0;
       net.matchOverSent = false;
-      net.guestInput = { dx: 0, dy: 0, bias: 0, autoChase: false };
+      net.guestInput = { dx: 0, dy: 0, bias: 0, autoChase: false, manualHold: false };
       net.pendingSfx = [];
       net.pendingFx = [];
       net.ballHistory = [];
@@ -152,7 +152,7 @@
         } else if (ev.t === 'bounce') {
           vfx.spawnBounceSkillFX(
             { x: ev.x, y: ev.y, vx: ev.vx || 0, vy: ev.vy || 0, shotType: ev.sk || 'drive' },
-            ev.lb || '1/2'
+            ev.lb || '1/1'
           );
         } else if (ev.t === 'dash') {
           const char = ev.top ? state.ai : state.player;
@@ -163,6 +163,18 @@
         } else if (ev.t === 'slash') {
           const char = ev.top ? state.ai : state.player;
           vfx.spawnSliceSlashFX(char, Boolean(ev.top));
+        } else if (ev.t === 'swing') {
+          const char = ev.top ? state.ai : state.player;
+          const dur = ev.dur || 0.23;
+          char.swingSkill = ev.sk || 'drive';
+          char.swingType = ev.st || ev.sk || 'drive';
+          char.swingSide = ev.sd === 'b' || ev.sd === 'backhand' ? 'backhand' : 'forehand';
+          char.swingDuration = dur;
+          char.swingTimer = dur;
+          if (ev.dir) {
+            char.swingDir = ev.dir;
+            char.handSide = ev.dir;
+          }
         } else if (ev.t === 'ripple') {
           vfx.spawnRipple(ev.x, ev.y, ev.c || '#e5ff5c', ev.lb || '');
         } else if (ev.t === 'burst') {
@@ -544,6 +556,7 @@
           net.guestInput.dy = Math.max(-1, Math.min(1, Number(msg.dy) || 0));
           net.guestInput.bias = Math.max(-1, Math.min(1, Number(msg.bias) || 0));
           net.guestInput.autoChase = Boolean(msg.autoChase);
+          net.guestInput.manualHold = Boolean(msg.manualHold);
         } else if (msg.t === 'action') {
           if (msg.act === 'begin') {
             callbacks.beginGuestChargeOrSwing(msg.skill, msg.key || 'Space', Number(msg.bias) || 0);
@@ -610,6 +623,14 @@
       state.player.y += (interp.playerY - state.player.y) * alpha;
       state.ai.x += (interp.aiX - state.ai.x) * alpha;
       state.ai.y += (interp.aiY - state.ai.y) * alpha;
+
+      // Smoothly advance swing animations at native 60 FPS between Host snapshots
+      if (state.player.swingTimer > 0) {
+        state.player.swingTimer = Math.max(0, state.player.swingTimer - dt);
+      }
+      if (state.ai.swingTimer > 0) {
+        state.ai.swingTimer = Math.max(0, state.ai.swingTimer - dt);
+      }
     }
 
     function sendGuestInput(force = false) {
@@ -621,7 +642,8 @@
       const localBias = callbacks.getDirectionBias();
       const invBias = localBias === 0 ? 0 : -localBias;
 
-      const sig = `${inv.dx},${inv.dy},${invBias},${state.autoChase ? 1 : 0}`;
+      const manualHold = Boolean(state.analogMove.holding);
+      const sig = `${inv.dx},${inv.dy},${invBias},${state.autoChase ? 1 : 0},${manualHold ? 1 : 0}`;
       if (!force && sig === state.online.lastSentInputKey && now - state.online.lastInputSendMs < 110) {
         return;
       }
@@ -635,6 +657,7 @@
         dy: inv.dy,
         bias: invBias,
         autoChase: state.autoChase,
+        manualHold,
       });
     }
 
@@ -653,8 +676,11 @@
         chargeAmount: Math.round((c.chargeAmount || 0) * 100) / 100,
         chargeSkill: c.chargeSkill || 'drive',
         swingTimer: Math.round(c.swingTimer * 1000) / 1000,
+        swingDuration: Math.round((c.swingDuration || 0.23) * 1000) / 1000,
         swingDir: c.swingDir,
         swingSkill: c.swingSkill,
+        swingType: c.swingType || c.swingSkill || 'drive',
+        swingSide: c.swingSide === 'backhand' ? 'backhand' : 'forehand',
         hitFlash: Math.round(c.hitFlash * 100) / 100,
         counterAuraTimer: Math.round((c.counterAuraTimer || 0) * 100) / 100,
         dashTimer: Math.round((c.dashTimer || 0) * 100) / 100,

@@ -31,7 +31,7 @@
     } = C;
 
     const { pickRandomTaunt } = utils;
-    const { getSpeedMultForStamina, evaluateMatchup, isLandingOutOfBounds } = rules;
+    const { getSpeedMultForStamina, evaluateMatchup, resolveSwingSide, isLandingOutOfBounds } = rules;
     const { predictBallLanding, triggerCharDash } = physics;
     const { spawnSkillImpactFX, spawnCounterAuraFX } = vfx;
 
@@ -74,11 +74,19 @@
       );
       ai.regenDelay = STAMINA_REGEN_DELAY;
 
-      ai.swingTimer = ai.swingDuration;
-      ai.swingCooldown = 0.34;
+      const aiSwingSide = resolveSwingSide(ai, b.x, true);
+      const isBackhand = aiSwingSide === 'backhand';
+      const aiSwingType =
+        aiMatchup.status === 'counter' && !aiMisfire && aiSkillId === 'dink' ? 'counter' : aiSkillId;
+      const aiSwingDur = ((C.SWING_DURATIONS && C.SWING_DURATIONS[aiSwingType]) || 0.23) * (isBackhand ? 0.92 : 1.0);
+      ai.swingDuration = aiSwingDur;
+      ai.swingTimer = aiSwingDur;
+      ai.swingCooldown = isBackhand ? 0.3 : 0.34;
       ai.swingDir = b.x >= ai.x ? 1 : -1;
       ai.handSide = ai.swingDir;
       ai.swingSkill = aiSkillId;
+      ai.swingType = aiSwingType;
+      ai.swingSide = aiSwingSide;
       ai.hitFlash = 1;
       b.lastHitTime = state.time;
       state.rallyShots += 1;
@@ -101,6 +109,8 @@
               : COURT_BOTTOM - 120;
 
       const rallyBoost = Math.min(state.rally * 7, 130);
+      const backhandPaceMult =
+        isBackhand && (aiSkillId === 'drive' || aiSkillId === 'smash' || aiSkillId === 'spin') ? 0.95 : 1.0;
       const forwardSpeed = isPopUp
         ? 295
         : Math.max(
@@ -109,6 +119,7 @@
               630,
               (395 + rallyBoost) *
                 preset.returnPace *
+                backhandPaceMult *
                 (aiSkillId === 'dink' || aiSkillId === 'lob'
                   ? 0.68
                   : aiSkillId === 'smash'
@@ -318,6 +329,7 @@
       }
 
       if (b.phase === 'to_opponent' && ai.swingTimer <= 0) {
+        ai.swingSide = resolveSwingSide(ai, b.x, true);
         ai.handSide = b.x >= ai.x ? 1 : -1;
       }
 

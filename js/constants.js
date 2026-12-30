@@ -49,7 +49,7 @@
   const GROUND_RESTITUTION = 0.72;
   const GROUND_FRICTION = 0.94;
   const AIR_DRAG = 0.996;
-  const MAX_ALLOWED_BOUNCES = 2;
+  const MAX_ALLOWED_BOUNCES = 1;
   const WIN_SCORE = 11;
 
   // Net & Height Thresholds
@@ -64,6 +64,15 @@
   const STAMINA_DRAIN_RUN = 16;
   const STAMINA_REGEN_DELAY = 0.32;
   const PLAYER_BASE_SPEED = 450;
+  const MOVE_ACCEL = 4800;
+  const MOVE_REVERSE_ACCEL = 6800;
+  const MOVE_DECEL = 5200;
+  const DPAD_DEADZONE = 0.1;
+  const DPAD_SATURATE_RANGE = 0.5;
+  const JOYSTICK_BASE_RADIUS = 60;
+  const JOYSTICK_KNOB_RADIUS = 24;
+  const JOYSTICK_MAX_RADIUS = JOYSTICK_BASE_RADIUS - JOYSTICK_KNOB_RADIUS;
+  const JOYSTICK_DEADZONE = 0.12;
   const DASH_STAMINA_COST = 12;
   const DASH_MIN_STAMINA = 14;
   const DASH_DURATION = 0.15;
@@ -258,6 +267,17 @@
       popUpChance: 0.12,
       canDash: true,
     },
+  };
+
+  // Distinct swing animation durations (seconds) per skill & counter
+  const SWING_DURATIONS = {
+    drive: 0.23,
+    dink: 0.24,
+    spin: 0.26,
+    smash: 0.25,
+    lob: 0.34,
+    slice: 0.27,
+    counter: 0.19,
   };
 
   // 6 Authentic Pickleball Skills (Q W E R F + Space)
@@ -459,6 +479,15 @@
     STAMINA_DRAIN_RUN,
     STAMINA_REGEN_DELAY,
     PLAYER_BASE_SPEED,
+    MOVE_ACCEL,
+    MOVE_REVERSE_ACCEL,
+    MOVE_DECEL,
+    DPAD_DEADZONE,
+    DPAD_SATURATE_RANGE,
+    JOYSTICK_BASE_RADIUS,
+    JOYSTICK_KNOB_RADIUS,
+    JOYSTICK_MAX_RADIUS,
+    JOYSTICK_DEADZONE,
     DASH_STAMINA_COST,
     DASH_MIN_STAMINA,
     DASH_DURATION,
@@ -471,6 +500,7 @@
     TROLL_LINES,
     PROFILE_PRESETS,
     AI_PRESETS,
+    SWING_DURATIONS,
     SKILLS,
     PICKLEBALL_HOLES,
   };

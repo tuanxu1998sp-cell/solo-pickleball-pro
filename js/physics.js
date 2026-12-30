@@ -45,6 +45,9 @@
       STAMINA_DRAIN_RUN,
       STAMINA_REGEN_DELAY,
       PLAYER_BASE_SPEED,
+      MOVE_ACCEL,
+      MOVE_REVERSE_ACCEL,
+      MOVE_DECEL,
       DASH_STAMINA_COST,
       DASH_MIN_STAMINA,
       DASH_DURATION,
@@ -59,6 +62,7 @@
       getSpeedMultForStamina,
       clampAthletePosition,
       isBallInSwingReach,
+      resolveSwingSide,
       isLandingOutOfBounds,
     } = rules;
     const { pushParticle, spawnRipple, spawnParticles, spawnBounceSkillFX, spawnDashFX } = vfx;
@@ -212,8 +216,8 @@
         const targetVx = (moveX / len) * maxSpeed * clampLen;
         const targetVy = (moveY / len) * maxSpeed * clampLen;
 
-        const stepX = (char.vx * targetVx < -20 ? 4800 : 3300) * dt;
-        const stepY = (char.vy * targetVy < -20 ? 4800 : 3300) * dt;
+        const stepX = (char.vx * targetVx < -20 ? MOVE_REVERSE_ACCEL : MOVE_ACCEL) * dt;
+        const stepY = (char.vy * targetVy < -20 ? MOVE_REVERSE_ACCEL : MOVE_ACCEL) * dt;
         const diffX = targetVx - char.vx;
         const diffY = targetVy - char.vy;
         char.vx += Math.abs(diffX) <= stepX ? diffX : Math.sign(diffX) * stepX;
@@ -221,7 +225,7 @@
       } else {
         const curSpd = Math.hypot(char.vx, char.vy);
         if (curSpd > 0) {
-          const rem = curSpd - Math.min(curSpd, 3600 * dt);
+          const rem = curSpd - Math.min(curSpd, MOVE_DECEL * dt);
           if (rem < 16) {
             char.vx = 0;
             char.vy = 0;
@@ -246,10 +250,10 @@
       let moveY = input.dy || 0;
       const expectedPhase = isTopSide ? 'to_opponent' : 'to_player';
 
-      // Smart Stamina-Aware Auto-Chase when enabled and user isn't manually overriding
+      // Smart Stamina-Aware Auto-Chase when enabled and user isn't manually overriding or holding D-Pad
       let isAutoChasing = false;
       let isRecoveryJog = false;
-      if (moveX === 0 && moveY === 0 && input.autoChase && state.mode === 'playing') {
+      if (moveX === 0 && moveY === 0 && !input.manualHold && input.autoChase && state.mode === 'playing') {
         const b = state.ball;
         let chaseX = CENTER_X;
         let chaseY = isTopSide
@@ -326,6 +330,7 @@
       }
 
       if (state.ball.phase === expectedPhase && char.swingTimer <= 0) {
+        char.swingSide = resolveSwingSide(char, state.ball.x, isTopSide);
         char.handSide = state.ball.x >= char.x ? 1 : -1;
       }
 
@@ -594,10 +599,14 @@
         callbacks.updateHUD();
       }
 
-      // 4. Ground Bounce (only count real bounces when |vz| > 45; use deadRollTimer when ball rolls dead)
+      // 4. Ground Bounce (max 1 bounce allowed; trigger double bounce immediately on 2nd court contact)
       if (b.z <= 0) {
         b.z = 0;
-        if (!wasGrounded && Math.abs(b.vz) > 45) {
+        const isSecondTouchAfterBounce =
+          b.prevZ > 0 &&
+          b.bounces >= MAX_ALLOWED_BOUNCES &&
+          (isDuelLike() || b.phase === 'to_player');
+        if (!wasGrounded && (Math.abs(b.vz) > 45 || isSecondTouchAfterBounce)) {
           const sp = b.slicePower || 0.5;
           const bounceRest = b.sliceSpin ? Math.max(0.34, 0.56 - sp * 0.22) : GROUND_RESTITUTION;
           const bounceFric = b.sliceSpin ? Math.max(0.46, 0.7 - sp * 0.24) : GROUND_FRICTION;
@@ -666,7 +675,7 @@
                   return;
                 }
               }
-              spawnBounceSkillFX(b, '1/2');
+              spawnBounceSkillFX(b, '1/1');
               if (callbacks.queueNetFx) {
                 callbacks.queueNetFx({
                   t: 'bounce',
@@ -675,36 +684,16 @@
                   y: Math.round(b.y),
                   vx: Math.round(b.vx),
                   vy: Math.round(b.vy),
-                  lb: '1/2',
+                  lb: '1/1',
                 });
-              }
-            } else if (b.bounces === 2) {
-              spawnRipple(b.x, b.y, '#fbbf24', '2/2!');
-              if (callbacks.queueNetFx) {
-                callbacks.queueNetFx({ t: 'ripple', x: Math.round(b.x), y: Math.round(b.y), c: '#fbbf24', lb: '2/2!' });
-              }
-              if (b.shotType === 'spin') {
-                spawnParticles(b.x, b.y, '#c084fc', 6, 0.85, {
-                  kind: 'ray',
-                  palette: ['#c084fc', '#e879f9', '#ffffff'],
-                  length: 12,
-                  lifeMin: 0.16,
-                  lifeRange: 0.14,
-                });
-                if (callbacks.queueNetFx) {
-                  callbacks.queueNetFx({ t: 'burst', x: Math.round(b.x), y: Math.round(b.y), c: '#c084fc', n: 6, sp: 0.85 });
-                }
-              }
-              if (b.phase === 'to_player') {
-                callbacks.spawnPopup(b.x, b.y - 22, 'NẢY LẦN 2!', '#fbbf24', 0.92);
               }
             } else if (b.bounces > MAX_ALLOWED_BOUNCES) {
-              spawnRipple(b.x, b.y, '#f87171', 'QUÁ 2 LẦN!');
+              spawnRipple(b.x, b.y, '#f87171', 'DOUBLE BOUNCE!');
               if (callbacks.queueNetFx) {
-                callbacks.queueNetFx({ t: 'ripple', x: Math.round(b.x), y: Math.round(b.y), c: '#f87171', lb: 'QUÁ 2 LẦN!' });
+                callbacks.queueNetFx({ t: 'ripple', x: Math.round(b.x), y: Math.round(b.y), c: '#f87171', lb: 'DOUBLE BOUNCE!' });
               }
               const winner = b.phase === 'to_opponent' ? 'player' : 'ai';
-              callbacks.awardDuelPoint(winner, 'Nảy quá 2 lần');
+              callbacks.awardDuelPoint(winner, 'Double Bounce');
               return;
             }
           } else {
@@ -714,16 +703,13 @@
               callbacks.updateHUD();
 
               if (b.bounces === 1) {
-                spawnBounceSkillFX(b, '1/2');
-              } else if (b.bounces === 2) {
-                spawnRipple(b.x, b.y, '#fbbf24', '2/2!');
-                callbacks.spawnPopup(b.x, b.y - 22, 'NẢY LẦN 2!', '#fbbf24', 0.92);
+                spawnBounceSkillFX(b, '1/1');
               } else if (b.bounces > MAX_ALLOWED_BOUNCES) {
-                spawnRipple(b.x, b.y, '#f87171', 'QUÁ 2 LẦN!');
+                spawnRipple(b.x, b.y, '#f87171', 'DOUBLE BOUNCE!');
                 callbacks.triggerMatchOver(
-                  'NẢY QUÁ 2 LẦN',
+                  'DOUBLE BOUNCE',
                   'Kết thúc lượt!',
-                  'Bóng đã nảy lần thứ 3 trước khi bạn kịp bấm đánh!',
+                  'Bóng đã nảy lần thứ 2 trước khi bạn kịp bấm đánh!',
                   false
                 );
                 return;

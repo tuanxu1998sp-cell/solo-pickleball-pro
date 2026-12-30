@@ -288,12 +288,25 @@
       ctx.restore();
     }
 
+    const guideTextWidthCache = Object.create(null);
+    let guideTextWidthCacheCount = 0;
+
     function drawGuidePill(x, y, text, borderColor = 'rgba(229, 255, 92, 0.65)', textColor = '#f8fafc') {
       ctx.save();
       ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const w = Math.min(LOGICAL_W - 24, ctx.measureText(text).width + 20);
+      let textW = guideTextWidthCache[text];
+      if (textW === undefined) {
+        if (guideTextWidthCacheCount >= 64) {
+          for (const k of Object.keys(guideTextWidthCache)) delete guideTextWidthCache[k];
+          guideTextWidthCacheCount = 0;
+        }
+        textW = ctx.measureText(text).width;
+        guideTextWidthCache[text] = textW;
+        guideTextWidthCacheCount += 1;
+      }
+      const w = Math.min(LOGICAL_W - 24, textW + 20);
       const h = 22;
       const cx = Math.max(w / 2 + 10, Math.min(LOGICAL_W - w / 2 - 10, x));
       const cy = Math.max(h / 2 + 8, Math.min(LOGICAL_H - h / 2 - 6, y));
@@ -967,6 +980,7 @@
             x: LOGICAL_W - state.player.x,
             y: LOGICAL_H - state.player.y,
             handSide: -(state.player.handSide || 1),
+            swingDir: -(state.player.swingDir || 1),
             tilt: -(state.player.tilt || 0),
           };
           const mirroredGuest = {
@@ -974,6 +988,7 @@
             x: LOGICAL_W - state.ai.x,
             y: LOGICAL_H - state.ai.y,
             handSide: -(state.ai.handSide || 1),
+            swingDir: -(state.ai.swingDir || 1),
             tilt: -(state.ai.tilt || 0),
           };
 

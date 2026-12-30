@@ -13,6 +13,10 @@
       LOGICAL_H,
       NET_Y,
       MAX_ALLOWED_BOUNCES,
+      JOYSTICK_BASE_RADIUS,
+      JOYSTICK_KNOB_RADIUS,
+      JOYSTICK_MAX_RADIUS,
+      JOYSTICK_DEADZONE,
       DASH_MIN_STAMINA,
       MAX_POPUPS,
       PROFILE_PRESETS,
@@ -41,7 +45,7 @@
     // DOM REFERENCES
     // =========================================================================
     const canvas = document.getElementById('gameCanvas');
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d');
 
     const modeSubtitleEl = document.getElementById('modeSubtitle');
     const matchScoreCard = document.getElementById('matchScoreCard');
@@ -76,8 +80,13 @@
     const pickWallBtn = document.getElementById('pickWallBtn');
     const autoChaseBtn = document.getElementById('autoChaseBtn');
     const moveGuideBtn = document.getElementById('moveGuideBtn');
-    const dpadPadEl = document.getElementById('dpadPad');
+    const desktopJoystickEl = document.getElementById('desktopJoystick');
+    const desktopJoystickKnobEl = document.getElementById('desktopJoystickKnob');
     const dashBtn = document.getElementById('dashBtn');
+    const mobileDashBtn = document.getElementById('mobileDashBtn');
+    const joystickAnchorSlotEl = document.getElementById('joystickAnchorSlot');
+    const floatingJoystickEl = document.getElementById('floatingJoystick');
+    const floatingJoystickKnobEl = document.getElementById('floatingJoystickKnob');
     const difficultyBox = document.getElementById('difficultyBox');
     const diffButtons = Array.from(document.querySelectorAll('.diff-btn'));
     const heightZoneBadgeEl = document.getElementById('heightZoneBadge');
@@ -131,13 +140,6 @@
     const statFaultsEl = document.getElementById('statFaults');
     const statAvgRallyEl = document.getElementById('statAvgRally');
 
-    const dpadButtons = {
-      up: document.querySelector('[data-move="up"]'),
-      down: document.querySelector('[data-move="down"]'),
-      left: document.querySelector('[data-move="left"]'),
-      right: document.querySelector('[data-move="right"]'),
-    };
-
     const skillButtons = {
       drive: document.getElementById('skillBtnDrive'),
       dink: document.getElementById('skillBtnDink'),
@@ -167,7 +169,75 @@
       dashDashing: null,
       dashCooldown: null,
       skills: Object.create(null),
+      ctrlMoveSig: '',
+      ctrlArmedSkill: '',
+      ctrlDifficulty: '',
     };
+
+    // Floating Joystick multi-touch pointer tracking (independent pointerId!)
+    let joystickPointerId = null;
+    let joystickOriginX = 72;
+    let joystickOriginY = 0;
+
+    function isFloatingJoystickMode(e) {
+      if (window.innerWidth <= 768) return true;
+      if (e && e.pointerType === 'touch') return true;
+      return Boolean(
+        window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches
+      );
+    }
+
+    // Compute clamped 2-circle joystick offset & normalized (dx, dy) vector using Math.hypot
+    function computeJoystickVector(ox, oy) {
+      const maxDist = Math.max(
+        12,
+        JOYSTICK_MAX_RADIUS || (JOYSTICK_BASE_RADIUS - JOYSTICK_KNOB_RADIUS) || 36
+      );
+      const deadzone = JOYSTICK_DEADZONE || 0.12;
+      const dist = Math.hypot(ox, oy);
+      const clampedPx = Math.min(dist, maxDist);
+      const nx = dist > 0 ? ox / dist : 0;
+      const ny = dist > 0 ? oy / dist : 0;
+      const knobX = nx * clampedPx;
+      const knobY = ny * clampedPx;
+
+      const normDist = dist / maxDist;
+      if (normDist < deadzone) {
+        return { active: false, dx: 0, dy: 0, knobX, knobY };
+      }
+      const mag = Math.min(1, (normDist - deadzone) / (1 - deadzone));
+      return { active: true, dx: nx * mag, dy: ny * mag, knobX, knobY };
+    }
+
+    function positionFloatingJoystickIdle() {
+      if (!floatingJoystickEl || !floatingJoystickKnobEl) return;
+      const shouldShow =
+        isFloatingJoystickMode() &&
+        !state.paused &&
+        (state.mode === 'playing' || state.mode === 'serve_ready' || state.mode === 'point_pause');
+      if (!shouldShow) {
+        if (joystickPointerId === null) {
+          floatingJoystickEl.classList.add('js-hidden');
+          floatingJoystickEl.classList.remove('active');
+        }
+        return;
+      }
+      floatingJoystickEl.classList.remove('js-hidden');
+      if (joystickPointerId !== null) return;
+
+      let ax = 74;
+      let ay = Math.max(80, window.innerHeight - 98);
+      if (joystickAnchorSlotEl) {
+        const rect = joystickAnchorSlotEl.getBoundingClientRect();
+        if (rect.width > 10 && rect.height > 10) {
+          ax = rect.left + rect.width / 2;
+          ay = rect.top + rect.height / 2;
+        }
+      }
+      floatingJoystickEl.classList.remove('active');
+      floatingJoystickEl.style.transform = `translate3d(${Math.round(ax)}px, ${Math.round(ay)}px, 0)`;
+      floatingJoystickKnobEl.style.transform = 'translate3d(0px, 0px, 0)';
+    }
 
     // =========================================================================
     // DISPLAY & SHARED INPUT HELPERS
@@ -237,14 +307,19 @@
       for (const k of Object.keys(state.keys)) {
         state.keys[k] = false;
       }
+      joystickPointerId = null;
       state.virtualMove.up = false;
       state.virtualMove.down = false;
       state.virtualMove.left = false;
       state.virtualMove.right = false;
       state.analogMove.active = false;
+      state.analogMove.holding = false;
       state.analogMove.dx = 0;
       state.analogMove.dy = 0;
-      if (dpadPadEl) dpadPadEl.classList.remove('sliding');
+      if (desktopJoystickEl) desktopJoystickEl.classList.remove('active');
+      if (desktopJoystickKnobEl) desktopJoystickKnobEl.style.transform = 'translate3d(0px, 0px, 0)';
+      if (floatingJoystickEl) floatingJoystickEl.classList.remove('active');
+      positionFloatingJoystickIdle();
       if (isOnlineGuest()) callbacks.sendGuestInput(true);
       updateControlsUI();
     }
@@ -402,14 +477,14 @@
       const b = state.ball.bounces;
       bounceDotEls.forEach((dot, idx) => {
         dot.classList.remove('active-1', 'active-2', 'active-fail');
-        if (state.mode === 'gameover' && b > MAX_ALLOWED_BOUNCES) {
+        if (b > MAX_ALLOWED_BOUNCES) {
           dot.classList.add('active-fail');
-        } else if (idx === 0 && b >= 1) {
-          dot.classList.add(b >= 2 ? 'active-2' : 'active-1');
-        } else if (idx === 1 && b >= 2) {
-          dot.classList.add('active-2');
+        } else if (idx < b) {
+          dot.classList.add('active-1');
         }
       });
+
+      positionFloatingJoystickIdle();
     }
 
     function updateStaminaAndLiveUI() {
@@ -491,16 +566,18 @@
         zone === 'high' &&
         ballViewY > NET_Y - 120;
 
-      if (dashBtn) {
+      if (dashBtn || mobileDashBtn) {
         const isDashing = (myChar.dashTimer || 0) > 0;
         const isDashCd = (myChar.dashCooldown || 0) > 0 || myChar.stamina < DASH_MIN_STAMINA;
         if (isDashing !== uiCache.dashDashing) {
           uiCache.dashDashing = isDashing;
-          dashBtn.classList.toggle('dashing', isDashing);
+          if (dashBtn) dashBtn.classList.toggle('dashing', isDashing);
+          if (mobileDashBtn) mobileDashBtn.classList.toggle('dashing', isDashing);
         }
         if (isDashCd !== uiCache.dashCooldown) {
           uiCache.dashCooldown = isDashCd;
-          dashBtn.classList.toggle('cooldown', isDashCd);
+          if (dashBtn) dashBtn.classList.toggle('cooldown', isDashCd);
+          if (mobileDashBtn) mobileDashBtn.classList.toggle('cooldown', isDashCd);
         }
       }
 
@@ -524,27 +601,40 @@
     }
 
     function updateControlsUI() {
-      const mv = getMoveState(0.28);
-
-      if (dpadButtons.up) dpadButtons.up.classList.toggle('active', mv.up);
-      if (dpadButtons.down) dpadButtons.down.classList.toggle('active', mv.down);
-      if (dpadButtons.left) dpadButtons.left.classList.toggle('active', mv.left);
-      if (dpadButtons.right) dpadButtons.right.classList.toggle('active', mv.right);
-
-      for (const id of Object.keys(SKILLS)) {
-        const btn = skillButtons[id];
-        if (btn) btn.classList.toggle('armed', state.armedSkill === id);
+      if (desktopJoystickKnobEl && !state.analogMove.holding) {
+        const mv = getLocalMoveInput();
+        const moveSig = `${mv.dx},${mv.dy}`;
+        if (moveSig !== uiCache.ctrlMoveSig) {
+          uiCache.ctrlMoveSig = moveSig;
+          const maxDist = Math.max(12, JOYSTICK_MAX_RADIUS || 36);
+          const kx = mv.dx * maxDist;
+          const ky = mv.dy * maxDist;
+          desktopJoystickKnobEl.style.transform = `translate3d(${kx.toFixed(1)}px, ${ky.toFixed(1)}px, 0)`;
+          if (desktopJoystickEl) {
+            desktopJoystickEl.classList.toggle('active', mv.dx !== 0 || mv.dy !== 0);
+          }
+        }
       }
 
-      if (armedSkillLabelEl) {
-        const activeSkill = SKILLS[state.armedSkill] || SKILLS.drive;
-        armedSkillLabelEl.textContent = `${activeSkill.label} (${activeSkill.keyLabel})`;
-        armedSkillLabelEl.style.color = activeSkill.color;
+      if (state.armedSkill !== uiCache.ctrlArmedSkill) {
+        uiCache.ctrlArmedSkill = state.armedSkill;
+        for (const id of Object.keys(SKILLS)) {
+          const btn = skillButtons[id];
+          if (btn) btn.classList.toggle('armed', state.armedSkill === id);
+        }
+        if (armedSkillLabelEl) {
+          const activeSkill = SKILLS[state.armedSkill] || SKILLS.drive;
+          armedSkillLabelEl.textContent = `${activeSkill.label} (${activeSkill.keyLabel})`;
+          armedSkillLabelEl.style.color = activeSkill.color;
+        }
       }
 
-      diffButtons.forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.diff === state.difficulty);
-      });
+      if (state.difficulty !== uiCache.ctrlDifficulty) {
+        uiCache.ctrlDifficulty = state.difficulty;
+        diffButtons.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.diff === state.difficulty);
+        });
+      }
     }
 
     // =========================================================================
@@ -795,100 +885,198 @@
     let onlineEscConfirmUntilMs = 0;
 
     function bindInputListeners() {
-      // Optional mouse/touch tap on canvas triggers hold-to-charge Drive (Left) or Dink (Right)
+      // 1. Mobile / Touch Floating Joystick (2 concentric circles, left half of screen, independent pointerId)
+      const updateFloatingJoystickFromPointer = (e, forceSend = false) => {
+        if (!floatingJoystickKnobEl) return;
+        const res = computeJoystickVector(e.clientX - joystickOriginX, e.clientY - joystickOriginY);
+        floatingJoystickKnobEl.style.transform = `translate3d(${res.knobX.toFixed(1)}px, ${res.knobY.toFixed(1)}px, 0)`;
+        state.analogMove.active = res.active;
+        state.analogMove.dx = res.dx;
+        state.analogMove.dy = res.dy;
+        if (isOnlineGuest()) callbacks.sendGuestInput(forceSend);
+        updateControlsUI();
+      };
+
+      const endFloatingJoystick = (e) => {
+        if (joystickPointerId === null) return;
+        if (e && e.pointerId !== undefined && e.pointerId !== joystickPointerId) return;
+        joystickPointerId = null;
+        state.analogMove.holding = false;
+        state.analogMove.active = false;
+        state.analogMove.dx = 0;
+        state.analogMove.dy = 0;
+        if (floatingJoystickEl) floatingJoystickEl.classList.remove('active');
+        positionFloatingJoystickIdle();
+        if (isOnlineGuest()) callbacks.sendGuestInput(true);
+        updateControlsUI();
+      };
+
+      window.addEventListener(
+        'pointerdown',
+        (e) => {
+          if (!floatingJoystickEl || !floatingJoystickKnobEl) return;
+          if (joystickPointerId !== null) return;
+          if (!isFloatingJoystickMode(e)) return;
+          if (
+            state.paused ||
+            (state.mode !== 'playing' && state.mode !== 'serve_ready' && state.mode !== 'point_pause')
+          ) {
+            return;
+          }
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          if (e.clientX >= window.innerWidth * 0.5) return;
+
+          const target = e.target;
+          if (
+            target &&
+            target.closest &&
+            target.closest(
+              'button, input, textarea, select, a, .hud, .overlay.visible, .skills-panel, .move-toggles-row, #desktopJoystick'
+            )
+          ) {
+            return;
+          }
+
+          e.preventDefault();
+          sfx.ensureContext();
+          joystickPointerId = e.pointerId;
+          joystickOriginX = e.clientX;
+          joystickOriginY = e.clientY;
+          state.analogMove.holding = true;
+          state.analogMove.active = false;
+          state.analogMove.dx = 0;
+          state.analogMove.dy = 0;
+
+          floatingJoystickEl.classList.remove('js-hidden');
+          floatingJoystickEl.classList.add('active');
+          floatingJoystickEl.style.transform = `translate3d(${Math.round(joystickOriginX)}px, ${Math.round(joystickOriginY)}px, 0)`;
+          floatingJoystickKnobEl.style.transform = 'translate3d(0px, 0px, 0)';
+          if (isOnlineGuest()) callbacks.sendGuestInput(true);
+          updateControlsUI();
+        },
+        { capture: true, passive: false }
+      );
+
+      window.addEventListener(
+        'pointermove',
+        (e) => {
+          if (joystickPointerId === null || e.pointerId !== joystickPointerId) return;
+          e.preventDefault();
+          updateFloatingJoystickFromPointer(e, false);
+        },
+        { passive: false }
+      );
+
+      window.addEventListener('pointerup', endFloatingJoystick);
+      window.addEventListener('pointercancel', endFloatingJoystick);
+
+      // 2. Optional mouse/touch tap on canvas triggers hold-to-charge Drive (Left) or Dink (Right)
+      let canvasMousePointerId = null;
       canvas.addEventListener('pointerdown', (e) => {
+        if (joystickPointerId !== null && e.pointerId === joystickPointerId) return;
+        if (isFloatingJoystickMode(e) && e.clientX < window.innerWidth * 0.5) return;
         sfx.ensureContext();
         // Prevent accidental palm / second-finger tap on canvas from overwriting an active Skill charge!
         if (state.player.charging || state.player.chargeKeyCode) return;
         if (e.button === 0) {
+          canvasMousePointerId = e.pointerId;
           callbacks.beginChargeOrSwing(state.armedSkill, 'mouse-left');
         } else if (e.button === 2) {
           e.preventDefault();
+          canvasMousePointerId = e.pointerId;
           callbacks.beginChargeOrSwing('dink', 'mouse-right');
         }
       });
 
-      window.addEventListener('pointerup', (e) => {
-        if (e.button === 0) {
+      const endCanvasMousePointer = (e) => {
+        if (canvasMousePointerId === null || e.pointerId !== canvasMousePointerId) return;
+        canvasMousePointerId = null;
+        if (e.button === 2) {
+          callbacks.releaseChargeOrSwing('mouse-right');
+        } else if (e.button === 0) {
           callbacks.releaseChargeOrSwing('mouse-left');
-        } else if (e.button === 2) {
+        } else {
+          callbacks.releaseChargeOrSwing('mouse-left');
           callbacks.releaseChargeOrSwing('mouse-right');
         }
-      });
+      };
+
+      window.addEventListener('pointerup', endCanvasMousePointer);
+      window.addEventListener('pointercancel', endCanvasMousePointer);
 
       canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-      // On-screen 360° Slide D-Pad + Center Quick-Dash Button
-      if (dpadPadEl) {
-        let slidePointerId = null;
+      // 3. Desktop Left-Panel 2-Circle Virtual Joystick (mouse drag 360° with identical R - r clamp)
+      if (desktopJoystickEl && desktopJoystickKnobEl) {
+        let desktopJoyPointerId = null;
 
-        const updateAnalogFromPointer = (e) => {
-          const rect = dpadPadEl.getBoundingClientRect();
+        const updateDesktopJoystick = (e, forceSend = false) => {
+          const rect = desktopJoystickEl.getBoundingClientRect();
           const cx = rect.left + rect.width / 2;
           const cy = rect.top + rect.height / 2;
-          const maxR = Math.max(24, Math.min(rect.width, rect.height) * 0.44);
-          const rawX = (e.clientX - cx) / maxR;
-          const rawY = (e.clientY - cy) / maxR;
-          const dist = Math.hypot(rawX, rawY);
-
-          if (dist < 0.16) {
-            state.analogMove.active = false;
-            state.analogMove.dx = 0;
-            state.analogMove.dy = 0;
-          } else {
-            const clampedDist = Math.min(1, (dist - 0.12) / 0.72);
-            state.analogMove.active = true;
-            state.analogMove.dx = (rawX / dist) * clampedDist;
-            state.analogMove.dy = (rawY / dist) * clampedDist;
-          }
-          if (isOnlineGuest()) callbacks.sendGuestInput(true);
-          updateControlsUI();
+          const res = computeJoystickVector(e.clientX - cx, e.clientY - cy);
+          desktopJoystickKnobEl.style.transform = `translate3d(${res.knobX.toFixed(1)}px, ${res.knobY.toFixed(1)}px, 0)`;
+          state.analogMove.active = res.active;
+          state.analogMove.dx = res.dx;
+          state.analogMove.dy = res.dy;
+          if (isOnlineGuest()) callbacks.sendGuestInput(forceSend);
         };
 
-        dpadPadEl.addEventListener('pointerdown', (e) => {
-          if (dashBtn && (e.target === dashBtn || dashBtn.contains(e.target))) return;
+        desktopJoystickEl.addEventListener('pointerdown', (e) => {
           e.preventDefault();
           sfx.ensureContext();
-          slidePointerId = e.pointerId;
-          dpadPadEl.classList.add('sliding');
+          desktopJoyPointerId = e.pointerId;
+          state.analogMove.holding = true;
+          desktopJoystickEl.classList.add('active');
           try {
-            dpadPadEl.setPointerCapture(e.pointerId);
+            desktopJoystickEl.setPointerCapture(e.pointerId);
           } catch {
             // ignore synthetic events
           }
-          updateAnalogFromPointer(e);
+          updateDesktopJoystick(e, true);
         });
 
-        dpadPadEl.addEventListener('pointermove', (e) => {
-          if (slidePointerId === null || e.pointerId !== slidePointerId) return;
+        desktopJoystickEl.addEventListener('pointermove', (e) => {
+          if (desktopJoyPointerId === null || e.pointerId !== desktopJoyPointerId) return;
           e.preventDefault();
-          updateAnalogFromPointer(e);
+          updateDesktopJoystick(e, false);
         });
 
-        const endSlide = (e) => {
-          if (slidePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== slidePointerId) {
+        const endDesktopJoystick = (e) => {
+          if (
+            desktopJoyPointerId !== null &&
+            e &&
+            e.pointerId !== undefined &&
+            e.pointerId !== desktopJoyPointerId
+          ) {
             return;
           }
-          slidePointerId = null;
-          dpadPadEl.classList.remove('sliding');
+          desktopJoyPointerId = null;
+          state.analogMove.holding = false;
           state.analogMove.active = false;
           state.analogMove.dx = 0;
           state.analogMove.dy = 0;
-          state.virtualMove.up = false;
-          state.virtualMove.down = false;
-          state.virtualMove.left = false;
-          state.virtualMove.right = false;
+          desktopJoystickEl.classList.remove('active');
+          desktopJoystickKnobEl.style.transform = 'translate3d(0px, 0px, 0)';
           if (isOnlineGuest()) callbacks.sendGuestInput(true);
           updateControlsUI();
         };
 
-        dpadPadEl.addEventListener('pointerup', endSlide);
-        dpadPadEl.addEventListener('pointercancel', endSlide);
-        dpadPadEl.addEventListener('lostpointercapture', endSlide);
+        desktopJoystickEl.addEventListener('pointerup', endDesktopJoystick);
+        desktopJoystickEl.addEventListener('pointercancel', endDesktopJoystick);
+        desktopJoystickEl.addEventListener('lostpointercapture', endDesktopJoystick);
       }
 
       if (dashBtn) {
         dashBtn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          sfx.ensureContext();
+          triggerPlayerDash();
+        });
+      }
+      if (mobileDashBtn) {
+        mobileDashBtn.addEventListener('pointerdown', (e) => {
           e.preventDefault();
           e.stopPropagation();
           sfx.ensureContext();
@@ -1187,6 +1375,8 @@
       }
 
       // Athlete Customizer listeners
+      const openCustomizerBtn = document.getElementById('openCustomizerBtn');
+      if (openCustomizerBtn) openCustomizerBtn.addEventListener('click', openCustomizer);
       if (closeCustomizerBtn) closeCustomizerBtn.addEventListener('click', closeCustomizer);
       if (customizerStartBtn) {
         customizerStartBtn.addEventListener('click', () => {

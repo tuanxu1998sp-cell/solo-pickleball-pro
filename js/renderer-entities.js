@@ -207,6 +207,338 @@
       c.fill();
     }
 
+    // =========================================================================
+    // PURE READ-ONLY PER-SKILL FOREHAND & BACKHAND SWING POSE ENGINE
+    // Right-handed anatomical coordinates (100% invariant under Online Mirror 180°!):
+    //   rightSide = isPlayer ? +1 : -1 (ALWAYS the athlete's anatomical RIGHT hand!)
+    //   +armX = athlete's RIGHT (forehand wing) | -armX = athlete's LEFT (cross-body backhand)
+    //   +armY = forward toward net (multiplied by `facing`)
+    //   +paddleRot = blade tip tilted toward athlete's LEFT  (multiplied by `facing * rightSide = -1`)
+    //   +torsoRot  = right shoulder driven forward toward net (multiplied by `facing * rightSide = -1`)
+    // =========================================================================
+    const READY_POSE = {
+      armX: 24,
+      armY: 18,
+      elbowX: 21,
+      elbowY: 7,
+      paddleRot: 0.2,
+      paddleScaleX: 1,
+      paddleScaleY: 1,
+      torsoRot: 0,
+      bodyForward: 0,
+      bodyScale: 1,
+      overHead: false,
+    };
+
+    // Subtle cross-chest ready guard when incoming ball approaches the athlete's Backhand side
+    const READY_POSE_BACKHAND = {
+      armX: -8,
+      armY: 20,
+      elbowX: 6,
+      elbowY: 11,
+      paddleRot: 0.52,
+      paddleScaleX: 1,
+      paddleScaleY: 1,
+      torsoRot: 0.14,
+      bodyForward: 0,
+      bodyScale: 1,
+      overHead: false,
+    };
+
+    // Forehand profiles: right arm swings on right wing -> sweeps inward toward center/left
+    const SWING_PROFILES = {
+      drive: {
+        tImpact: 0.28,
+        tFollow: 0.62,
+        wind:   { armX: 29, armY: 8,   elbowX: 24, elbowY: 0,  paddleRot: -0.48, sx: 1.00, sy: 1.00, torso: -0.16, bf: -1.0, bs: 1.00 },
+        impact: { armX: 25, armY: 28,  elbowX: 23, elbowY: 12, paddleRot:  0.18, sx: 1.04, sy: 1.04, torso:  0.14, bf:  2.5, bs: 1.01 },
+        follow: { armX: 11, armY: 32,  elbowX: 18, elbowY: 15, paddleRot:  0.58, sx: 1.02, sy: 1.02, torso:  0.28, bf:  3.0, bs: 1.00 },
+      },
+      spin: {
+        tImpact: 0.26,
+        tFollow: 0.64,
+        wind:   { armX: 32, armY: 0,   elbowX: 25, elbowY: -4, paddleRot: -0.92, sx: 0.86, sy: 0.84, torso: -0.36, bf: -2.0, bs: 0.95 },
+        impact: { armX: 24, armY: 27,  elbowX: 23, elbowY: 11, paddleRot:  0.22, sx: 1.04, sy: 1.04, torso:  0.16, bf:  3.0, bs: 1.02 },
+        follow: { armX: -6, armY: 34,  elbowX: 12, elbowY: 18, paddleRot:  1.38, sx: 0.92, sy: 1.18, torso:  0.48, bf:  4.5, bs: 1.05 },
+      },
+      slice: {
+        tImpact: 0.28,
+        tFollow: 0.72,
+        wind:   { armX: 35, armY: 5,   elbowX: 27, elbowY: 1,  paddleRot: -0.78, sx: 1.16, sy: 0.92, torso: -0.30, bf: -1.5, bs: 1.03 },
+        impact: { armX: 22, armY: 33,  elbowX: 23, elbowY: 15, paddleRot:  0.15, sx: 1.06, sy: 0.76, torso:  0.18, bf:  4.5, bs: 0.98 },
+        follow: { armX: 4,  armY: 41,  elbowX: 16, elbowY: 21, paddleRot:  0.42, sx: 0.90, sy: 0.70, torso:  0.32, bf:  6.5, bs: 0.95 },
+      },
+      smash: {
+        tImpact: 0.22,
+        tFollow: 0.60,
+        wind:   { armX: 12, armY: -14, elbowX: 17, elbowY: -7, paddleRot: -1.02, sx: 1.34, sy: 1.36, torso: -0.44, bf: -5.5, bs: 1.07 },
+        impact: { armX: 19, armY: 41,  elbowX: 21, elbowY: 18, paddleRot:  0.28, sx: 1.22, sy: 1.18, torso:  0.34, bf:  8.5, bs: 1.04 },
+        follow: { armX: -10, armY: 30, elbowX: 10, elbowY: 16, paddleRot:  1.08, sx: 0.90, sy: 0.88, torso:  0.56, bf:  7.0, bs: 0.94 },
+      },
+      lob: {
+        tImpact: 0.34,
+        tFollow: 0.74,
+        wind:   { armX: 25, armY: 11,  elbowX: 22, elbowY: 3,  paddleRot: -0.34, sx: 0.88, sy: 0.80, torso: -0.18, bf: -3.0, bs: 0.93 },
+        impact: { armX: 18, armY: 31,  elbowX: 20, elbowY: 14, paddleRot:  0.24, sx: 1.12, sy: 0.76, torso:  0.14, bf:  2.5, bs: 1.00 },
+        follow: { armX: 7,  armY: 36,  elbowX: 15, elbowY: 19, paddleRot:  0.52, sx: 1.24, sy: 0.68, torso:  0.26, bf:  3.5, bs: 1.05 },
+      },
+      dink: {
+        tImpact: 0.32,
+        tFollow: 0.66,
+        wind:   { armX: 22, armY: 16,  elbowX: 21, elbowY: 7,  paddleRot: -0.14, sx: 0.96, sy: 0.84, torso: -0.06, bf: -0.5, bs: 0.95 },
+        impact: { armX: 17, armY: 28,  elbowX: 19, elbowY: 14, paddleRot:  0.16, sx: 1.05, sy: 0.78, torso:  0.08, bf:  2.5, bs: 0.97 },
+        follow: { armX: 13, armY: 31,  elbowX: 17, elbowY: 16, paddleRot:  0.26, sx: 1.08, sy: 0.76, torso:  0.12, bf:  3.0, bs: 0.98 },
+      },
+      counter: {
+        tImpact: 0.20,
+        tFollow: 0.52,
+        wind:   { armX: 13, armY: 19,  elbowX: 18, elbowY: 9,  paddleRot:  0.58, sx: 1.00, sy: 0.92, torso:  0.00, bf:  0.0, bs: 0.96 },
+        impact: { armX: 8,  armY: 32,  elbowX: 15, elbowY: 16, paddleRot:  0.74, sx: 1.08, sy: 0.96, torso:  0.08, bf:  3.0, bs: 0.99 },
+        follow: { armX: 9,  armY: 29,  elbowX: 16, elbowY: 14, paddleRot:  0.62, sx: 1.04, sy: 0.94, torso:  0.06, bf:  2.0, bs: 0.98 },
+      },
+    };
+
+    // Backhand profiles: right arm crosses in front of body to the LEFT (-armX) -> sweeps INSIDE-OUT from LEFT to RIGHT (+armX)!
+    const SWING_PROFILES_BACKHAND = {
+      drive: {
+        tImpact: 0.26,
+        tFollow: 0.62,
+        wind:   { armX: -24, armY: 10, elbowX: -2, elbowY: 8,  paddleRot:  0.82, sx: 0.98, sy: 0.98, torso:  0.28, bf: -1.0, bs: 0.99 },
+        impact: { armX: -15, armY: 29, elbowX:  3, elbowY: 16, paddleRot:  0.06, sx: 1.04, sy: 1.02, torso: -0.06, bf:  2.5, bs: 1.00 },
+        follow: { armX:  14, armY: 31, elbowX: 18, elbowY: 15, paddleRot: -0.58, sx: 1.02, sy: 1.02, torso: -0.24, bf:  3.0, bs: 1.00 },
+      },
+      spin: {
+        tImpact: 0.25,
+        tFollow: 0.64,
+        wind:   { armX: -26, armY: 2,  elbowX: -4, elbowY: 4,  paddleRot:  1.08, sx: 0.85, sy: 0.84, torso:  0.38, bf: -2.0, bs: 0.94 },
+        impact: { armX: -14, armY: 27, elbowX:  3, elbowY: 15, paddleRot: -0.10, sx: 1.04, sy: 1.04, torso: -0.08, bf:  3.0, bs: 1.01 },
+        follow: { armX:  22, armY: 34, elbowX: 22, elbowY: 17, paddleRot: -1.18, sx: 0.92, sy: 1.18, torso: -0.40, bf:  4.5, bs: 1.05 },
+      },
+      slice: {
+        tImpact: 0.27,
+        tFollow: 0.72,
+        wind:   { armX: -25, armY: 6,  elbowX: -3, elbowY: 6,  paddleRot:  0.94, sx: 1.16, sy: 0.90, torso:  0.34, bf: -1.5, bs: 1.03 },
+        impact: { armX: -12, armY: 34, elbowX:  5, elbowY: 18, paddleRot: -0.08, sx: 1.06, sy: 0.74, torso: -0.10, bf:  4.5, bs: 0.98 },
+        follow: { armX:  18, armY: 41, elbowX: 20, elbowY: 22, paddleRot: -0.52, sx: 0.90, sy: 0.70, torso: -0.30, bf:  6.5, bs: 0.95 },
+      },
+      smash: {
+        tImpact: 0.22,
+        tFollow: 0.60,
+        wind:   { armX: -12, armY: -12, elbowX: 0, elbowY: -3, paddleRot:  1.02, sx: 1.32, sy: 1.34, torso:  0.40, bf: -5.0, bs: 1.07 },
+        impact: { armX: -10, armY: 40,  elbowX: 5, elbowY: 19, paddleRot: -0.14, sx: 1.20, sy: 1.16, torso: -0.18, bf:  8.0, bs: 1.04 },
+        follow: { armX:  22, armY: 28,  elbowX: 21, elbowY: 14, paddleRot: -1.04, sx: 0.90, sy: 0.88, torso: -0.46, bf:  6.5, bs: 0.94 },
+      },
+      lob: {
+        tImpact: 0.34,
+        tFollow: 0.74,
+        wind:   { armX: -20, armY: 11, elbowX: -1, elbowY: 7,  paddleRot:  0.62, sx: 0.88, sy: 0.80, torso:  0.22, bf: -3.0, bs: 0.93 },
+        impact: { armX: -10, armY: 31, elbowX:  5, elbowY: 16, paddleRot: -0.06, sx: 1.12, sy: 0.76, torso: -0.06, bf:  2.5, bs: 1.00 },
+        follow: { armX:  11, armY: 36, elbowX: 18, elbowY: 19, paddleRot: -0.46, sx: 1.24, sy: 0.68, torso: -0.22, bf:  3.5, bs: 1.05 },
+      },
+      dink: {
+        tImpact: 0.30,
+        tFollow: 0.66,
+        wind:   { armX: -16, armY: 17, elbowX:  2, elbowY: 10, paddleRot:  0.48, sx: 0.96, sy: 0.84, torso:  0.14, bf: -0.5, bs: 0.95 },
+        impact: { armX: -10, armY: 29, elbowX:  6, elbowY: 16, paddleRot:  0.08, sx: 1.05, sy: 0.78, torso:  0.02, bf:  2.5, bs: 0.97 },
+        follow: { armX:   2, armY: 31, elbowX: 13, elbowY: 16, paddleRot: -0.18, sx: 1.08, sy: 0.76, torso: -0.08, bf:  3.0, bs: 0.98 },
+      },
+      counter: {
+        tImpact: 0.19,
+        tFollow: 0.50,
+        wind:   { armX: -12, armY: 20, elbowX:  4, elbowY: 11, paddleRot:  0.38, sx: 1.00, sy: 0.92, torso:  0.10, bf:  0.0, bs: 0.96 },
+        impact: { armX:  -6, armY: 33, elbowX:  8, elbowY: 17, paddleRot:  0.12, sx: 1.08, sy: 0.96, torso:  0.00, bf:  3.0, bs: 0.99 },
+        follow: { armX:  -3, armY: 30, elbowX: 10, elbowY: 15, paddleRot:  0.18, sx: 1.04, sy: 0.94, torso:  0.02, bf:  2.0, bs: 0.98 },
+      },
+    };
+
+    const _poseScratch = { ...READY_POSE };
+
+    function computeSwingPose(swingType, progress, out = _poseScratch, swingSide = 'forehand') {
+      const p = Math.max(0, Math.min(1, progress));
+      const isBackhand = swingSide === 'backhand';
+      const table = isBackhand ? SWING_PROFILES_BACKHAND : SWING_PROFILES;
+      const prof = table[swingType] || table.drive;
+      const restPose = isBackhand ? READY_POSE_BACKHAND : READY_POSE;
+
+      let a;
+      let b;
+      let u;
+      if (p < prof.tImpact) {
+        a = prof.wind;
+        b = prof.impact;
+        const raw = p / prof.tImpact;
+        // Fast snappy acceleration into impact
+        u = swingType === 'smash' || swingType === 'counter' ? 1 - (1 - raw) * (1 - raw) : raw * raw * (3 - 2 * raw);
+      } else if (p < prof.tFollow) {
+        a = prof.impact;
+        b = prof.follow;
+        const raw = (p - prof.tImpact) / (prof.tFollow - prof.tImpact);
+        // Lob lingers gracefully near high finish; Spin/Smash whip crisply through follow-through
+        u = swingType === 'lob' ? Math.sin(raw * Math.PI * 0.5) : 1 - (1 - raw) * (1 - raw);
+      } else {
+        a = prof.follow;
+        b = {
+          armX: restPose.armX,
+          armY: restPose.armY,
+          elbowX: restPose.elbowX,
+          elbowY: restPose.elbowY,
+          paddleRot: restPose.paddleRot,
+          sx: restPose.paddleScaleX,
+          sy: restPose.paddleScaleY,
+          torso: restPose.torsoRot,
+          bf: restPose.bodyForward,
+          bs: restPose.bodyScale,
+        };
+        const raw = (p - prof.tFollow) / Math.max(0.001, 1 - prof.tFollow);
+        u = raw * raw * (3 - 2 * raw);
+      }
+
+      out.armX = a.armX + (b.armX - a.armX) * u;
+      out.armY = a.armY + (b.armY - a.armY) * u;
+      out.elbowX = a.elbowX + (b.elbowX - a.elbowX) * u;
+      out.elbowY = a.elbowY + (b.elbowY - a.elbowY) * u;
+      out.paddleRot = a.paddleRot + (b.paddleRot - a.paddleRot) * u;
+      out.paddleScaleX = a.sx + (b.sx - a.sx) * u;
+      out.paddleScaleY = a.sy + (b.sy - a.sy) * u;
+      out.torsoRot = a.torso + (b.torso - a.torso) * u;
+      out.bodyForward = a.bf + (b.bf - a.bf) * u;
+      out.bodyScale = a.bs + (b.bs - a.bs) * u;
+      out.overHead =
+        (swingType === 'smash' && p < 0.34) ||
+        (swingType === 'lob' && p >= 0.42 && p <= 0.86);
+      return out;
+    }
+
+    function computeChargePose(chargeSkill, chargeAmt, out = _poseScratch, swingSide = 'forehand') {
+      const ch = Math.max(0, Math.min(1, chargeAmt));
+      const isBackhand = swingSide === 'backhand';
+      const base = isBackhand ? READY_POSE_BACKHAND : READY_POSE;
+      out.armX = base.armX;
+      out.armY = base.armY;
+      out.elbowX = base.elbowX;
+      out.elbowY = base.elbowY;
+      out.paddleRot = base.paddleRot;
+      out.paddleScaleX = 1;
+      out.paddleScaleY = 1;
+      out.torsoRot = base.torsoRot;
+      out.bodyForward = 0;
+      out.bodyScale = 1;
+      out.overHead = false;
+
+      if (isBackhand) {
+        if (chargeSkill === 'smash') {
+          out.armX = -8 - ch * 6;
+          out.armY = 20 - ch * 28;
+          out.elbowX = 6 - ch * 6;
+          out.elbowY = 11 - ch * 14;
+          out.paddleRot = 0.52 + ch * 0.52;
+          out.paddleScaleX = 1 + ch * 0.28;
+          out.paddleScaleY = 1 + ch * 0.3;
+          out.torsoRot = 0.14 + ch * 0.26;
+          out.bodyForward = -ch * 4;
+          out.bodyScale = 1 + ch * 0.05;
+          out.overHead = ch > 0.35;
+        } else if (chargeSkill === 'slice') {
+          out.armX = -8 - ch * 16;
+          out.armY = 20 - ch * 12;
+          out.elbowX = 6 - ch * 9;
+          out.elbowY = 11 - ch * 5;
+          out.paddleRot = 0.52 + ch * 0.42;
+          out.paddleScaleX = 1 + ch * 0.14;
+          out.paddleScaleY = 1 - ch * 0.08;
+          out.torsoRot = 0.14 + ch * 0.2;
+        } else if (chargeSkill === 'spin') {
+          out.armX = -8 - ch * 17;
+          out.armY = 20 - ch * 17;
+          out.elbowX = 6 - ch * 10;
+          out.elbowY = 11 - ch * 7;
+          out.paddleRot = 0.52 + ch * 0.55;
+          out.paddleScaleX = 1 - ch * 0.12;
+          out.paddleScaleY = 1 - ch * 0.14;
+          out.torsoRot = 0.14 + ch * 0.24;
+          out.bodyScale = 1 - ch * 0.04;
+        } else if (chargeSkill === 'lob') {
+          out.armX = -8 - ch * 11;
+          out.armY = 20 - ch * 9;
+          out.elbowX = 6 - ch * 7;
+          out.paddleRot = 0.52 + ch * 0.14;
+          out.paddleScaleX = 1 - ch * 0.08;
+          out.paddleScaleY = 1 - ch * 0.18;
+          out.torsoRot = 0.14 + ch * 0.1;
+          out.bodyForward = -ch * 2.5;
+          out.bodyScale = 1 - ch * 0.06;
+        } else if (chargeSkill === 'dink') {
+          out.armX = -8 - ch * 6;
+          out.armY = 20 - ch * 2;
+          out.paddleScaleY = 1 - ch * 0.14;
+          out.bodyScale = 1 - ch * 0.04;
+        } else {
+          out.armX = -8 - ch * 14;
+          out.armY = 20 - ch * 10;
+          out.elbowX = 6 - ch * 8;
+          out.paddleRot = 0.52 + ch * 0.3;
+          out.torsoRot = 0.14 + ch * 0.14;
+        }
+        return out;
+      }
+
+      if (chargeSkill === 'smash') {
+        out.armX = 24 - ch * 10;
+        out.armY = 18 - ch * 26;
+        out.elbowX = 21 - ch * 3;
+        out.elbowY = 7 - ch * 12;
+        out.paddleRot = 0.2 - ch * 1.05;
+        out.paddleScaleX = 1 + ch * 0.28;
+        out.paddleScaleY = 1 + ch * 0.3;
+        out.torsoRot = -ch * 0.34;
+        out.bodyForward = -ch * 4;
+        out.bodyScale = 1 + ch * 0.05;
+        out.overHead = ch > 0.35;
+      } else if (chargeSkill === 'slice') {
+        out.armX = 24 + ch * 10;
+        out.armY = 18 - ch * 11;
+        out.elbowX = 21 + ch * 5;
+        out.elbowY = 7 - ch * 5;
+        out.paddleRot = 0.2 - ch * 0.85;
+        out.paddleScaleX = 1 + ch * 0.14;
+        out.paddleScaleY = 1 - ch * 0.08;
+        out.torsoRot = -ch * 0.24;
+      } else if (chargeSkill === 'spin') {
+        out.armX = 24 + ch * 7;
+        out.armY = 18 - ch * 16;
+        out.elbowX = 21 + ch * 3;
+        out.elbowY = 7 - ch * 10;
+        out.paddleRot = 0.2 - ch * 0.95;
+        out.paddleScaleX = 1 - ch * 0.12;
+        out.paddleScaleY = 1 - ch * 0.14;
+        out.torsoRot = -ch * 0.3;
+        out.bodyScale = 1 - ch * 0.04;
+      } else if (chargeSkill === 'lob') {
+        out.armX = 24 + ch * 2;
+        out.armY = 18 - ch * 8;
+        out.elbowY = 7 - ch * 4;
+        out.paddleRot = 0.2 - ch * 0.45;
+        out.paddleScaleX = 1 - ch * 0.08;
+        out.paddleScaleY = 1 - ch * 0.18;
+        out.torsoRot = -ch * 0.14;
+        out.bodyForward = -ch * 2.5;
+        out.bodyScale = 1 - ch * 0.06;
+      } else if (chargeSkill === 'dink') {
+        out.armX = 24 - ch * 3;
+        out.armY = 18 - ch * 2;
+        out.paddleRot = 0.2 - ch * 0.24;
+        out.paddleScaleY = 1 - ch * 0.14;
+        out.bodyScale = 1 - ch * 0.04;
+      } else {
+        out.armX = 24 + ch * 4;
+        out.armY = 18 - ch * 10;
+        out.elbowY = 7 - ch * 6;
+        out.paddleRot = 0.2 - ch * 0.55;
+        out.torsoRot = -ch * 0.16;
+      }
+      return out;
+    }
+
     function drawAthleteCharacter(char, options, targetCtx = ctx, isPreview = false) {
       const c = targetCtx;
       const {
@@ -223,12 +555,25 @@
       } = options;
 
       const facing = isPlayer ? -1 : 1;
-      let swingArc = 0;
+      const rightSide = isPlayer ? 1 : -1; // Always anatomical RIGHT hand (180°-mirror invariant!)
+      const activeSwingType = char.swingType || char.swingSkill || 'drive';
+      const activeSwingSide = !isPreview && char.swingSide === 'backhand' ? 'backhand' : 'forehand';
+      const isBackhand = activeSwingSide === 'backhand';
+      const swooshWing = isBackhand ? -rightSide : rightSide;
+      const dur = char.swingDuration > 0.01 ? char.swingDuration : 0.23;
       let swingProgress = 0;
-      if (!isPreview && char.swingTimer > 0) {
-        swingProgress = 1 - char.swingTimer / char.swingDuration;
-        swingArc = Math.sin(swingProgress * Math.PI);
+      const isSwinging = !isPreview && char.swingTimer > 0;
+      if (isSwinging) {
+        swingProgress = Math.max(0, Math.min(1, 1 - char.swingTimer / dur));
       }
+
+      const pose = isSwinging
+        ? computeSwingPose(activeSwingType, swingProgress, _poseScratch, activeSwingSide)
+        : !isPreview && isPlayer && char.charging && char.chargeAmount > 0.03
+          ? computeChargePose(char.chargeSkill || 'drive', char.chargeAmount, _poseScratch, activeSwingSide)
+          : isBackhand && !isPreview && state.mode === 'playing'
+            ? READY_POSE_BACKHAND
+            : READY_POSE;
 
       // 1. Curved Stamina Ring right around character's feet (court only)
       if (!isPreview) {
@@ -365,77 +710,157 @@
           c.restore();
         }
 
-        // 2. Swing Swoosh Arc (Skill-Styled: Razor Crescent for Slice, Flame for Smash, Rays for Drive!)
-        if (char.swingTimer > 0 && swingProgress < 0.78) {
+        // 2. Swing Swoosh Arc (Skill-Styled & Pose-Matched for All 7 Swing Types!)
+        if (isSwinging && swingProgress < 0.82) {
           c.save();
-          const swooshAlpha = (1 - swingProgress / 0.78) * 0.78;
+          const swooshAlpha = (1 - swingProgress / 0.82) * 0.8;
           const arcX = char.x;
           const arcY = isPlayer ? char.y - 8 : char.y + 8;
           const startA = isPlayer ? Math.PI * 1.1 : Math.PI * 0.1;
           const endA = isPlayer ? Math.PI * 1.9 : Math.PI * 0.9;
 
-          if (char.swingSkill === 'slice') {
+          if (activeSwingType === 'slice') {
             const dir = isPlayer ? -1 : 1;
-            const bladeR = 48 + swingProgress * 8;
+            const bladeR = 49 + swingProgress * 9;
             c.globalAlpha = swooshAlpha * 0.4;
             c.strokeStyle = '#f472b6';
             c.lineWidth = 14 * (1 - swingProgress * 0.45);
             c.lineCap = 'round';
             c.beginPath();
-            c.arc(arcX, arcY, bladeR, startA, endA);
+            c.arc(arcX + swooshWing * 4, arcY + dir * 4, bladeR, startA, endA);
             c.stroke();
 
             c.globalAlpha = Math.min(1, swooshAlpha * 1.15);
             c.fillStyle = '#f472b6';
             c.beginPath();
-            c.arc(arcX, arcY, bladeR + 4, startA, endA, false);
-            c.arc(arcX, arcY - dir * 7.5, bladeR - 1, endA, startA, true);
+            c.arc(arcX + swooshWing * 4, arcY + dir * 4, bladeR + 4, startA, endA, false);
+            c.arc(arcX + swooshWing * 4, arcY - dir * 3.5, bladeR - 1, endA, startA, true);
             c.closePath();
             c.fill();
 
             c.strokeStyle = '#fdf2f8';
             c.lineWidth = 2.4 * (1 - swingProgress * 0.35);
             c.beginPath();
-            c.arc(arcX, arcY, bladeR + 3, startA + 0.08, endA - 0.08);
+            c.arc(arcX + swooshWing * 4, arcY + dir * 4, bladeR + 3, startA + 0.08, endA - 0.08);
             c.stroke();
-          } else if (char.swingSkill === 'smash') {
+          } else if (activeSwingType === 'smash') {
+            // Dramatic vertical-forward overhead slam trail + flame arc (follows forehand/backhand wing!)
+            const slamY0 = char.y + facing * (-8);
+            const slamY1 = char.y + facing * (46 + swingProgress * 10);
             c.globalAlpha = swooshAlpha * 0.72;
             c.strokeStyle = '#ef4444';
             c.lineWidth = 19 * (1 - swingProgress * 0.42);
             c.lineCap = 'round';
             c.beginPath();
-            c.arc(arcX, arcY, 50, startA, endA);
+            c.moveTo(char.x + swooshWing * 12, slamY0);
+            c.lineTo(char.x + swooshWing * 14, slamY1);
+            c.stroke();
+
+            c.beginPath();
+            c.arc(arcX, arcY + facing * 4, 52, startA + 0.08, endA - 0.08);
             c.stroke();
 
             c.globalAlpha = swooshAlpha * 0.92;
             c.strokeStyle = '#fb923c';
             c.lineWidth = 11 * (1 - swingProgress * 0.45);
             c.beginPath();
-            c.arc(arcX, arcY, 50, startA + 0.06, endA - 0.06);
+            c.moveTo(char.x + swooshWing * 12, slamY0);
+            c.lineTo(char.x + swooshWing * 14, slamY1);
             c.stroke();
 
             c.strokeStyle = '#fde047';
             c.lineWidth = 4 * (1 - swingProgress * 0.45);
             c.beginPath();
-            c.arc(arcX, arcY, 50, startA + 0.14, endA - 0.14);
+            c.arc(arcX, arcY + facing * 4, 52, startA + 0.16, endA - 0.16);
             c.stroke();
-          } else {
-            c.strokeStyle = paddleAccent;
-            c.globalAlpha = swooshAlpha * 0.8;
-            c.lineWidth = 11 * (1 - swingProgress * 0.45);
+          } else if (activeSwingType === 'spin') {
+            // Forehand: right-to-left wiper | Backhand: inside-out left-to-right upward spiral!
             c.lineCap = 'round';
+            c.globalAlpha = swooshAlpha * 0.78;
+            c.strokeStyle = '#c084fc';
+            c.lineWidth = 11 * (1 - swingProgress * 0.42);
             c.beginPath();
-            c.arc(arcX, arcY, 47, startA, endA);
+            c.moveTo(char.x + swooshWing * 28, char.y + facing * 2);
+            c.quadraticCurveTo(
+              char.x + swooshWing * 20,
+              char.y + facing * 34,
+              char.x - swooshWing * (isBackhand ? 22 : 8),
+              char.y + facing * 38
+            );
             c.stroke();
 
-            if (char.swingSkill === 'drive') {
-              c.strokeStyle = '#f7ffad';
-              c.globalAlpha = swooshAlpha * 0.7;
-              c.lineWidth = 3.2 * (1 - swingProgress * 0.4);
-              c.beginPath();
-              c.arc(arcX, arcY, 49, startA + 0.1, endA - 0.1);
-              c.stroke();
-            }
+            c.globalAlpha = swooshAlpha * 0.9;
+            c.strokeStyle = '#f5d0fe';
+            c.lineWidth = 3.2 * (1 - swingProgress * 0.35);
+            c.beginPath();
+            c.moveTo(char.x + swooshWing * 25, char.y + facing * 8);
+            c.quadraticCurveTo(
+              char.x + swooshWing * 16,
+              char.y + facing * 33,
+              char.x - swooshWing * (isBackhand ? 18 : 6),
+              char.y + facing * 36
+            );
+            c.stroke();
+          } else if (activeSwingType === 'lob') {
+            // Soft, wide rising emerald scoop arc
+            c.lineCap = 'round';
+            c.globalAlpha = swooshAlpha * 0.62;
+            c.strokeStyle = '#34d399';
+            c.lineWidth = 10 * (1 - swingProgress * 0.35);
+            c.beginPath();
+            c.arc(arcX, arcY + facing * 6, 44 + swingProgress * 6, startA + 0.14, endA - 0.14);
+            c.stroke();
+
+            c.globalAlpha = swooshAlpha * 0.75;
+            c.strokeStyle = '#a7f3d0';
+            c.lineWidth = 3;
+            c.beginPath();
+            c.arc(arcX, arcY + facing * 6, 48 + swingProgress * 6, startA + 0.2, endA - 0.2);
+            c.stroke();
+          } else if (activeSwingType === 'counter') {
+            // Compact, sharp chest-level guard/punch shield flash (no wide backswing!)
+            c.lineCap = 'round';
+            const guardY = char.y + facing * (32 + swingProgress * 8);
+            c.globalAlpha = swooshAlpha * 0.9;
+            c.strokeStyle = '#fde047';
+            c.lineWidth = 7 * (1 - swingProgress * 0.45);
+            c.beginPath();
+            c.moveTo(char.x - 16, guardY);
+            c.quadraticCurveTo(char.x, guardY + facing * 8, char.x + 16, guardY);
+            c.stroke();
+
+            c.globalAlpha = swooshAlpha * 0.85;
+            c.strokeStyle = '#38bdf8';
+            c.lineWidth = 3;
+            c.beginPath();
+            c.moveTo(char.x - 12, guardY + facing * 4);
+            c.quadraticCurveTo(char.x, guardY + facing * 11, char.x + 12, guardY + facing * 4);
+            c.stroke();
+          } else if (activeSwingType === 'dink') {
+            // Short, delicate cyan touch arc right in front
+            c.lineCap = 'round';
+            c.globalAlpha = swooshAlpha * 0.65;
+            c.strokeStyle = '#38bdf8';
+            c.lineWidth = 6.5 * (1 - swingProgress * 0.4);
+            c.beginPath();
+            c.arc(arcX + swooshWing * 6, arcY + facing * 2, 34, startA + 0.22, endA - 0.22);
+            c.stroke();
+          } else {
+            // Normal Drive: clean hip-level sweep (forehand right->center or backhand left->right)
+            c.strokeStyle = paddleAccent;
+            c.globalAlpha = swooshAlpha * 0.8;
+            c.lineWidth = 10 * (1 - swingProgress * 0.45);
+            c.lineCap = 'round';
+            c.beginPath();
+            c.arc(arcX + swooshWing * 3, arcY, 46, startA, endA);
+            c.stroke();
+
+            c.strokeStyle = '#f7ffad';
+            c.globalAlpha = swooshAlpha * 0.7;
+            c.lineWidth = 3.0 * (1 - swingProgress * 0.4);
+            c.beginPath();
+            c.arc(arcX + swooshWing * 3, arcY, 48, startA + 0.1, endA - 0.1);
+            c.stroke();
           }
           c.restore();
         }
@@ -444,10 +869,13 @@
       c.save();
       c.translate(char.x, char.y);
 
-      // 3. Body Drop Shadow
+      const bodyOffsetY = facing * pose.bodyForward;
+      const bodyScale = pose.bodyScale;
+
+      // 3. Body Drop Shadow (stays grounded while character crouches/leaps!)
       c.fillStyle = 'rgba(0, 0, 0, 0.3)';
       c.beginPath();
-      c.ellipse(4, 7, 22, 14, 0, 0, Math.PI * 2);
+      c.ellipse(4, 7 + bodyOffsetY * 0.35, 22, 14, 0, 0, Math.PI * 2);
       c.fill();
 
       // 4. Animated Running Feet / Sneakers
@@ -464,38 +892,54 @@
       c.fill();
       c.stroke();
 
-      // 5. Paddle Arm (Skin Tone) + Realistic Custom Pickleball Paddle
-      const side = isPreview ? 1 : char.handSide || 1;
-      const chargePull = !isPreview && isPlayer && char.charging ? char.chargeAmount * 10 : 0;
-      const armX = side * 24;
-      const armY = facing * (18 + swingArc * 15 - chargePull);
+      // Helper to render right-handed 2-segment arm + 3D scaled/rotated paddle (forehand right wing OR cross-body backhand!)
+      const drawArmAndPaddle = () => {
+        const armX = rightSide * pose.armX;
+        const armY = bodyOffsetY + facing * pose.armY;
+        const elbowX = rightSide * pose.elbowX;
+        const elbowY = bodyOffsetY + facing * pose.elbowY;
+        const shoulderX = rightSide * 16;
+        const shoulderY = bodyOffsetY + facing * 2;
 
-      c.strokeStyle = skinColor;
-      c.lineWidth = 6.5;
-      c.lineCap = 'round';
-      c.beginPath();
-      c.moveTo(side * 16, facing * 2);
-      c.lineTo(armX, armY - facing * 10);
-      c.stroke();
+        c.strokeStyle = skinColor;
+        c.lineWidth = 6.4;
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        c.beginPath();
+        c.moveTo(shoulderX, shoulderY);
+        c.lineTo(elbowX, elbowY);
+        c.lineTo(armX, armY);
+        c.stroke();
 
-      c.save();
-      c.translate(armX, armY);
-      const rotSwing = isPlayer
-        ? side * (-0.2 + swingArc * 0.6)
-        : side * (0.2 - swingArc * 0.6);
-      c.rotate((isPreview ? 0 : char.tilt) + rotSwing);
-      drawRealisticPaddleSprite(
-        c,
-        paddleAccent,
-        !isPreview && char.hitFlash > 0.1,
-        !isPlayer,
-        paddlePalette
-      );
-      c.restore();
+        c.save();
+        c.translate(armX, armY);
+        const rotSwing = facing * rightSide * pose.paddleRot;
+        c.rotate((isPreview ? 0 : char.tilt) + rotSwing);
+        if (pose.paddleScaleX !== 1 || pose.paddleScaleY !== 1) {
+          c.scale(pose.paddleScaleX, pose.paddleScaleY);
+        }
+        drawRealisticPaddleSprite(
+          c,
+          paddleAccent,
+          !isPreview && char.hitFlash > 0.1,
+          !isPlayer,
+          paddlePalette
+        );
+        c.restore();
+      };
+
+      // 5. Paddle Arm & Paddle (underneath torso for groundstrokes; drawn OVER torso/head when raised overhead on Smash/Lob!)
+      if (!pose.overHead) {
+        drawArmAndPaddle();
+      }
 
       // 6. Torso / Shoulders + Head + Custom Hair/Cap/Headband
       c.save();
-      c.rotate((isPreview ? 0 : char.tilt * 0.6) + side * swingArc * 0.25 * (isPlayer ? 1 : -1));
+      c.translate(0, bodyOffsetY);
+      if (bodyScale !== 1) {
+        c.scale(bodyScale, bodyScale);
+      }
+      c.rotate((isPreview ? 0 : char.tilt * 0.6) + facing * rightSide * pose.torsoRot);
 
       c.fillStyle = jerseyColor;
       c.strokeStyle = jerseyStroke;
@@ -516,6 +960,10 @@
 
       drawHeadgear(c, headgear, isPlayer, visorColor);
       c.restore();
+
+      if (pose.overHead) {
+        drawArmAndPaddle();
+      }
 
       // 7. Visual Sweat Droplets when Tired (< 24% Stamina)
       if (!isPreview && char.stamina < 24) {
@@ -585,7 +1033,12 @@
         skinColor: skin,
         headgear: safeProf.headgear || 'white_cap',
         visorColor: isBottomSide ? '#e5ff5c' : '#fb7185',
-        paddleAccent: char && (char.swingTimer > 0 || char.charging) ? pSkill.color : paddlePal.mid,
+        paddleAccent:
+          char && char.swingTimer > 0 && char.swingType === 'counter'
+            ? '#fde047'
+            : char && (char.swingTimer > 0 || char.charging)
+              ? pSkill.color
+              : paddlePal.mid,
         paddlePalette: paddlePal,
         tagText: displayName,
       };
@@ -1086,6 +1539,8 @@
     }
 
     return {
+      computeSwingPose,
+      computeChargePose,
       drawRealisticPaddleSprite,
       drawHeadgear,
       drawAthleteCharacter,

@@ -46,6 +46,8 @@
         swingCooldown: 0,
         swingDir: 1,
         swingSkill: 'drive',
+        swingType: 'drive',
+        swingSide: 'forehand',
         swingCharge: 0,
         swingHitApplied: false,
         swingBufferTimer: 0,
@@ -75,7 +77,11 @@
         char.chargeKeyCode = null;
       }
       char.swingTimer = 0;
+      char.swingDuration = 0.23;
       char.swingCooldown = 0;
+      char.swingSkill = 'drive';
+      char.swingType = 'drive';
+      char.swingSide = 'forehand';
       char.swingHitApplied = false;
       char.swingBufferTimer = 0;
       char.hitFlash = 0;
@@ -126,7 +132,7 @@
         // Input (4 Arrow movement + 360° Slide D-Pad + Quick Dash + QWERF + Space + Mobile Auto-Chase)
         keys: Object.create(null),
         virtualMove: { up: false, down: false, left: false, right: false },
-        analogMove: { active: false, dx: 0, dy: 0 },
+        analogMove: { active: false, holding: false, dx: 0, dy: 0 },
         lastMoveTap: { code: null, timeMs: 0 },
         autoChase: Boolean(autoChase),
         showMovementGuide: true,
@@ -158,7 +164,7 @@
             paddle: 'cyan',
           },
           hostProfile: null,
-          guestInput: { dx: 0, dy: 0, bias: 0, autoChase: false },
+          guestInput: { dx: 0, dy: 0, bias: 0, autoChase: false, manualHold: false },
           guestStrikeRange: false,
           lastStateBroadcastMs: 0,
           lastInputSendMs: 0,

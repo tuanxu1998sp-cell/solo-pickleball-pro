@@ -40,6 +40,27 @@ button {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Zero-latency touch ergonomics on all primary game controls & canvas */
+#gameCanvas,
+#desktopJoystick,
+.dpad-dash-btn,
+.mobile-dash-btn,
+.joystick-anchor-slot,
+.floating-joystick,
+.skill-btn {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Desktop defaults: hide mobile-only Floating Joystick & right-side Dash button */
+.joystick-anchor-slot,
+.mobile-dash-btn,
+.floating-joystick {
+  display: none;
+}
+
 .dpad-zone {
   display: flex;
   flex-direction: column;
@@ -361,91 +382,79 @@ button {
 .stamina-status.low { color: var(--accent-amber); }
 .stamina-status.exhausted { color: var(--accent-danger); }
 
-/* D-Pad */
-.dpad {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(3, 42px);
-  gap: 5px;
-  touch-action: none;
-}
-
-.dpad-btn {
-  appearance: none;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text-main);
-  border-radius: 10px;
+/* Concentric 2-Circle Virtual Joystick (Desktop Left Panel) */
+.desktop-joystick-wrap {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 8px;
+}
+
+.desktop-joystick {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  display: flex;
+  align-items: center;
   justify-content: center;
-  gap: 1px;
   cursor: pointer;
   touch-action: none;
-  transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
-.dpad-btn:hover { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.5); }
-
-.dpad-btn.active {
-  background: rgba(56, 189, 248, 0.32);
-  border-color: #7dd3fc;
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
-  transform: scale(0.95);
+.desktop-joystick.active {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.55);
 }
 
-.dpad-up { grid-column: 2; grid-row: 1; }
-.dpad-left { grid-column: 1; grid-row: 2; }
-.dpad-center { grid-column: 2; grid-row: 2; }
-.dpad-right { grid-column: 3; grid-row: 2; }
-.dpad-down { grid-column: 2; grid-row: 3; }
+.desktop-joystick-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+  will-change: transform;
+  transform: translate3d(0px, 0px, 0);
+}
 
-.dpad-center {
+.desktop-joystick.active .desktop-joystick-knob {
+  background: rgba(255, 255, 255, 0.86);
+  border-color: rgba(255, 255, 255, 0.95);
+}
+
+.desktop-dash-btn {
   appearance: none;
-  border-radius: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 9px;
   background: rgba(216, 248, 61, 0.12);
-  border: 1px solid rgba(216, 248, 61, 0.38);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  font-size: 0.56rem;
+  border: 1px solid rgba(216, 248, 61, 0.42);
+  font-size: 0.66rem;
   font-weight: 800;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: var(--accent-lime);
   cursor: pointer;
   touch-action: none;
-  transition: transform 0.08s ease, background 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
 }
 
 .dpad-dash-btn:hover {
   background: rgba(216, 248, 61, 0.24);
-  box-shadow: 0 0 12px rgba(216, 248, 61, 0.35);
 }
 
 .dpad-dash-btn:active,
 .dpad-dash-btn.dashing {
-  transform: scale(0.93);
-  background: rgba(251, 146, 60, 0.32);
+  transform: scale(0.95);
+  background: rgba(251, 146, 60, 0.34);
   border-color: #fb923c;
   color: #fff7ed;
-  box-shadow: 0 0 14px rgba(251, 146, 60, 0.6);
 }
 
 .dpad-dash-btn.cooldown {
   opacity: 0.45;
   filter: grayscale(0.6);
-}
-
-.dash-icon { font-size: 0.78rem; line-height: 1; }
-.dash-label { font-size: 0.52rem; line-height: 1.05; }
-
-.dpad.sliding {
-  outline: 1.5px solid rgba(56, 189, 248, 0.48);
-  outline-offset: 2px;
-  border-radius: 12px;
 }
 
 .move-toggles-row {
@@ -464,10 +473,6 @@ button {
   border-color: rgba(216, 248, 61, 0.55);
   color: #ecff70;
 }
-
-.dpad-arrow { font-size: 0.82rem; line-height: 1; }
-.dpad-key { font-size: 0.62rem; font-weight: 700; color: var(--text-muted); }
-.dpad-btn.active .dpad-key { color: #ffffff; }
 
 .aim-tip-card {
   padding: 7px 9px;
@@ -633,16 +638,16 @@ button {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .skill-btn:hover { background: rgba(255, 255, 255, 0.09); border-color: rgba(255, 255, 255, 0.28); }
-.skill-btn:active { transform: scale(0.98); }
+.skill-btn:active { transform: scale(0.98); transition: none; }
 
 .skill-btn.armed {
   border-color: var(--accent-lime);
   background: rgba(216, 248, 61, 0.14);
   box-shadow: 0 0 12px rgba(216, 248, 61, 0.25);
+  transition: none;
 }
 
 .skill-btn.skill-dink.armed { border-color: var(--accent-cyan); background: rgba(56, 189, 248, 0.16); }
@@ -1259,7 +1264,6 @@ kbd {
   }
 
   .side-panel { padding: 8px 8px; gap: 6px; }
-  .dpad { grid-template-rows: repeat(3, 36px); }
   .hud-brand h1 { font-size: 0.84rem; }
   .icon-btn { font-size: 0.69rem; padding: 6px 8px; }
 }
@@ -1279,12 +1283,24 @@ kbd {
     gap: 5px;
   }
 
-  /* Compact single-row mobile HUD */
+  /* Compact single-row mobile HUD (disable costly backdrop-filter & heavy shadows on mobile GPU!) */
   .hud {
     padding: 5px 7px;
     border-radius: 12px;
     gap: 5px;
     flex-wrap: nowrap;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(13, 24, 38, 0.96);
+    box-shadow: none;
+  }
+
+  .side-panel,
+  .skills-panel {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(13, 24, 38, 0.96);
+    box-shadow: none;
   }
 
   .hud-brand {
@@ -1437,9 +1453,18 @@ kbd {
     max-width: 100%;
     max-height: 100%;
     border-radius: 12px;
+    box-shadow: none;
   }
 
-  /* Row 3 Left: Big Thumb D-Pad + Smart Auto-Chase Pill */
+  .dpad-dash-btn:active,
+  .dpad-dash-btn.dashing,
+  .skill-btn.armed,
+  .skill-btn.counter-pick,
+  .skill-btn.skill-smash.smash-opportunity {
+    box-shadow: none;
+  }
+
+  /* Row 3 Left: Floating Joystick Resting Anchor Zone + Smart Toggles */
   .dpad-zone {
     grid-column: 1;
     grid-row: 3;
@@ -1451,25 +1476,17 @@ kbd {
     justify-content: space-between;
   }
 
-  .dpad {
-    grid-template-rows: repeat(3, 41px);
-    gap: 4px;
+  .desktop-joystick-wrap {
+    display: none !important;
   }
 
-  .dpad-btn {
-    border-radius: 9px;
-  }
-
-  .dpad-arrow {
-    font-size: 1rem;
-  }
-
-  .dpad-key {
-    display: none;
-  }
-
-  .dpad-center {
-    font-size: 0.54rem;
+  .joystick-anchor-slot {
+    display: flex;
+    flex: 1;
+    min-height: 120px;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
   }
 
   .move-toggles-row {
@@ -1483,15 +1500,56 @@ kbd {
     border-radius: 8px;
   }
 
-  /* Row 3 Right: 6 Big Skill Buttons in 2 Rows x 3 Columns */
+  /* Row 3 Right: Multi-Touch Quick Dash Bar + 6 Skill Buttons in 2x3 Grid */
   .skills-panel {
     grid-column: 2;
     grid-row: 3;
     padding: 6px;
     border-radius: 13px;
-    gap: 0;
+    gap: 5px;
     overflow: hidden;
+    justify-content: space-between;
+  }
+
+  .mobile-dash-btn {
+    appearance: none;
+    display: flex;
+    align-items: center;
     justify-content: center;
+    gap: 5px;
+    width: 100%;
+    min-height: 31px;
+    padding: 4px 8px;
+    border-radius: 9px;
+    background: rgba(216, 248, 61, 0.14);
+    border: 1px solid rgba(216, 248, 61, 0.45);
+    color: var(--accent-lime);
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .mobile-dash-btn:active,
+  .mobile-dash-btn.dashing {
+    background: rgba(251, 146, 60, 0.34);
+    border-color: #fb923c;
+    color: #fff7ed;
+    transform: scale(0.97);
+  }
+
+  .mobile-dash-btn.cooldown {
+    opacity: 0.45;
+  }
+
+  .mobile-dash-cost {
+    font-size: 0.58rem;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(251, 191, 36, 0.18);
+    color: #fde68a;
+    border: 1px solid rgba(251, 191, 36, 0.38);
   }
 
   .skill-list {
@@ -1499,17 +1557,17 @@ kbd {
     grid-template-columns: repeat(3, 1fr);
     grid-template-rows: repeat(2, 1fr);
     gap: 5px;
-    height: 100%;
+    flex: 1;
   }
 
   .skill-btn {
-    padding: 6px 4px;
+    padding: 5px 4px;
     border-radius: 10px;
     align-items: center;
     justify-content: center;
     text-align: center;
-    min-height: 76px;
-    gap: 5px;
+    min-height: 58px;
+    gap: 4px;
   }
 
   .skill-top {
@@ -1536,14 +1594,18 @@ kbd {
     padding: 1.5px 5px;
   }
 
-  /* Compact Start / Game Over Overlays on small screens */
+  /* Compact Start / Game Over Overlays on small screens (disable backdrop blur over court) */
   .overlay {
     padding: 10px;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(7, 14, 24, 0.84);
   }
 
   .overlay-card {
     padding: 14px 12px 12px;
     border-radius: 15px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
   }
 
   .overlay-card h2 {
@@ -1762,5 +1824,58 @@ kbd {
   .ping-badge {
     padding: 3px 6px;
     font-size: 0.62rem;
+  }
+}
+
+/* =========================================================================
+   FLOATING JOYSTICK (IPHONE ASSISTIVETOUCH STYLE — 2 VÒNG TRÒN ĐỒNG TÂM)
+   Base outer circle: 120px (R = 60px) | Inner thumb knob: 48px (r = 24px)
+   Clamp maxDist = R - r = 36px | Zero blur, zero shadow, zero transition!
+   ========================================================================= */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  .floating-joystick {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 120px;
+    height: 120px;
+    margin-left: -60px;
+    margin-top: -60px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1.5px solid rgba(255, 255, 255, 0.35);
+    pointer-events: none;
+    z-index: 45;
+    opacity: 0.48;
+    will-change: transform, opacity;
+  }
+
+  .floating-joystick.js-hidden {
+    display: none;
+  }
+
+  .floating-joystick.active {
+    opacity: 0.94;
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.52);
+  }
+
+  .floating-joystick-knob {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    pointer-events: none;
+    will-change: transform;
+    transform: translate3d(0px, 0px, 0);
+  }
+
+  .floating-joystick.active .floating-joystick-knob {
+    background: rgba(255, 255, 255, 0.85);
+    border-color: rgba(255, 255, 255, 0.95);
   }
 }
