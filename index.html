@@ -12,7 +12,7 @@
   <title>Solo Pickleball Pro — 2 Characters, Stamina &amp; QWERF</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="style.css?v=pro22" />
+  <link rel="stylesheet" href="style.css?v=pro32" />
 </head>
 <body>
   <div class="app-shell">
@@ -51,7 +51,10 @@
       </div>
 
       <div class="hud-actions">
-        <span id="onlinePingBadge" class="ping-badge hidden" title="Độ trễ mạng Online P2P">📶 P2P</span>
+        <span id="onlinePingBadge" class="ping-badge hidden" title="Độ trễ mạng Online P2P" aria-live="off">
+          <span class="ping-dot" aria-hidden="true"></span>
+          <span id="onlinePingText">...ms</span>
+        </span>
         <button id="modeToggleBtn" class="icon-btn btn-accent" type="button" title="Chuyển chế độ chơi">
           ⚔️ 1v1 vs AI
         </button>
@@ -206,7 +209,7 @@
                   <span>Lướt nhanh cứu bóng</span> •
                   <span class="key-pill">C</span>
                   <span>Tự đón bóng</span>
-                  <p>Trên điện thoại dùng <strong>Joystick tròn nổi nửa trái</strong> để di chuyển 360° &amp; bấm nút <strong>⚡ LƯỚT</strong> bên phải cùng cụm Skill. Giữ <strong>←/→</strong> (hoặc nghiêng Joystick) lúc đánh để bẻ góc. <em>(Di chuyển dùng phím mũi tên, cụm Q W E R F dùng riêng cho Skill!)</em></p>
+                  <p>Trên điện thoại dùng <strong>Joystick tròn nổi nửa trái</strong> để chạy 360° — <strong>gạt nhanh hết biên về phía bóng xa</strong> (hoặc nhấn đúp hướng) để tự lướt cứu bóng! Nửa phải là cụm nút Đánh &amp; Skill hình vòng cung. Giữ <strong>←/→</strong> (hoặc nghiêng Joystick) lúc đánh để bẻ góc.</p>
                 </div>
                 <div class="control-item">
                   <span class="key-pill">Space</span>
@@ -318,13 +321,24 @@
                   🏠 Tạo Phòng &amp; Lấy Mã Mời
                 </button>
                 <div class="room-code-box hidden" id="hostRoomBox">
-                  <div>
-                    <span class="room-code-caption">MÃ PHÒNG CỦA BẠN</span>
-                    <strong class="room-code-val" id="hostRoomCode">------</strong>
+                  <div class="room-code-top">
+                    <div class="room-code-meta">
+                      <span class="room-code-caption">MÃ PHÒNG CỦA BẠN</span>
+                      <strong class="room-code-val" id="hostRoomCode" title="Chạm để copy mã phòng">------</strong>
+                    </div>
+                    <div class="room-code-actions">
+                      <button id="copyRoomCodeBtn" class="secondary-btn copy-link-btn" type="button" title="Copy mã phòng">
+                        📋 Copy Mã
+                      </button>
+                      <button id="copyInviteLinkBtn" class="secondary-btn copy-link-btn copy-link-primary" type="button" title="Copy link mời gửi qua Zalo / Messenger">
+                        🔗 Copy Link
+                      </button>
+                      <button id="shareInviteLinkBtn" class="secondary-btn copy-link-btn hidden" type="button" title="Chia sẻ nhanh qua Zalo / Messenger">
+                        📤 Gửi
+                      </button>
+                    </div>
                   </div>
-                  <button id="copyInviteLinkBtn" class="secondary-btn copy-link-btn" type="button">
-                    📋 Copy Link
-                  </button>
+                  <div class="room-link-preview" id="hostInviteUrl" aria-label="Đường dẫn mời vào phòng"></div>
                 </div>
               </div>
 
@@ -335,8 +349,8 @@
                     id="joinRoomInput"
                     class="name-input"
                     type="text"
-                    maxlength="64"
-                    placeholder="Nhập mã phòng (VD: PK4829) hoặc dán link"
+                    maxlength="240"
+                    placeholder="Nhập mã phòng (VD: PK4829) hoặc dán link mời"
                     autocomplete="off"
                   />
                   <button id="joinRoomBtn" class="secondary-btn join-go-btn" type="button">
@@ -566,21 +580,49 @@
     <div id="floatingJoystickKnob" class="floating-joystick-knob"></div>
   </div>
 
+  <!-- Mobile Portrait Rotate-to-Landscape Prompt Overlay -->
+  <div
+    id="rotateOverlay"
+    class="rotate-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Khuyến nghị xoay ngang màn hình"
+  >
+    <div class="rotate-card">
+      <div class="rotate-phone-stage" aria-hidden="true">
+        <svg class="rotate-phone-icon" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="20" y="9" width="24" height="44" rx="5.5" stroke="#f3f7fc" stroke-width="2.6" fill="rgba(255, 255, 255, 0.08)" />
+          <rect x="23.5" y="15" width="17" height="31" rx="2" fill="rgba(216, 248, 61, 0.16)" stroke="rgba(216, 248, 61, 0.55)" stroke-width="1.2" />
+          <circle cx="32" cy="49.5" r="1.6" fill="#d8f83d" />
+          <line x1="29" y1="12.2" x2="35" y2="12.2" stroke="rgba(243, 247, 252, 0.6)" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+        <svg class="rotate-arc-hint" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M13 30C13 19.5 21.5 11 32 11" stroke="#d8f83d" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="3 4" />
+          <path d="M10 26.5L13.2 31L17.2 27.3" stroke="#d8f83d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </div>
+      <p class="rotate-title">Vui lòng xoay ngang màn hình để chơi tốt nhất</p>
+      <button id="rotateDismissBtn" class="rotate-dismiss-btn" type="button">
+        Bỏ qua
+      </button>
+    </div>
+  </div>
+
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/constants.js?v=pro22"></script>
-  <script src="js/utils.js?v=pro22"></script>
-  <script src="js/state.js?v=pro22"></script>
-  <script src="js/rules.js?v=pro22"></script>
-  <script src="js/audio.js?v=pro22"></script>
-  <script src="js/court-cache.js?v=pro22"></script>
-  <script src="js/vfx.js?v=pro22"></script>
-  <script src="js/physics.js?v=pro22"></script>
-  <script src="js/shot-logic.js?v=pro22"></script>
-  <script src="js/ai.js?v=pro22"></script>
-  <script src="js/network.js?v=pro22"></script>
-  <script src="js/renderer-entities.js?v=pro22"></script>
-  <script src="js/renderer.js?v=pro22"></script>
-  <script src="js/ui.js?v=pro22"></script>
-  <script src="game.js?v=pro22"></script>
+  <script src="js/constants.js?v=pro32"></script>
+  <script src="js/utils.js?v=pro32"></script>
+  <script src="js/state.js?v=pro32"></script>
+  <script src="js/rules.js?v=pro32"></script>
+  <script src="js/audio.js?v=pro32"></script>
+  <script src="js/court-cache.js?v=pro32"></script>
+  <script src="js/vfx.js?v=pro32"></script>
+  <script src="js/physics.js?v=pro32"></script>
+  <script src="js/shot-logic.js?v=pro32"></script>
+  <script src="js/ai.js?v=pro32"></script>
+  <script src="js/network.js?v=pro32"></script>
+  <script src="js/renderer-entities.js?v=pro32"></script>
+  <script src="js/renderer.js?v=pro32"></script>
+  <script src="js/ui.js?v=pro32"></script>
+  <script src="game.js?v=pro32"></script>
 </body>
 </html>

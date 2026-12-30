@@ -14,8 +14,11 @@
     state,
     C,
     utils,
+    courtCache,
+    getCurrentDpr,
     perspective,
     rules,
+    camera,
   }) {
     const {
       LOGICAL_W,
@@ -37,6 +40,130 @@
     const { isMirroredView, viewX, viewY } = perspective;
     const { getStaminaTier, getHeightZone } = rules;
 
+    // Reusable constants & zero-GC scratch buffers (eliminates per-frame allocations)
+    const DASH_EMPTY = [];
+    const DASH_4_3 = [4, 3];
+    const DASH_5_4 = [5, 4];
+    const LOB_RAINBOW = ['#34d399', '#38bdf8', '#a78bfa', '#f472b6', '#fde047'];
+    const PREVIEW_CHAR = {
+      x: 0,
+      y: 0,
+      stamina: 100,
+      walkPhase: 0,
+      handSide: 1,
+      tilt: 0,
+      swingTimer: 0,
+      hitFlash: 0,
+    };
+
+    const MAX_TRAIL_BUF = (C.MAX_TRAIL_POINTS || 22) + 4;
+    const _trailX = new Float32Array(MAX_TRAIL_BUF);
+    const _trailY = new Float32Array(MAX_TRAIL_BUF);
+    const _trailScale = new Float32Array(MAX_TRAIL_BUF);
+    const _trailNX = new Float32Array(MAX_TRAIL_BUF);
+    const _trailNY = new Float32Array(MAX_TRAIL_BUF);
+    const _strandAX = new Float32Array(MAX_TRAIL_BUF);
+    const _strandAY = new Float32Array(MAX_TRAIL_BUF);
+    const _strandBX = new Float32Array(MAX_TRAIL_BUF);
+    const _strandBY = new Float32Array(MAX_TRAIL_BUF);
+
+    const HOLE_COUNT = PICKLEBALL_HOLES.length;
+    const _holeX = new Float32Array(HOLE_COUNT);
+    const _holeY = new Float32Array(HOLE_COUNT);
+    const _holeRx = new Float32Array(HOLE_COUNT);
+    const _holeRy = new Float32Array(HOLE_COUNT);
+    const _holeRot = new Float32Array(HOLE_COUNT);
+    const _holeStartX = new Float32Array(HOLE_COUNT);
+    const _holeStartY = new Float32Array(HOLE_COUNT);
+    const _holeTier = new Uint8Array(HOLE_COUNT);
+
+    const _optBottom = {};
+    const _optTop = {};
+
+    const nameWidthCache = Object.create(null);
+    let nameWidthCacheCount = 0;
+
+    // Offscreen Paddle Sprite Cache (eliminates 2x createLinearGradient + 8x roundRect every frame!)
+    const PADDLE_SPRITE_W = 56;
+    const PADDLE_SPRITE_H = 86;
+    const PADDLE_ORIGIN_X = 26;
+    const PADDLE_ORIGIN_Y = 32;
+    const paddleSpriteCache = new Map();
+    let paddleSpriteDpr = 0;
+
+    function getSpriteDpr() {
+      return getCurrentDpr ? getCurrentDpr() : 1.5;
+    }
+
+    function getPaddleSprite(edgeColor, pal, dpr) {
+      const spriteDpr = Math.max(1.5, dpr);
+      if (paddleSpriteDpr !== spriteDpr) {
+        paddleSpriteCache.clear();
+        paddleSpriteDpr = spriteDpr;
+      }
+      const key = `${pal.top}|${pal.mid}|${pal.bot}|${pal.dot || ''}|${edgeColor}`;
+      let cv = paddleSpriteCache.get(key);
+      if (cv) return cv;
+
+      if (paddleSpriteCache.size >= 36) {
+        const oldestKey = paddleSpriteCache.keys().next().value;
+        paddleSpriteCache.delete(oldestKey);
+      }
+
+      const bw = PADDLE_BLADE_W;
+      const bh = PADDLE_BLADE_H;
+      const hw = PADDLE_HANDLE_W;
+      const hh = PADDLE_HANDLE_H;
+
+      cv = document.createElement('canvas');
+      cv.width = Math.round(PADDLE_SPRITE_W * spriteDpr);
+      cv.height = Math.round(PADDLE_SPRITE_H * spriteDpr);
+      const sc = cv.getContext('2d');
+      sc.setTransform(spriteDpr, 0, 0, spriteDpr, 0, 0);
+      sc.translate(PADDLE_ORIGIN_X, PADDLE_ORIGIN_Y);
+
+      // Shadow
+      sc.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      sc.beginPath();
+      sc.roundRect(-bw / 2 + 4, -bh / 2 + 7, bw, bh, 11);
+      sc.fill();
+
+      // Handle
+      sc.fillStyle = '#1e293b';
+      sc.strokeStyle = '#09101d';
+      sc.lineWidth = 1.4;
+      sc.beginPath();
+      sc.roundRect(-hw / 2, bh / 2 - 1, hw, hh, 3);
+      sc.fill();
+      sc.stroke();
+
+      // Custom Blade Face Color (Synced with playerProfile.paddle!)
+      const faceGrad = sc.createLinearGradient(-bw / 2, -bh / 2, bw / 2, bh / 2);
+      faceGrad.addColorStop(0, pal.top);
+      faceGrad.addColorStop(0.5, pal.mid);
+      faceGrad.addColorStop(1, pal.bot);
+      sc.fillStyle = faceGrad;
+      sc.beginPath();
+      sc.roundRect(-bw / 2, -bh / 2, bw, bh, 11);
+      sc.fill();
+
+      // Edge Guard
+      sc.strokeStyle = edgeColor;
+      sc.lineWidth = 2.6;
+      sc.beginPath();
+      sc.roundRect(-bw / 2, -bh / 2, bw, bh, 11);
+      sc.stroke();
+
+      // Sweet spot emblem
+      sc.fillStyle = pal.dot || edgeColor;
+      sc.beginPath();
+      sc.arc(0, 0, 2.7, 0, Math.PI * 2);
+      sc.fill();
+
+      paddleSpriteCache.set(key, cv);
+      return cv;
+    }
+
     function drawRealisticPaddleSprite(
       c,
       accentColor,
@@ -44,57 +171,18 @@
       flipVertical = false,
       bladePalette = PROFILE_PRESETS.paddle.carbon
     ) {
-      const bw = PADDLE_BLADE_W;
-      const bh = PADDLE_BLADE_H;
-      const hw = PADDLE_HANDLE_W;
-      const hh = PADDLE_HANDLE_H;
-
-      c.save();
-      if (flipVertical) c.scale(1, -1);
-
-      // Shadow
-      c.save();
-      c.translate(4, 7);
-      c.fillStyle = 'rgba(0, 0, 0, 0.28)';
-      c.beginPath();
-      c.roundRect(-bw / 2, -bh / 2, bw, bh, 11);
-      c.fill();
-      c.restore();
-
-      // Handle
-      c.fillStyle = '#1e293b';
-      c.strokeStyle = '#09101d';
-      c.lineWidth = 1.4;
-      c.beginPath();
-      c.roundRect(-hw / 2, bh / 2 - 1, hw, hh, 3);
-      c.fill();
-      c.stroke();
-
-      // Custom Blade Face Color (Synced with playerProfile.paddle!)
       const pal = bladePalette || PROFILE_PRESETS.paddle.carbon;
-      const faceGrad = c.createLinearGradient(-bw / 2, -bh / 2, bw / 2, bh / 2);
-      faceGrad.addColorStop(0, pal.top);
-      faceGrad.addColorStop(0.5, pal.mid);
-      faceGrad.addColorStop(1, pal.bot);
-      c.fillStyle = faceGrad;
-      c.beginPath();
-      c.roundRect(-bw / 2, -bh / 2, bw, bh, 11);
-      c.fill();
+      const edgeColor = isHitFlash ? '#ffffff' : accentColor;
+      const sprite = getPaddleSprite(edgeColor, pal, getSpriteDpr());
 
-      // Edge Guard
-      c.strokeStyle = isHitFlash ? '#ffffff' : accentColor;
-      c.lineWidth = 2.6;
-      c.beginPath();
-      c.roundRect(-bw / 2, -bh / 2, bw, bh, 11);
-      c.stroke();
-
-      // Sweet spot emblem
-      c.fillStyle = pal.dot || accentColor;
-      c.beginPath();
-      c.arc(0, 0, 2.7, 0, Math.PI * 2);
-      c.fill();
-
-      c.restore();
+      if (flipVertical) {
+        c.save();
+        c.scale(1, -1);
+        c.drawImage(sprite, -PADDLE_ORIGIN_X, -PADDLE_ORIGIN_Y, PADDLE_SPRITE_W, PADDLE_SPRITE_H);
+        c.restore();
+      } else {
+        c.drawImage(sprite, -PADDLE_ORIGIN_X, -PADDLE_ORIGIN_Y, PADDLE_SPRITE_W, PADDLE_SPRITE_H);
+      }
     }
 
     function drawHeadgear(c, headgear, isPlayer, visorColor) {
@@ -351,6 +439,32 @@
       },
     };
 
+    const REST_KEYFRAME_FH = {
+      armX: READY_POSE.armX,
+      armY: READY_POSE.armY,
+      elbowX: READY_POSE.elbowX,
+      elbowY: READY_POSE.elbowY,
+      paddleRot: READY_POSE.paddleRot,
+      sx: READY_POSE.paddleScaleX,
+      sy: READY_POSE.paddleScaleY,
+      torso: READY_POSE.torsoRot,
+      bf: READY_POSE.bodyForward,
+      bs: READY_POSE.bodyScale,
+    };
+
+    const REST_KEYFRAME_BH = {
+      armX: READY_POSE_BACKHAND.armX,
+      armY: READY_POSE_BACKHAND.armY,
+      elbowX: READY_POSE_BACKHAND.elbowX,
+      elbowY: READY_POSE_BACKHAND.elbowY,
+      paddleRot: READY_POSE_BACKHAND.paddleRot,
+      sx: READY_POSE_BACKHAND.paddleScaleX,
+      sy: READY_POSE_BACKHAND.paddleScaleY,
+      torso: READY_POSE_BACKHAND.torsoRot,
+      bf: READY_POSE_BACKHAND.bodyForward,
+      bs: READY_POSE_BACKHAND.bodyScale,
+    };
+
     const _poseScratch = { ...READY_POSE };
 
     function computeSwingPose(swingType, progress, out = _poseScratch, swingSide = 'forehand') {
@@ -358,7 +472,6 @@
       const isBackhand = swingSide === 'backhand';
       const table = isBackhand ? SWING_PROFILES_BACKHAND : SWING_PROFILES;
       const prof = table[swingType] || table.drive;
-      const restPose = isBackhand ? READY_POSE_BACKHAND : READY_POSE;
 
       let a;
       let b;
@@ -377,18 +490,7 @@
         u = swingType === 'lob' ? Math.sin(raw * Math.PI * 0.5) : 1 - (1 - raw) * (1 - raw);
       } else {
         a = prof.follow;
-        b = {
-          armX: restPose.armX,
-          armY: restPose.armY,
-          elbowX: restPose.elbowX,
-          elbowY: restPose.elbowY,
-          paddleRot: restPose.paddleRot,
-          sx: restPose.paddleScaleX,
-          sy: restPose.paddleScaleY,
-          torso: restPose.torsoRot,
-          bf: restPose.bodyForward,
-          bs: restPose.bodyScale,
-        };
+        b = isBackhand ? REST_KEYFRAME_BH : REST_KEYFRAME_FH;
         const raw = (p - prof.tFollow) / Math.max(0.001, 1 - prof.tFollow);
         u = raw * raw * (3 - 2 * raw);
       }
@@ -539,6 +641,49 @@
       return out;
     }
 
+    // Hoisted helper (zero per-frame closure allocation in drawAthleteCharacter!)
+    function drawArmAndPaddle(
+      c,
+      pose,
+      facing,
+      rightSide,
+      bodyOffsetY,
+      skinColor,
+      paddleAccent,
+      paddlePalette,
+      isPlayer,
+      isPreview,
+      charTilt,
+      isHitFlash
+    ) {
+      const armX = rightSide * pose.armX;
+      const armY = bodyOffsetY + facing * pose.armY;
+      const elbowX = rightSide * pose.elbowX;
+      const elbowY = bodyOffsetY + facing * pose.elbowY;
+      const shoulderX = rightSide * 16;
+      const shoulderY = bodyOffsetY + facing * 2;
+
+      c.strokeStyle = skinColor;
+      c.lineWidth = 6.4;
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.beginPath();
+      c.moveTo(shoulderX, shoulderY);
+      c.lineTo(elbowX, elbowY);
+      c.lineTo(armX, armY);
+      c.stroke();
+
+      c.save();
+      c.translate(armX, armY);
+      const rotSwing = facing * rightSide * pose.paddleRot;
+      c.rotate((isPreview ? 0 : charTilt) + rotSwing);
+      if (pose.paddleScaleX !== 1 || pose.paddleScaleY !== 1) {
+        c.scale(pose.paddleScaleX, pose.paddleScaleY);
+      }
+      drawRealisticPaddleSprite(c, paddleAccent, isHitFlash, !isPlayer, paddlePalette);
+      c.restore();
+    }
+
     function drawAthleteCharacter(char, options, targetCtx = ctx, isPreview = false) {
       const c = targetCtx;
       const {
@@ -613,7 +758,7 @@
             c.strokeStyle = highOpp ? '#fb923c' : paddleAccent;
             c.globalAlpha = 0.82;
             c.lineWidth = highOpp ? 2.8 : 2.2;
-            c.setLineDash([5, 4]);
+            c.setLineDash(DASH_5_4);
             c.beginPath();
             c.ellipse(char.x, char.y - 10, 62, 54, 0, 0, Math.PI * 2);
             c.stroke();
@@ -721,7 +866,8 @@
           c.save();
           c.translate(char.x, char.y);
 
-          c.fillStyle = `rgba(253, 224, 71, ${0.26 * auraP})`;
+          c.fillStyle = '#fde047';
+          c.globalAlpha = 0.26 * auraP;
           c.beginPath();
           c.arc(0, 0, 38 * pulse, 0, Math.PI * 2);
           c.fill();
@@ -745,13 +891,16 @@
           c.globalAlpha = auraP * 0.85;
           c.lineWidth = 2.4;
           c.lineCap = 'round';
+          const rayOut = 42 + auraP * 10;
+          c.beginPath();
           for (let k = 0; k < 6; k++) {
             const a = (k * Math.PI) / 3;
-            c.beginPath();
-            c.moveTo(Math.cos(a) * 26, Math.sin(a) * 26);
-            c.lineTo(Math.cos(a) * (42 + auraP * 10), Math.sin(a) * (42 + auraP * 10));
-            c.stroke();
+            const ca = Math.cos(a);
+            const sa = Math.sin(a);
+            c.moveTo(ca * 26, sa * 26);
+            c.lineTo(ca * rayOut, sa * rayOut);
           }
+          c.stroke();
           c.restore();
         }
 
@@ -917,11 +1066,22 @@
       const bodyOffsetY = facing * pose.bodyForward;
       const bodyScale = pose.bodyScale;
 
-      // 3. Body Drop Shadow (stays grounded while character crouches/leaps!)
-      c.fillStyle = 'rgba(0, 0, 0, 0.3)';
-      c.beginPath();
-      c.ellipse(4, 7 + bodyOffsetY * 0.35, 22, 14, 0, 0, Math.PI * 2);
-      c.fill();
+      // 3. Body Drop Shadow (cached standard shadow sprite — stays grounded while crouching/leaping!)
+      const bodyShadowY = 7 + bodyOffsetY * 0.35;
+      if (courtCache) {
+        c.drawImage(
+          courtCache.getBodyShadowSprite(getSpriteDpr()),
+          4 - 28,
+          bodyShadowY - 20,
+          56,
+          40
+        );
+      } else {
+        c.fillStyle = 'rgba(0, 0, 0, 0.3)';
+        c.beginPath();
+        c.ellipse(4, bodyShadowY, 22, 14, 0, 0, Math.PI * 2);
+        c.fill();
+      }
 
       // 4. Animated Running Feet / Sneakers
       const stride = isPreview ? 0 : Math.sin(char.walkPhase) * 6.5;
@@ -930,52 +1090,29 @@
       c.lineWidth = 1.4;
       c.beginPath();
       c.ellipse(-9, stride * facing, 5.5, 8.5, 0, 0, Math.PI * 2);
-      c.fill();
-      c.stroke();
-      c.beginPath();
+      c.moveTo(14.5, -stride * facing);
       c.ellipse(9, -stride * facing, 5.5, 8.5, 0, 0, Math.PI * 2);
       c.fill();
       c.stroke();
 
-      // Helper to render right-handed 2-segment arm + 3D scaled/rotated paddle (forehand right wing OR cross-body backhand!)
-      const drawArmAndPaddle = () => {
-        const armX = rightSide * pose.armX;
-        const armY = bodyOffsetY + facing * pose.armY;
-        const elbowX = rightSide * pose.elbowX;
-        const elbowY = bodyOffsetY + facing * pose.elbowY;
-        const shoulderX = rightSide * 16;
-        const shoulderY = bodyOffsetY + facing * 2;
-
-        c.strokeStyle = skinColor;
-        c.lineWidth = 6.4;
-        c.lineCap = 'round';
-        c.lineJoin = 'round';
-        c.beginPath();
-        c.moveTo(shoulderX, shoulderY);
-        c.lineTo(elbowX, elbowY);
-        c.lineTo(armX, armY);
-        c.stroke();
-
-        c.save();
-        c.translate(armX, armY);
-        const rotSwing = facing * rightSide * pose.paddleRot;
-        c.rotate((isPreview ? 0 : char.tilt) + rotSwing);
-        if (pose.paddleScaleX !== 1 || pose.paddleScaleY !== 1) {
-          c.scale(pose.paddleScaleX, pose.paddleScaleY);
-        }
-        drawRealisticPaddleSprite(
-          c,
-          paddleAccent,
-          !isPreview && char.hitFlash > 0.1,
-          !isPlayer,
-          paddlePalette
-        );
-        c.restore();
-      };
+      const isHitFlash = !isPreview && char.hitFlash > 0.1;
 
       // 5. Paddle Arm & Paddle (underneath torso for groundstrokes; drawn OVER torso/head when raised overhead on Smash/Lob!)
       if (!pose.overHead) {
-        drawArmAndPaddle();
+        drawArmAndPaddle(
+          c,
+          pose,
+          facing,
+          rightSide,
+          bodyOffsetY,
+          skinColor,
+          paddleAccent,
+          paddlePalette,
+          isPlayer,
+          isPreview,
+          char.tilt,
+          isHitFlash
+        );
       }
 
       // 6. Torso / Shoulders + Head + Custom Hair/Cap/Headband
@@ -1007,7 +1144,20 @@
       c.restore();
 
       if (pose.overHead) {
-        drawArmAndPaddle();
+        drawArmAndPaddle(
+          c,
+          pose,
+          facing,
+          rightSide,
+          bodyOffsetY,
+          skinColor,
+          paddleAccent,
+          paddlePalette,
+          isPlayer,
+          isPreview,
+          char.tilt,
+          isHitFlash
+        );
       }
 
       // 7. Visual Sweat Droplets when Tired (< 24% Stamina)
@@ -1016,6 +1166,7 @@
         c.fillStyle = '#7dd3fc';
         c.beginPath();
         c.arc(-16, -10 + dropY * 0.5, 2.4, 0, Math.PI * 2);
+        c.moveTo(19.1, -6 + (14 - dropY) * 0.5);
         c.arc(17, -6 + (14 - dropY) * 0.5, 2.1, 0, Math.PI * 2);
         c.fill();
       }
@@ -1027,7 +1178,18 @@
         : '800 9.5px "Segoe UI", system-ui, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      const pillW = Math.max(isPlayer ? 38 : 32, c.measureText(tagText).width + (isPlayer ? 14 : 12));
+      const nameKey = (isPlayer ? '1:' : '0:') + tagText;
+      let textW = nameWidthCache[nameKey];
+      if (textW === undefined) {
+        if (nameWidthCacheCount >= 32) {
+          for (const k in nameWidthCache) delete nameWidthCache[k];
+          nameWidthCacheCount = 0;
+        }
+        textW = c.measureText(tagText).width;
+        nameWidthCache[nameKey] = textW;
+        nameWidthCacheCount += 1;
+      }
+      const pillW = Math.max(isPlayer ? 38 : 32, textW + (isPlayer ? 14 : 12));
       const pillH = isPlayer ? 16 : 15;
       const pillX =
         isPlayer && isPreview
@@ -1070,23 +1232,23 @@
       const pSkill = SKILLS[activeSkillId] || SKILLS.drive;
       const displayName = (safeProf.name || (isBottomSide ? 'Bạn' : 'Khách')).trim() || 'Bạn';
 
-      return {
-        isPlayer: isBottomSide,
-        jerseyColor: jersey.fill,
-        jerseyStroke: jersey.stroke,
-        jerseyStripe: jersey.stripe,
-        skinColor: skin,
-        headgear: safeProf.headgear || 'white_cap',
-        visorColor: isBottomSide ? '#e5ff5c' : '#fb7185',
-        paddleAccent:
-          char && char.swingTimer > 0 && char.swingType === 'counter'
-            ? '#fde047'
-            : char && (char.swingTimer > 0 || char.charging)
-              ? pSkill.color
-              : paddlePal.mid,
-        paddlePalette: paddlePal,
-        tagText: displayName,
-      };
+      const out = isBottomSide ? _optBottom : _optTop;
+      out.isPlayer = isBottomSide;
+      out.jerseyColor = jersey.fill;
+      out.jerseyStroke = jersey.stroke;
+      out.jerseyStripe = jersey.stripe;
+      out.skinColor = skin;
+      out.headgear = safeProf.headgear || 'white_cap';
+      out.visorColor = isBottomSide ? '#e5ff5c' : '#fb7185';
+      out.paddleAccent =
+        char && char.swingTimer > 0 && char.swingType === 'counter'
+          ? '#fde047'
+          : char && (char.swingTimer > 0 || char.charging)
+            ? pSkill.color
+            : paddlePal.mid;
+      out.paddlePalette = paddlePal;
+      out.tagText = displayName;
+      return out;
     }
 
     function getPlayerRenderOptions() {
@@ -1115,13 +1277,60 @@
 
       previewCtx.translate(w * 0.48, h * 0.52);
       previewCtx.scale(1.18, 1.18);
-      drawAthleteCharacter(
-        { x: 0, y: 0, stamina: 100, walkPhase: 0, handSide: 1, tilt: 0, swingTimer: 0, hitFlash: 0 },
-        getPlayerRenderOptions(),
-        previewCtx,
-        true
-      );
+      drawAthleteCharacter(PREVIEW_CHAR, getPlayerRenderOptions(), previewCtx, true);
       previewCtx.restore();
+    }
+
+    // Compute smooth per-vertex normals for ribbon trails (Spin, Lob, Slice) in-place (zero GC)
+    function computeTrailNormals(n) {
+      for (let i = 0; i < n; i++) {
+        const prevIdx = i > 0 ? i - 1 : 0;
+        const nextIdx = i < n - 1 ? i + 1 : n - 1;
+        const dx = _trailX[nextIdx] - _trailX[prevIdx];
+        const dy = _trailY[nextIdx] - _trailY[prevIdx];
+        const len = Math.hypot(dx, dy) || 1;
+        _trailNX[i] = -dy / len;
+        _trailNY[i] = dx / len;
+      }
+    }
+
+    // Stroke a continuous polyline in tapered bands -> 5x-7x fewer GPU draw calls, smooth joins!
+    function strokeBandedTrail(xs, ys, n, bands, color, alphaMult, widthMult, minWidth) {
+      ctx.strokeStyle = color;
+      const last = n - 1;
+      for (let band = 0; band < bands; band++) {
+        const i0 = Math.floor((band * last) / bands);
+        const i1 = Math.floor(((band + 1) * last) / bands);
+        if (i1 <= i0) continue;
+        const ratio = (i0 + i1) / (2 * last);
+        ctx.globalAlpha = ratio * alphaMult;
+        ctx.lineWidth = Math.max(minWidth, BALL_RADIUS * _trailScale[i1] * ratio * widthMult);
+        ctx.beginPath();
+        ctx.moveTo(xs[i0], ys[i0]);
+        for (let i = i0 + 1; i <= i1; i++) {
+          ctx.lineTo(xs[i], ys[i]);
+        }
+        ctx.stroke();
+      }
+    }
+
+    function strokeBandedLinear(xs, ys, n, bands, color, alphaMult, baseWidth, widthSlope) {
+      ctx.strokeStyle = color;
+      const last = n - 1;
+      for (let band = 0; band < bands; band++) {
+        const i0 = Math.floor((band * last) / bands);
+        const i1 = Math.floor(((band + 1) * last) / bands);
+        if (i1 <= i0) continue;
+        const ratio = (i0 + i1) / (2 * last);
+        ctx.globalAlpha = ratio * alphaMult;
+        ctx.lineWidth = baseWidth + ratio * widthSlope;
+        ctx.beginPath();
+        ctx.moveTo(xs[i0], ys[i0]);
+        for (let i = i0 + 1; i <= i1; i++) {
+          ctx.lineTo(xs[i], ys[i]);
+        }
+        ctx.stroke();
+      }
     }
 
     function drawBallAndShadow() {
@@ -1134,7 +1343,9 @@
       const isSpinBall = shot === 'spin';
       const isSliceBall = shot === 'slice';
       const isDinkBall = shot === 'dink';
+      const dpr = getSpriteDpr();
 
+      const isCompactLandscape = Boolean(camera && camera.isLandscape);
       const bx = viewX(b.x);
       const by = viewY(b.y);
       const visualZ = Math.min(b.z, isLobBall ? 340 : 270);
@@ -1146,259 +1357,264 @@
       const shadowX = bx + visualZ * (isLobBall ? 0.2 : 0.16);
       const shadowY = by + visualZ * (isLobBall ? 0.14 : 0.12);
       const heightNorm = Math.min(1, visualZ / (isLobBall ? 280 : 220));
-      const shadowRx = BALL_RADIUS * (1.05 + heightNorm * (isLobBall ? 1.15 : 0.72));
-      const shadowRy = BALL_RADIUS * (0.76 + heightNorm * (isLobBall ? 0.82 : 0.52));
-      const shadowAlpha = Math.max(0.05, 0.48 * Math.pow(1 - heightNorm * 0.82, 1.3));
+      const proximity = 1 - heightNorm; // 1.0 right on court surface -> 0.0 at peak apex
+
+      // Height-responsive shadow scaling:
+      // - Outer penumbra widens & softens as ball rises
+      // - Inner umbra contracts & sharpens tightly as ball approaches the court for 1-bounce timing
+      const penumbraScale = isCompactLandscape
+        ? 1.18 + heightNorm * (isLobBall ? 1.48 : 1.08)
+        : 1.14 + heightNorm * (isLobBall ? 1.32 : 0.92);
+      const shadowRx = BALL_RADIUS * penumbraScale;
+      const shadowRy = BALL_RADIUS * (0.76 + heightNorm * (isLobBall ? 1.0 : 0.68));
+      const coreScale = 0.88 + heightNorm * (isLobBall ? 0.45 : 0.28);
+      const coreRx = BALL_RADIUS * coreScale;
+      const coreRy = BALL_RADIUS * (0.62 + heightNorm * (isLobBall ? 0.3 : 0.18));
+
+      const penumbraAlpha = Math.max(
+        isCompactLandscape ? 0.14 : 0.07,
+        (isCompactLandscape ? 0.38 : 0.3) * Math.pow(0.28 + proximity * 0.72, 1.25)
+      );
+      const coreAlpha = Math.max(
+        isCompactLandscape ? 0.22 : 0.12,
+        (isCompactLandscape ? 0.68 : 0.56) * Math.pow(0.22 + proximity * 0.78, 1.35)
+      );
+      const rimAlpha = Math.max(
+        isCompactLandscape ? 0.16 : 0.08,
+        (isCompactLandscape ? 0.42 : 0.24) * proximity
+      );
 
       ctx.save();
-      ctx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha * 0.42})`;
-      ctx.beginPath();
-      ctx.ellipse(shadowX, shadowY, shadowRx * 1.32, shadowRy * 1.32, 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (courtCache) {
+        // 1. Soft outer penumbra shadow (cached GPU sprite blit — zero string parse, zero path tessellation!)
+        ctx.globalAlpha = penumbraAlpha;
+        ctx.drawImage(
+          courtCache.getBallShadowPenumbra(dpr),
+          shadowX - shadowRx,
+          shadowY - shadowRy,
+          shadowRx * 2,
+          shadowRy * 2
+        );
 
-      ctx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha})`;
-      ctx.beginPath();
-      ctx.ellipse(shadowX, shadowY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
-      ctx.fill();
+        // 2. Crisp inner umbra core (darkest & tightest right before bounce!)
+        ctx.globalAlpha = coreAlpha;
+        ctx.drawImage(
+          courtCache.getBallShadowUmbra(dpr),
+          shadowX - coreRx,
+          shadowY - coreRy,
+          coreRx * 2,
+          coreRy * 2
+        );
+      } else {
+        ctx.fillStyle = '#000000';
+        ctx.globalAlpha = penumbraAlpha;
+        ctx.beginPath();
+        ctx.ellipse(shadowX, shadowY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+        ctx.fill();
 
-      if (b.z > 10) {
-        const stemColor = isLobBall
-          ? 'rgba(52, 211, 153, 0.72)'
-          : zone === 'high' || isSmashBall
-            ? 'rgba(251, 146, 60, 0.72)'
-            : zone === 'low' || isDinkBall
-              ? 'rgba(56, 189, 248, 0.55)'
-              : 'rgba(229, 255, 92, 0.45)';
+        ctx.fillStyle = '#040a12';
+        ctx.globalAlpha = coreAlpha;
+        ctx.beginPath();
+        ctx.ellipse(shadowX, shadowY, coreRx, coreRy, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 3. Subtle contrast rim around shadow so it stays legible on both blue court & dark Kitchen
+      ctx.globalAlpha = rimAlpha;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = isCompactLandscape ? 1.5 : 1.1;
+      ctx.beginPath();
+      ctx.ellipse(shadowX, shadowY, coreRx * 1.06, coreRy * 1.06, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      // 4. Ground-contact ring & vertical altitude drop-stem for effortless 1-bounce depth reading
+      if (b.z > 8) {
+        const isIncomingLocal = b.phase === (mirrored ? 'to_opponent' : 'to_player');
+        const hasOneBounce = state.mode === 'playing' && isIncomingLocal && b.bounces === 1;
+        const stemColor = hasOneBounce
+          ? 'rgba(251, 191, 36, 0.92)'
+          : isLobBall
+            ? isCompactLandscape
+              ? 'rgba(52, 211, 153, 0.9)'
+              : 'rgba(52, 211, 153, 0.74)'
+            : zone === 'high' || isSmashBall
+              ? isCompactLandscape
+                ? 'rgba(251, 146, 60, 0.9)'
+                : 'rgba(251, 146, 60, 0.74)'
+              : zone === 'low' || isDinkBall
+                ? isCompactLandscape
+                  ? 'rgba(56, 189, 248, 0.82)'
+                  : 'rgba(56, 189, 248, 0.6)'
+                : isCompactLandscape
+                  ? 'rgba(229, 255, 92, 0.78)'
+                  : 'rgba(229, 255, 92, 0.52)';
+
+        // Vertical drop-line connecting exact court spot (bx, by) to airborne ball
         ctx.strokeStyle = stemColor;
-        ctx.lineWidth = isLobBall || zone === 'high' ? 2.1 : 1.5;
-        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = isCompactLandscape
+          ? isLobBall || zone === 'high' || hasOneBounce
+            ? 2.8
+            : 2.2
+          : isLobBall || zone === 'high'
+            ? 2.1
+            : 1.5;
+        ctx.setLineDash(DASH_4_3);
         ctx.beginPath();
         ctx.moveTo(bx, by);
         ctx.lineTo(drawX, drawY + r * 0.75);
         ctx.stroke();
-        ctx.setLineDash([]);
+        ctx.setLineDash(DASH_EMPTY);
 
-        ctx.strokeStyle = stemColor;
-        ctx.lineWidth = 1.6;
+        // Height-shrinking ground target ring: tightens smoothly onto (bx, by) as ball drops to bounce!
+        const groundRingR =
+          (isCompactLandscape ? 5.6 : 4.8) + heightNorm * (isCompactLandscape ? 12.5 : 9.5);
+        ctx.lineWidth = isCompactLandscape ? (hasOneBounce ? 2.8 : 2.3) : 1.7;
         ctx.beginPath();
-        ctx.arc(bx, by, 5.5, 0, Math.PI * 2);
+        ctx.arc(bx, by, groundRingR, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Crisp center dot marking exact vertical projection on court floor
+        ctx.fillStyle = stemColor;
+        ctx.beginPath();
+        ctx.arc(bx, by, isCompactLandscape ? 2.8 : 2.2, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
 
-      // Skill-specific ball trails (zero shadowBlur -> silky 60FPS on mobile!)
-      if (b.trail.length > 2) {
-        const pts = [];
-        for (let i = 0; i < b.trail.length; i++) {
+      // Skill-specific ball trails (zero-GC typed buffers + banded polyline batching -> silky 60FPS!)
+      const rawTrailLen = b.trail.length;
+      if (rawTrailLen > 2) {
+        let n = 0;
+        const maxCopy = MAX_TRAIL_BUF - 1;
+        for (let i = 0; i < rawTrailLen && n < maxCopy; i++) {
           const pt = b.trail[i];
           if (pt.phase !== b.phase) continue;
           const ptLob = pt.type === 'lob';
           const vzClamped = Math.min(pt.z, ptLob ? 340 : 270);
-          const tScale = 1 + vzClamped * (ptLob ? 0.0086 : 0.0064);
-          const tx = viewX(pt.x);
-          const ty = viewY(pt.y);
-          const tDrawY = Math.max(16, ty - vzClamped * (ptLob ? 0.48 : 0.42));
-          pts.push({ x: tx, y: tDrawY, scale: tScale, type: pt.type });
+          _trailX[n] = viewX(pt.x);
+          _trailY[n] = Math.max(16, viewY(pt.y) - vzClamped * (ptLob ? 0.48 : 0.42));
+          _trailScale[n] = 1 + vzClamped * (ptLob ? 0.0086 : 0.0064);
+          n += 1;
         }
-        pts.push({ x: drawX, y: drawY, scale, type: shot });
+        _trailX[n] = drawX;
+        _trailY[n] = drawY;
+        _trailScale[n] = scale;
+        n += 1;
 
-        const n = pts.length;
         if (n >= 2) {
+          const bands = Math.min(4, n - 1);
+          const last = n - 1;
           ctx.save();
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
 
           if (isSmashBall) {
-            for (let i = 1; i < n; i++) {
-              const p0 = pts[i - 1];
-              const p1 = pts[i];
-              const ratio = i / (n - 1);
-              const flicker = Math.sin(i * 1.9 + state.time * 38) * 3.4 * (1 - ratio * 0.65);
+            const tFlick = state.time * 38;
+            for (let i = 0; i < n; i++) {
+              const ratio = i / last;
+              const flicker = i < last ? Math.sin(i * 1.9 + tFlick) * 3.4 * (1 - ratio * 0.65) : 0;
+              _strandAX[i] = _trailX[i] + flicker;
+              _strandBX[i] = _trailX[i] + flicker * 0.5;
+            }
+            strokeBandedTrail(_strandAX, _trailY, n, bands, '#ef4444', 0.48, 2.1, 2);
+            strokeBandedTrail(_strandBX, _trailY, n, bands, '#fb923c', 0.72, 1.32, 1.5);
 
-              ctx.globalAlpha = ratio * 0.48;
-              ctx.strokeStyle = '#ef4444';
-              ctx.lineWidth = Math.max(2, BALL_RADIUS * p1.scale * ratio * 2.1);
+            // Bright yellow hot core (starts past 25% of trail)
+            ctx.strokeStyle = '#fde047';
+            for (let band = 0; band < bands; band++) {
+              const i0 = Math.floor((band * last) / bands);
+              const i1 = Math.floor(((band + 1) * last) / bands);
+              if (i1 <= i0) continue;
+              const ratio = (i0 + i1) / (2 * last);
+              if (ratio <= 0.22) continue;
+              ctx.globalAlpha = ratio * 0.85;
+              ctx.lineWidth = Math.max(1, BALL_RADIUS * _trailScale[i1] * ratio * 0.56);
               ctx.beginPath();
-              ctx.moveTo(p0.x + flicker, p0.y);
-              ctx.lineTo(p1.x, p1.y);
+              ctx.moveTo(_trailX[i0], _trailY[i0]);
+              for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(_trailX[i], _trailY[i]);
               ctx.stroke();
-
-              ctx.globalAlpha = ratio * 0.72;
-              ctx.strokeStyle = '#fb923c';
-              ctx.lineWidth = Math.max(1.5, BALL_RADIUS * p1.scale * ratio * 1.32);
-              ctx.beginPath();
-              ctx.moveTo(p0.x + flicker * 0.5, p0.y);
-              ctx.lineTo(p1.x, p1.y);
-              ctx.stroke();
-
-              if (ratio > 0.25) {
-                ctx.globalAlpha = ratio * 0.85;
-                ctx.strokeStyle = '#fde047';
-                ctx.lineWidth = Math.max(1, BALL_RADIUS * p1.scale * ratio * 0.56);
-                ctx.beginPath();
-                ctx.moveTo(p0.x, p0.y);
-                ctx.lineTo(p1.x, p1.y);
-                ctx.stroke();
-              }
             }
           } else if (isSpinBall) {
-            for (let i = 1; i < n; i++) {
-              const ratio = i / (n - 1);
-              ctx.globalAlpha = ratio * 0.22;
-              ctx.strokeStyle = '#c084fc';
-              ctx.lineWidth = Math.max(2, BALL_RADIUS * pts[i].scale * ratio * 1.2);
-              ctx.beginPath();
-              ctx.moveTo(pts[i - 1].x, pts[i - 1].y);
-              ctx.lineTo(pts[i].x, pts[i].y);
-              ctx.stroke();
-            }
-
-            const strandA = [];
-            const strandB = [];
+            computeTrailNormals(n);
+            const tWave = state.time * 22;
             for (let i = 0; i < n; i++) {
-              const prev = pts[Math.max(0, i - 1)];
-              const next = pts[Math.min(n - 1, i + 1)];
-              const dx = next.x - prev.x;
-              const dy = next.y - prev.y;
-              const len = Math.hypot(dx, dy) || 1;
-              const nx = -dy / len;
-              const ny = dx / len;
-              const ratio = i / (n - 1);
-              const wave = Math.sin(i * 0.92 - state.time * 22) * (4.5 + 8.5 * ratio);
-              strandA.push({ x: pts[i].x + nx * wave, y: pts[i].y + ny * wave });
-              strandB.push({ x: pts[i].x - nx * wave, y: pts[i].y - ny * wave });
+              const ratio = i / last;
+              const wave = Math.sin(i * 0.92 - tWave) * (4.5 + 8.5 * ratio);
+              const ox = _trailNX[i] * wave;
+              const oy = _trailNY[i] * wave;
+              _strandAX[i] = _trailX[i] + ox;
+              _strandAY[i] = _trailY[i] + oy;
+              _strandBX[i] = _trailX[i] - ox;
+              _strandBY[i] = _trailY[i] - oy;
             }
-
-            for (let i = 1; i < n; i++) {
-              const ratio = i / (n - 1);
-              ctx.globalAlpha = ratio * 0.88;
-              ctx.strokeStyle = '#c084fc';
-              ctx.lineWidth = 1.4 + ratio * 2.2;
-              ctx.beginPath();
-              ctx.moveTo(strandA[i - 1].x, strandA[i - 1].y);
-              ctx.lineTo(strandA[i].x, strandA[i].y);
-              ctx.stroke();
-
-              ctx.globalAlpha = ratio * 0.78;
-              ctx.strokeStyle = '#f0abfc';
-              ctx.lineWidth = 1.1 + ratio * 1.8;
-              ctx.beginPath();
-              ctx.moveTo(strandB[i - 1].x, strandB[i - 1].y);
-              ctx.lineTo(strandB[i].x, strandB[i].y);
-              ctx.stroke();
-            }
+            strokeBandedTrail(_trailX, _trailY, n, bands, '#c084fc', 0.22, 1.2, 2);
+            strokeBandedLinear(_strandAX, _strandAY, n, bands, '#c084fc', 0.88, 1.4, 2.2);
+            strokeBandedLinear(_strandBX, _strandBY, n, bands, '#f0abfc', 0.78, 1.1, 1.8);
           } else if (isLobBall) {
-            const rainbow = ['#34d399', '#38bdf8', '#a78bfa', '#f472b6', '#fde047'];
-            for (let i = 1; i < n; i++) {
-              const p0 = pts[i - 1];
-              const p1 = pts[i];
-              const ratio = i / (n - 1);
-              const dx = p1.x - p0.x;
-              const dy = p1.y - p0.y;
-              const len = Math.hypot(dx, dy) || 1;
-              const nx = -dy / len;
-              const ny = dx / len;
+            computeTrailNormals(n);
+            strokeBandedTrail(_trailX, _trailY, n, bands, '#34d399', 0.34, 1.75, 3);
 
-              ctx.globalAlpha = ratio * 0.34;
-              ctx.strokeStyle = '#34d399';
-              ctx.lineWidth = Math.max(3, BALL_RADIUS * p1.scale * ratio * 1.75);
-              ctx.beginPath();
-              ctx.moveTo(p0.x, p0.y);
-              ctx.lineTo(p1.x, p1.y);
-              ctx.stroke();
-
-              const bandStep = (2.1 + p1.scale * 1.35) * ratio;
-              for (let k = 0; k < rainbow.length; k++) {
-                const offset = (k - 2) * bandStep;
-                ctx.globalAlpha = ratio * (k === 0 ? 0.75 : 0.48);
-                ctx.strokeStyle = rainbow[k];
-                ctx.lineWidth = 1.5 + ratio * 1.2;
+            const lobBands = Math.min(3, last);
+            for (let k = 0; k < LOB_RAINBOW.length; k++) {
+              const kOff = k - 2;
+              const alphaK = k === 0 ? 0.75 : 0.48;
+              ctx.strokeStyle = LOB_RAINBOW[k];
+              for (let band = 0; band < lobBands; band++) {
+                const i0 = Math.floor((band * last) / lobBands);
+                const i1 = Math.floor(((band + 1) * last) / lobBands);
+                if (i1 <= i0) continue;
+                const midRatio = (i0 + i1) / (2 * last);
+                ctx.globalAlpha = midRatio * alphaK;
+                ctx.lineWidth = 1.5 + midRatio * 1.2;
                 ctx.beginPath();
-                ctx.moveTo(p0.x + nx * offset * 0.85, p0.y + ny * offset * 0.85);
-                ctx.lineTo(p1.x + nx * offset, p1.y + ny * offset);
+                for (let i = i0; i <= i1; i++) {
+                  const rI = i / last;
+                  const off = kOff * (2.1 + _trailScale[i] * 1.35) * rI;
+                  const px = _trailX[i] + _trailNX[i] * off;
+                  const py = _trailY[i] + _trailNY[i] * off;
+                  if (i === i0) ctx.moveTo(px, py);
+                  else ctx.lineTo(px, py);
+                }
                 ctx.stroke();
               }
             }
           } else if (isSliceBall) {
-            for (let i = 1; i < n; i++) {
-              const p0 = pts[i - 1];
-              const p1 = pts[i];
-              const ratio = i / (n - 1);
-              const dx = p1.x - p0.x;
-              const dy = p1.y - p0.y;
-              const len = Math.hypot(dx, dy) || 1;
-              const nx = -dy / len;
-              const ny = dx / len;
-              const wingOff = BALL_RADIUS * p1.scale * 0.74 * ratio;
-
+            computeTrailNormals(n);
+            for (let i = 0; i < n; i++) {
+              const rI = i / last;
+              const wingOff = BALL_RADIUS * _trailScale[i] * 0.74 * rI;
+              const ox = _trailNX[i] * wingOff;
+              const oy = _trailNY[i] * wingOff;
+              _strandAX[i] = _trailX[i] + ox;
+              _strandAY[i] = _trailY[i] + oy;
+              _strandBX[i] = _trailX[i] - ox;
+              _strandBY[i] = _trailY[i] - oy;
+            }
+            // Batch both pink wing trails together in each band (4 strokes instead of 22!)
+            ctx.strokeStyle = '#f472b6';
+            for (let band = 0; band < bands; band++) {
+              const i0 = Math.floor((band * last) / bands);
+              const i1 = Math.floor(((band + 1) * last) / bands);
+              if (i1 <= i0) continue;
+              const ratio = (i0 + i1) / (2 * last);
               ctx.globalAlpha = ratio * 0.68;
-              ctx.strokeStyle = '#f472b6';
               ctx.lineWidth = 0.8 + ratio * 1.1;
               ctx.beginPath();
-              ctx.moveTo(p0.x + nx * wingOff * 0.85, p0.y + ny * wingOff * 0.85);
-              ctx.lineTo(p1.x + nx * wingOff, p1.y + ny * wingOff);
-              ctx.moveTo(p0.x - nx * wingOff * 0.85, p0.y - ny * wingOff * 0.85);
-              ctx.lineTo(p1.x - nx * wingOff, p1.y - ny * wingOff);
-              ctx.stroke();
-
-              ctx.globalAlpha = ratio * 0.52;
-              ctx.strokeStyle = '#f472b6';
-              ctx.lineWidth = 1.2 + ratio * 3.0;
-              ctx.beginPath();
-              ctx.moveTo(p0.x, p0.y);
-              ctx.lineTo(p1.x, p1.y);
-              ctx.stroke();
-
-              ctx.globalAlpha = ratio * 0.92;
-              ctx.strokeStyle = '#fdf2f8';
-              ctx.lineWidth = 0.7 + ratio * 1.1;
-              ctx.beginPath();
-              ctx.moveTo(p0.x, p0.y);
-              ctx.lineTo(p1.x, p1.y);
+              ctx.moveTo(_strandAX[i0], _strandAY[i0]);
+              for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(_strandAX[i], _strandAY[i]);
+              ctx.moveTo(_strandBX[i0], _strandBY[i0]);
+              for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(_strandBX[i], _strandBY[i]);
               ctx.stroke();
             }
+            strokeBandedLinear(_trailX, _trailY, n, bands, '#f472b6', 0.52, 1.2, 3.0);
+            strokeBandedLinear(_trailX, _trailY, n, bands, '#fdf2f8', 0.92, 0.7, 1.1);
           } else if (isDinkBall) {
-            for (let i = 1; i < n; i++) {
-              const p0 = pts[i - 1];
-              const p1 = pts[i];
-              const ratio = i / (n - 1);
-              ctx.globalAlpha = ratio * 0.34;
-              ctx.strokeStyle = '#38bdf8';
-              ctx.lineWidth = Math.max(1.5, BALL_RADIUS * p1.scale * ratio * 1.25);
-              ctx.beginPath();
-              ctx.moveTo(p0.x, p0.y);
-              ctx.lineTo(p1.x, p1.y);
-              ctx.stroke();
-
-              ctx.globalAlpha = ratio * 0.65;
-              ctx.strokeStyle = '#e0f2fe';
-              ctx.lineWidth = Math.max(0.8, BALL_RADIUS * p1.scale * ratio * 0.36);
-              ctx.beginPath();
-              ctx.moveTo(p0.x, p0.y);
-              ctx.lineTo(p1.x, p1.y);
-              ctx.stroke();
-            }
+            strokeBandedTrail(_trailX, _trailY, n, bands, '#38bdf8', 0.34, 1.25, 1.5);
+            strokeBandedTrail(_trailX, _trailY, n, bands, '#e0f2fe', 0.65, 0.36, 0.8);
           } else {
-            for (let i = 1; i < n; i++) {
-              const p0 = pts[i - 1];
-              const p1 = pts[i];
-              const ratio = i / (n - 1);
-              ctx.globalAlpha = ratio * 0.36;
-              ctx.strokeStyle = '#e5ff5c';
-              ctx.lineWidth = Math.max(2, BALL_RADIUS * p1.scale * ratio * 1.48);
-              ctx.beginPath();
-              ctx.moveTo(p0.x, p0.y);
-              ctx.lineTo(p1.x, p1.y);
-              ctx.stroke();
-
-              ctx.globalAlpha = ratio * 0.78;
-              ctx.strokeStyle = '#f7ffad';
-              ctx.lineWidth = Math.max(1, BALL_RADIUS * p1.scale * ratio * 0.52);
-              ctx.beginPath();
-              ctx.moveTo(p0.x, p0.y);
-              ctx.lineTo(p1.x, p1.y);
-              ctx.stroke();
-            }
+            strokeBandedTrail(_trailX, _trailY, n, bands, '#e5ff5c', 0.36, 1.48, 2);
+            strokeBandedTrail(_trailX, _trailY, n, bands, '#f7ffad', 0.78, 0.52, 1);
           }
           ctx.restore();
         }
@@ -1418,10 +1634,12 @@
         ctx.arc(drawX, drawY, r * 1.32 * flamePulse, 0, Math.PI * 2);
         ctx.fill();
       } else if (isLobBall && b.z > 25 && state.mode === 'playing') {
-        ctx.fillStyle = `rgba(52, 211, 153, ${0.14 + heightNorm * 0.22})`;
+        ctx.fillStyle = '#34d399';
+        ctx.globalAlpha = 0.14 + heightNorm * 0.22;
         ctx.beginPath();
         ctx.arc(drawX, drawY, r * 1.48, 0, Math.PI * 2);
         ctx.fill();
+        ctx.globalAlpha = 1;
       } else if (isDinkBall && state.mode === 'playing') {
         ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
         ctx.lineWidth = 1.8;
@@ -1457,68 +1675,109 @@
         ctx.stroke();
       }
 
-      const ballGrad = ctx.createRadialGradient(
-        drawX - r * 0.32,
-        drawY - r * 0.34,
-        r * 0.12,
-        drawX,
-        drawY,
-        r
-      );
-      if (isSmashBall && state.mode === 'playing') {
-        ballGrad.addColorStop(0, '#fef9c3');
-        ballGrad.addColorStop(0.5, '#fb923c');
-        ballGrad.addColorStop(1, '#dc2626');
+      // Pre-rendered ball base radial-gradient sprite (zero createRadialGradient per frame!)
+      if (courtCache) {
+        const ballVariant =
+          isSmashBall && state.mode === 'playing'
+            ? 'smashBall'
+            : showSmashCue
+              ? 'smashCue'
+              : 'normal';
+        const sprite = courtCache.getBallSprite(ballVariant, dpr);
+        // Sprite radius is 31/32 of half-width -> pad by 32/31 so sphere edge matches exact `r`
+        const padR = r * (32 / 31);
+        ctx.drawImage(sprite, drawX - padR, drawY - padR, padR * 2, padR * 2);
       } else {
-        ballGrad.addColorStop(0, showSmashCue ? '#fff5b8' : '#fcff9e');
-        ballGrad.addColorStop(0.55, showSmashCue ? '#facc15' : '#d9f93b');
-        ballGrad.addColorStop(1, showSmashCue ? '#ea580c' : '#93b80c');
+        const ballGrad = ctx.createRadialGradient(
+          drawX - r * 0.32,
+          drawY - r * 0.34,
+          r * 0.12,
+          drawX,
+          drawY,
+          r
+        );
+        if (isSmashBall && state.mode === 'playing') {
+          ballGrad.addColorStop(0, '#fef9c3');
+          ballGrad.addColorStop(0.5, '#fb923c');
+          ballGrad.addColorStop(1, '#dc2626');
+        } else {
+          ballGrad.addColorStop(0, showSmashCue ? '#fff5b8' : '#fcff9e');
+          ballGrad.addColorStop(0.55, showSmashCue ? '#facc15' : '#d9f93b');
+          ballGrad.addColorStop(1, showSmashCue ? '#ea580c' : '#93b80c');
+        }
+        ctx.fillStyle = ballGrad;
+        ctx.beginPath();
+        ctx.arc(drawX, drawY, r, 0, Math.PI * 2);
+        ctx.fill();
       }
 
-      ctx.fillStyle = ballGrad;
-      ctx.beginPath();
-      ctx.arc(drawX, drawY, r, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Rotating 3D Pickleball Holes
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(drawX, drawY, r - 0.5, 0, Math.PI * 2);
-      ctx.clip();
-
+      // Rotating 3D Pickleball Holes (zero ctx.clip(), zero rgba string alloc, 2 batched fill() calls!)
       const cosX = Math.cos(b.rotX);
       const sinX = Math.sin(b.rotX);
       const cosY = Math.cos(b.rotY);
       const sinY = Math.sin(b.rotY);
+      const rScale = r * 0.85;
+      const holeBase = r * 0.155;
 
-      for (const h of PICKLEBALL_HOLES) {
+      let visCount = 0;
+      let hasRimTier = false;
+      let hasFrontTier = false;
+      for (let i = 0; i < HOLE_COUNT; i++) {
+        const h = PICKLEBALL_HOLES[i];
         const x1 = h.x * cosX - h.z * sinX;
         const z1 = h.x * sinX + h.z * cosX;
         const y2 = h.y * cosY - z1 * sinY;
         const z2 = h.y * sinY + z1 * cosY;
 
         if (z2 > 0.14) {
-          const hx = drawX + x1 * r * 0.85;
-          const hy = drawY + y2 * r * 0.85;
-          const holeRadius = r * 0.155 * Math.pow(z2, 0.55);
+          const hx = drawX + x1 * rScale;
+          const hy = drawY + y2 * rScale;
+          const holeRadius = holeBase * Math.pow(z2, 0.55);
+          const holeRy = holeRadius * (z2 > 0.45 ? z2 : 0.45);
+          const radLen = Math.hypot(x1, y2);
+          const rot = radLen > 1e-5 ? Math.atan2(y2, x1) : 0;
+          const cosR = radLen > 1e-5 ? x1 / radLen : 1;
+          const sinR = radLen > 1e-5 ? y2 / radLen : 0;
+          const tier = z2 >= 0.55 ? 1 : 0;
 
-          ctx.fillStyle = isSmashBall
-            ? `rgba(124, 25, 12, ${0.42 + z2 * 0.35})`
-            : `rgba(42, 62, 12, ${0.45 + z2 * 0.38})`;
-          ctx.beginPath();
-          ctx.ellipse(
-            hx,
-            hy,
-            holeRadius,
-            holeRadius * Math.max(0.45, z2),
-            Math.atan2(y2, x1),
-            0,
-            Math.PI * 2
-          );
-          ctx.fill();
+          _holeX[visCount] = hx;
+          _holeY[visCount] = hy;
+          _holeRx[visCount] = holeRadius;
+          _holeRy[visCount] = holeRy;
+          _holeRot[visCount] = rot;
+          _holeStartX[visCount] = hx + holeRadius * cosR;
+          _holeStartY[visCount] = hy + holeRadius * sinR;
+          _holeTier[visCount] = tier;
+          if (tier === 1) hasFrontTier = true;
+          else hasRimTier = true;
+          visCount += 1;
         }
       }
-      ctx.restore();
+
+      if (visCount > 0) {
+        ctx.fillStyle = isSmashBall ? '#7c190c' : '#2a3e0c';
+        if (hasRimTier) {
+          ctx.globalAlpha = isSmashBall ? 0.54 : 0.57;
+          ctx.beginPath();
+          for (let i = 0; i < visCount; i++) {
+            if (_holeTier[i] !== 0) continue;
+            ctx.moveTo(_holeStartX[i], _holeStartY[i]);
+            ctx.ellipse(_holeX[i], _holeY[i], _holeRx[i], _holeRy[i], _holeRot[i], 0, Math.PI * 2);
+          }
+          ctx.fill();
+        }
+        if (hasFrontTier) {
+          ctx.globalAlpha = isSmashBall ? 0.72 : 0.76;
+          ctx.beginPath();
+          for (let i = 0; i < visCount; i++) {
+            if (_holeTier[i] !== 1) continue;
+            ctx.moveTo(_holeStartX[i], _holeStartY[i]);
+            ctx.ellipse(_holeX[i], _holeY[i], _holeRx[i], _holeRy[i], _holeRot[i], 0, Math.PI * 2);
+          }
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
 
       ctx.strokeStyle = isSmashBall ? 'rgba(254, 240, 138, 0.85)' : 'rgba(55, 78, 12, 0.55)';
       ctx.lineWidth = isSmashBall ? 1.8 : 1.3;

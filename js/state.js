@@ -101,6 +101,8 @@
         gameType: 'duel', // 'duel' | 'wall' | 'online'
         proRules: true,
         showPowerBarUI: Boolean(C.SHOW_POWER_BAR_UI), // false = background power physics only; set true for debug/training bar
+        showMobileDashButton: Boolean(C.SHOW_MOBILE_DASH_BUTTON), // false = hidden on mobile; slide/dash runs via smart joystick gesture
+        autoGestureDash: C.AUTO_GESTURE_DASH_ENABLED !== false,
         difficulty: 'medium',
         mode: 'start', // 'start' | 'serve_ready' | 'playing' | 'point_pause' | 'gameover'
         paused: false,
@@ -129,6 +131,8 @@
         pointPauseTimer: 0,
         screenShake: 0,
         hitStopTimer: 0,
+        visualHitStopTimer: 0,
+        visualHitStopRenderFirst: false,
         counterFlash: 0,
         ballFxTimer: 0,
         netShake: 0,
@@ -162,6 +166,10 @@
           peerFallbackTimer: null,
           sendSeq: 0,
           lastSeq: 0,
+          inputSeq: 0,
+          lastInputSeq: 0,
+          lastSentDx: 0,
+          lastSentDy: 0,
           matchOverSent: false,
           guestProfile: {
             name: 'Khách',
@@ -188,10 +196,20 @@
             ballX: C.CENTER_X,
             ballY: 180,
             ballZ: 65,
+            ballVx: 0,
+            ballVy: 0,
+            ballVz: 0,
+            ballCurveX: 0,
             playerX: C.CENTER_X + 90,
             playerY: C.COURT_BOTTOM - 20,
+            playerVx: 0,
+            playerVy: 0,
             aiX: C.CENTER_X - 90,
             aiY: C.COURT_TOP + 22,
+            aiVx: 0,
+            aiVy: 0,
+            extrapTime: 0,
+            trailTimer: 0,
           },
         },
 

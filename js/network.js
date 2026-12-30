@@ -18,8 +18,9 @@
     callbacks,
   }) {
     const { isOnlineHost, isOnlineGuest, getInvertedGuestVector } = perspective;
-    const { isBallInSwingReach } = rules;
+    const { isBallInSwingReach, getSpeedMultForStamina, clampAthletePosition } = rules;
     const { createEmptyStats } = stateMod;
+    const C = PB.CONSTANTS || {};
 
     const RTC_CONFIG = {
       debug: 0,
@@ -32,6 +33,8 @@
     };
 
     const MAX_UNAVAILABLE_ID_RETRIES = 2;
+    const PING_INTERVAL_MS = 1600;
+    const PING_STALE_MS = 4800;
 
     function safeCall(fn) {
       try {
@@ -69,6 +72,10 @@
       net.transport = null;
       net.sendSeq = 0;
       net.lastSeq = 0;
+      net.inputSeq = 0;
+      net.lastInputSeq = 0;
+      net.lastSentDx = 0;
+      net.lastSentDy = 0;
       net.matchOverSent = false;
       net.guestInput = { dx: 0, dy: 0, bias: 0, autoChase: false, manualHold: false };
       net.pendingSfx = [];
@@ -77,8 +84,13 @@
       net.lastSentInputKey = '';
       net.pingMs = null;
       net.lastPingSentMs = 0;
+      net.lastPongMs = 0;
+      net.pingStale = false;
       net.interp.active = false;
+      net.interp.extrapTime = 0;
+      net.interp.trailTimer = 0;
       if (callbacks.onHostRoomHidden) callbacks.onHostRoomHidden();
+      if (callbacks.updatePingBadge) callbacks.updatePingBadge();
     }
 
     function generateRoomCode() {
@@ -92,8 +104,13 @@
 
     function normalizeRoomCode(raw) {
       if (!raw) return '';
-      const trimmed = String(raw).trim();
-      const roomMatch = trimmed.match(/[?&]room=([A-Za-z0-9_-]{3,16})/i);
+      let trimmed = String(raw).trim();
+      try {
+        if (trimmed.includes('%')) trimmed = decodeURIComponent(trimmed);
+      } catch {
+        // keep original string if malformed percent-encoding
+      }
+      const roomMatch = trimmed.match(/[?&#]room=([A-Za-z0-9_-]{3,16})/i);
       const extracted = roomMatch ? roomMatch[1] : trimmed;
       return extracted.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 12);
     }
@@ -115,9 +132,17 @@
       if (net.transport === 'bc' && net.bc) {
         safeCall(() => net.bc.postMessage({ from: net.role, payload: msg }));
       } else if (net.transport === 'peer') {
-        const targetConn =
-          unreliable && net.stateConn && net.stateConn.open ? net.stateConn : net.conn;
+        const useStateChan = Boolean(unreliable && net.stateConn && net.stateConn.open);
+        const targetConn = useStateChan ? net.stateConn : net.conn;
         if (targetConn && targetConn.open) {
+          // Backpressure guard on unreliable channel: drop single state/input frame instead of queuing stale lag!
+          if (
+            unreliable &&
+            targetConn.dataChannel &&
+            targetConn.dataChannel.bufferedAmount > 16384
+          ) {
+            return;
+          }
           safeCall(() => targetConn.send(msg));
         }
       }
@@ -149,6 +174,24 @@
             char,
             isTopSide: Boolean(ev.top),
           });
+          // Pure visual hit-stop on Guest for finishing Mega Smash / Sweet-Spot Smash (zero physics drift!)
+          if (!ev.mf && ev.hs > 0 && state.mode === 'playing') {
+            const hsSec = Math.min(0.045, Math.max(0.025, ev.hs / 1000));
+            state.visualHitStopTimer = Math.max(state.visualHitStopTimer || 0, hsSec);
+            state.visualHitStopRenderFirst = true;
+          }
+          // Tactile feedback for Online Guest synced with Mega Smash / Sweet-Spot Smash hit-stop
+          if (ev.top && !ev.mf && PB.utils && PB.utils.triggerHaptic) {
+            if (ev.ms) {
+              PB.utils.triggerHaptic([26, 16, 36]);
+            } else if (ev.sk === 'smash' && ev.ss) {
+              PB.utils.triggerHaptic([20, 14, 28]);
+            } else if (ev.sk === 'smash') {
+              PB.utils.triggerHaptic(26);
+            } else if (ev.ss) {
+              PB.utils.triggerHaptic(14);
+            }
+          }
         } else if (ev.t === 'bounce') {
           vfx.spawnBounceSkillFX(
             { x: ev.x, y: ev.y, vx: ev.vx || 0, vy: ev.vy || 0, shotType: ev.sk || 'drive' },
@@ -160,6 +203,9 @@
         } else if (ev.t === 'counter') {
           const char = ev.top ? state.ai : state.player;
           vfx.spawnCounterAuraFX(char, false);
+          if (ev.top && PB.utils && PB.utils.triggerHaptic) {
+            PB.utils.triggerHaptic([12, 16, 16]);
+          }
         } else if (ev.t === 'slash') {
           const char = ev.top ? state.ai : state.player;
           vfx.spawnSliceSlashFX(char, Boolean(ev.top));
@@ -214,7 +260,15 @@
       net.connected = true;
       net.sendSeq = 0;
       net.lastSeq = 0;
+      net.inputSeq = 0;
+      net.lastInputSeq = 0;
+      net.lastSentDx = 0;
+      net.lastSentDy = 0;
       net.matchOverSent = false;
+      net.pingMs = null;
+      net.lastPingSentMs = 0;
+      net.lastPongMs = performance.now();
+      net.pingStale = false;
       if (net.role === 'host') {
         if (peerProfile) net.guestProfile = { ...net.guestProfile, ...peerProfile };
         callbacks.setOnlineStatus(
@@ -224,6 +278,7 @@
         if (callbacks.onMatchConnected) callbacks.onMatchConnected('host');
         callbacks.startGame();
         broadcastHostState(true);
+        tickOnlinePing();
       } else if (net.role === 'guest') {
         if (peerProfile) net.hostProfile = { ...peerProfile };
         callbacks.setOnlineStatus(
@@ -232,6 +287,7 @@
         );
         if (callbacks.onMatchConnected) callbacks.onMatchConnected('guest');
         callbacks.updateHUD();
+        tickOnlinePing();
       }
     }
 
@@ -284,6 +340,9 @@
               safeCall(() => net.stateConn.close());
             }
             net.stateConn = conn;
+            conn.on('data', (msg) => {
+              handleNetMessage(msg);
+            });
             conn.on('close', () => {
               if (net.stateConn === conn) net.stateConn = null;
             });
@@ -529,13 +588,19 @@
 
       // Shared messages handled identically for Host and Guest before role branching
       if (msg.t === 'ping') {
-        sendNetMessage({ t: 'pong', ts: msg.ts });
+        sendNetMessage({ t: 'pong', ts: msg.ts }, { unreliable: true });
         return;
       }
       if (msg.t === 'pong') {
         if (typeof msg.ts === 'number') {
-          net.pingMs = Math.max(1, Math.round(performance.now() - msg.ts));
-          callbacks.updateHUD();
+          const now = performance.now();
+          const rawRtt = Math.max(1, Math.min(999, Math.round(now - msg.ts)));
+          net.pingMs =
+            net.pingMs === null ? rawRtt : Math.round(net.pingMs * 0.35 + rawRtt * 0.65);
+          net.lastPongMs = now;
+          net.pingStale = false;
+          if (callbacks.updatePingBadge) callbacks.updatePingBadge();
+          else callbacks.updateHUD();
         }
         return;
       }
@@ -551,6 +616,11 @@
 
       if (net.role === 'host') {
         if (msg.t === 'input') {
+          // Drop stale out-of-order unreliable movement packets
+          if (typeof msg.seq === 'number') {
+            if (msg.seq <= net.lastInputSeq) return;
+            net.lastInputSeq = msg.seq;
+          }
           // Guest already inverted (dx = -dx, dy = -dy) before sending!
           net.guestInput.dx = Math.max(-1, Math.min(1, Number(msg.dx) || 0));
           net.guestInput.dy = Math.max(-1, Math.min(1, Number(msg.dy) || 0));
@@ -594,35 +664,151 @@
       const net = state.online;
       if (state.gameType !== 'online' || !net.connected) return;
       const now = performance.now();
-      if (now - net.lastPingSentMs >= 2000) {
+      if (net.lastPingSentMs === 0 || now - net.lastPingSentMs >= PING_INTERVAL_MS) {
         net.lastPingSentMs = now;
-        sendNetMessage({ t: 'ping', ts: now });
+        sendNetMessage({ t: 'ping', ts: Math.round(now) }, { unreliable: true });
+      }
+      if (net.lastPongMs > 0 && now - net.lastPongMs > PING_STALE_MS && !net.pingStale) {
+        net.pingStale = true;
+        if (callbacks.updatePingBadge) callbacks.updatePingBadge();
+        else callbacks.updateHUD();
       }
     }
 
     function stepGuestInterpolation(dt) {
       const interp = state.online.interp;
       if (!interp || !interp.active) return;
-      const alpha = 1 - Math.exp(-26 * dt);
-      const snapDistSq = 135 * 135;
 
       const b = state.ball;
+      const gravity = C.GRAVITY || 1240;
+      const airDrag = C.AIR_DRAG || 0.996;
+      const baseSpeed = C.PLAYER_BASE_SPEED || 450;
+      const maxTrail = C.MAX_TRAIL_POINTS || 22;
+
+      // Adaptive capped extrapolation window (<= 90ms) eliminates stutter during mobile jitter
+      // without ever overshooting wildly on packet drops!
+      const pingSec = Math.min(0.16, Math.max(0.02, (state.online.pingMs || 40) / 1000));
+      const maxBallExtrap = Math.min(0.09, Math.max(0.055, pingSec * 0.65));
+      const prevExtrap = interp.extrapTime || 0;
+      interp.extrapTime = prevExtrap + dt;
+
+      if (state.mode === 'playing' && prevExtrap < maxBallExtrap) {
+        const stepDt = Math.min(dt, maxBallExtrap - prevExtrap);
+        const dragScale = Math.pow(airDrag, stepDt * 60);
+        if (interp.ballCurveX) {
+          interp.ballVx += interp.ballCurveX * stepDt;
+          interp.ballCurveX *= Math.pow(0.97, stepDt * 60);
+        }
+        interp.ballVx *= dragScale;
+        interp.ballVy *= dragScale;
+        interp.ballVz -= gravity * stepDt;
+
+        interp.ballX += interp.ballVx * stepDt;
+        interp.ballY += interp.ballVy * stepDt;
+        interp.ballZ += interp.ballVz * stepDt;
+        if (interp.ballZ < 0) {
+          interp.ballZ = 0;
+          if (interp.ballVz < 0) {
+            interp.ballVz = -interp.ballVz * (C.GROUND_RESTITUTION || 0.72);
+          }
+        }
+
+        // Smooth Host character velocity dead-reckoning (capped at 65ms)
+        if (prevExtrap < 0.065) {
+          const charDt = Math.min(stepDt, 0.065 - prevExtrap);
+          const nextHost = clampAthletePosition(
+            interp.playerX + (interp.playerVx || 0) * charDt,
+            interp.playerY + (interp.playerVy || 0) * charDt,
+            false
+          );
+          interp.playerX = nextHost.x;
+          interp.playerY = nextHost.y;
+
+          const nextGuest = clampAthletePosition(
+            interp.aiX + (interp.aiVx || 0) * charDt,
+            interp.aiY + (interp.aiVy || 0) * charDt,
+            true
+          );
+          interp.aiX = nextGuest.x;
+          interp.aiY = nextGuest.y;
+        }
+      }
+
+      // 1. Smoothly blend ball toward physics-extrapolated target (snap only on teleport / serve reset)
+      const ballAlpha = 1 - Math.exp(-22 * dt);
+      const snapDistSq = 155 * 155;
       const bdx = interp.ballX - b.x;
       const bdy = interp.ballY - b.y;
       if (bdx * bdx + bdy * bdy > snapDistSq) {
         b.x = interp.ballX;
         b.y = interp.ballY;
         b.z = interp.ballZ;
+        b.trail.length = 0;
       } else {
-        b.x += bdx * alpha;
-        b.y += bdy * alpha;
-        b.z += (interp.ballZ - b.z) * alpha;
+        b.x += bdx * ballAlpha;
+        b.y += bdy * ballAlpha;
+        b.z += (interp.ballZ - b.z) * ballAlpha;
       }
 
-      state.player.x += (interp.playerX - state.player.x) * alpha;
-      state.player.y += (interp.playerY - state.player.y) * alpha;
-      state.ai.x += (interp.aiX - state.ai.x) * alpha;
-      state.ai.y += (interp.aiY - state.ai.y) * alpha;
+      if (state.mode === 'playing') {
+        b.rotX += (b.vx * 0.025) * dt;
+        b.rotY += (b.vy * 0.025) * dt;
+        // Native 60FPS local ball trail on Guest (avoids sending 22 trail points per snapshot!)
+        interp.trailTimer = (interp.trailTimer || 0) + dt;
+        if (interp.trailTimer >= 0.015) {
+          interp.trailTimer = 0;
+          b.trail.push({ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase });
+          if (b.trail.length > maxTrail) b.trail.shift();
+        }
+      }
+
+      // 2. Smoothly blend Host character
+      const hostAlpha = 1 - Math.exp(-20 * dt);
+      const prevHostX = state.player.x;
+      const prevHostY = state.player.y;
+      state.player.x += (interp.playerX - state.player.x) * hostAlpha;
+      state.player.y += (interp.playerY - state.player.y) * hostAlpha;
+      state.player.walkPhase += Math.hypot(state.player.x - prevHostX, state.player.y - prevHostY) * 0.14;
+
+      // 3. Local Guest character (state.ai): subtle first-frame input prediction + smooth Host reconciliation
+      // Eliminates perceived joystick input lag on mobile while keeping Host 100% authoritative!
+      const prevAiX = state.ai.x;
+      const prevAiY = state.ai.y;
+      if ((state.mode === 'playing' || state.mode === 'serve_ready') && callbacks.getLocalMoveInput) {
+        const raw = callbacks.getLocalMoveInput();
+        if (raw.dx !== 0 || raw.dy !== 0) {
+          const inv = getInvertedGuestVector(raw.dx, raw.dy);
+          const speedMult = getSpeedMultForStamina(state.ai.stamina);
+          const predSpeed = baseSpeed * speedMult * 0.88;
+          let predX = state.ai.x + inv.dx * predSpeed * dt;
+          let predY = state.ai.y + inv.dy * predSpeed * dt;
+          const clamped = clampAthletePosition(predX, predY, true);
+          predX = clamped.x;
+          predY = clamped.y;
+          if (state.mode === 'serve_ready' && state.server === 'ai') {
+            const minServeX = state.serveSide > 0 ? C.CENTER_X + 20 : C.COURT_LEFT + 20;
+            const maxServeX = state.serveSide > 0 ? C.COURT_RIGHT - 20 : C.CENTER_X - 20;
+            const maxServeY = state.proRules ? C.COURT_TOP - 8 : C.COURT_TOP + 32;
+            predX = Math.max(minServeX, Math.min(maxServeX, predX));
+            predY = Math.max(22, Math.min(maxServeY, predY));
+          }
+          state.ai.x = predX;
+          state.ai.y = predY;
+        }
+      }
+
+      const aiErrX = interp.aiX - state.ai.x;
+      const aiErrY = interp.aiY - state.ai.y;
+      const aiErrSq = aiErrX * aiErrX + aiErrY * aiErrY;
+      if (aiErrSq > 85 * 85) {
+        state.ai.x = interp.aiX;
+        state.ai.y = interp.aiY;
+      } else {
+        const reconcileAlpha = 1 - Math.exp(-(aiErrSq > 28 * 28 ? 22 : 14) * dt);
+        state.ai.x += aiErrX * reconcileAlpha;
+        state.ai.y += aiErrY * reconcileAlpha;
+      }
+      state.ai.walkPhase += Math.hypot(state.ai.x - prevAiX, state.ai.y - prevAiY) * 0.14;
 
       // Smoothly advance swing animations & power meter timers at native 60 FPS between Host snapshots
       if (state.player.swingTimer > 0) {
@@ -638,38 +824,69 @@
         state.ai.lastShotTimer = Math.max(0, state.ai.lastShotTimer - dt);
       }
       if (state.ai.charging) {
-        const rampSec =
-          (PB.CONSTANTS && PB.CONSTANTS.POWER_ZONES && PB.CONSTANTS.POWER_ZONES.CHARGE_RAMP_SEC) || 0.82;
+        const rampSec = (C.POWER_ZONES && C.POWER_ZONES.CHARGE_RAMP_SEC) || 0.82;
         state.ai.chargeAmount = Math.min(1, (state.ai.chargeAmount || 0.06) + dt / rampSec);
       }
     }
 
+    function quantizeAxis(v) {
+      if (Math.abs(v) < 0.03) return 0;
+      if (Math.abs(v) >= 0.96) return Math.sign(v);
+      return Math.round(v * 20) / 20;
+    }
+
     function sendGuestInput(force = false) {
       if (!isOnlineGuest() || !state.online.connected) return;
+      const net = state.online;
       const now = performance.now();
       const raw = callbacks.getLocalMoveInput();
       // Automatically invert Guest movement vector (dx = -dx, dy = -dy) before sending to Host!
-      const inv = getInvertedGuestVector(raw.dx, raw.dy);
+      const rawInv = getInvertedGuestVector(raw.dx, raw.dy);
+      const invDx = quantizeAxis(rawInv.dx);
+      const invDy = quantizeAxis(rawInv.dy);
       const localBias = callbacks.getDirectionBias();
       const invBias = localBias === 0 ? 0 : -localBias;
-
       const manualHold = Boolean(state.analogMove.holding);
-      const sig = `${inv.dx},${inv.dy},${invBias},${state.autoChase ? 1 : 0},${manualHold ? 1 : 0}`;
-      if (!force && sig === state.online.lastSentInputKey && now - state.online.lastInputSendMs < 110) {
-        return;
-      }
-      if (!force && now - state.online.lastInputSendMs < 24) return;
 
-      state.online.lastSentInputKey = sig;
-      state.online.lastInputSendMs = now;
-      sendNetMessage({
-        t: 'input',
-        dx: inv.dx,
-        dy: inv.dy,
-        bias: invBias,
-        autoChase: state.autoChase,
-        manualHold,
-      });
+      const isIdle = invDx === 0 && invDy === 0 && !manualHold;
+      const wasMoving = net.lastSentDx !== 0 || net.lastSentDy !== 0;
+      const stoppedNow = wasMoving && invDx === 0 && invDy === 0;
+      const reversedNow =
+        (net.lastSentDx !== 0 && invDx !== 0 && net.lastSentDx * invDx < 0) ||
+        (net.lastSentDy !== 0 && invDy !== 0 && net.lastSentDy * invDy < 0);
+
+      const sig = `${invDx},${invDy},${invBias},${state.autoChase ? 1 : 0},${manualHold ? 1 : 0}`;
+      const elapsed = now - net.lastInputSendMs;
+
+      // Zero bandwidth waste while holding steady on #floatingJoystick or standing idle!
+      if (!force && !stoppedNow && !reversedNow) {
+        if (sig === net.lastSentInputKey) {
+          if (isIdle || elapsed < 280) return;
+        } else if (elapsed < 33) {
+          return;
+        }
+      }
+
+      net.lastSentInputKey = sig;
+      net.lastInputSendMs = now;
+      net.lastSentDx = invDx;
+      net.lastSentDy = invDy;
+
+      // Continuous joystick drags travel over unreliable channel (zero HOL blocking!);
+      // Stop / forced transitions travel over reliable channel so character never gets stuck moving!
+      const useUnreliable = !force && !stoppedNow;
+      sendNetMessage(
+        {
+          t: 'input',
+          seq: ++net.inputSeq,
+          dx: invDx,
+          dy: invDy,
+          bias: invBias,
+          autoChase: state.autoChase,
+          manualHold,
+        },
+        { unreliable: useUnreliable }
+      );
     }
 
     function buildHostStateSnapshot() {
@@ -734,13 +951,6 @@
           rotY: Math.round(b.rotY * 100) / 100,
           phase: b.phase,
           bounces: b.bounces,
-          trail: b.trail.map((pt) => [
-            Math.round(pt.x),
-            Math.round(pt.y),
-            Math.round(pt.z),
-            pt.type,
-            pt.phase,
-          ]),
         },
         lastSmartTarget: {
           x: Math.round(state.lastSmartTarget.x),
@@ -826,12 +1036,15 @@
 
       const interp = state.online.interp;
       const shouldLerp = interp.active && prevMode === 'playing' && snap.mode === 'playing';
+      interp.extrapTime = 0;
 
       if (snap.player) {
         const { x, y, ...restP } = snap.player;
         Object.assign(state.player, restP);
         interp.playerX = x;
         interp.playerY = y;
+        interp.playerVx = restP.vx || 0;
+        interp.playerVy = restP.vy || 0;
         if (!shouldLerp) {
           state.player.x = x;
           state.player.y = y;
@@ -842,6 +1055,8 @@
         Object.assign(state.ai, restA);
         interp.aiX = x;
         interp.aiY = y;
+        interp.aiVx = restA.vx || 0;
+        interp.aiVy = restA.vy || 0;
         if (!shouldLerp) {
           state.ai.x = x;
           state.ai.y = y;
@@ -850,13 +1065,19 @@
 
       if (snap.ball) {
         const b = state.ball;
+        const prevPhase = b.phase;
         interp.ballX = snap.ball.x;
         interp.ballY = snap.ball.y;
         interp.ballZ = snap.ball.z;
+        interp.ballVx = snap.ball.vx || 0;
+        interp.ballVy = snap.ball.vy || 0;
+        interp.ballVz = snap.ball.vz || 0;
+        interp.ballCurveX = snap.ball.curveAccelX || 0;
         if (!shouldLerp) {
           b.x = snap.ball.x;
           b.y = snap.ball.y;
           b.z = snap.ball.z;
+          b.trail.length = 0;
         }
         b.vx = snap.ball.vx;
         b.vy = snap.ball.vy;
@@ -871,13 +1092,17 @@
         b.phase = snap.ball.phase;
         b.bounces = snap.ball.bounces;
         b.inStrikeRange = Boolean(snap.guestStrikeRange);
-        b.trail = (snap.ball.trail || []).map((t) => ({
-          x: t[0],
-          y: t[1],
-          z: t[2],
-          type: t[3],
-          phase: t[4],
-        }));
+        if (prevPhase !== b.phase) {
+          b.trail.length = 0;
+        } else if (Array.isArray(snap.ball.trail)) {
+          b.trail = snap.ball.trail.map((t) => ({
+            x: t[0],
+            y: t[1],
+            z: t[2],
+            type: t[3],
+            phase: t[4],
+          }));
+        }
       }
       interp.active = true;
 

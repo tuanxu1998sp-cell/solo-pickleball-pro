@@ -17,6 +17,7 @@
     physics,
     entities,
     getCurrentDpr,
+    camera,
     callbacks,
   }) {
     const {
@@ -36,6 +37,8 @@
       WALL_TOP,
       WALL_HEIGHT,
       WALL_BOTTOM,
+      WALL_COURT_LEFT,
+      WALL_COURT_RIGHT,
       WALL_NVZ_Y,
       HEIGHT_SMASH_Z,
       HEIGHT_LOW_Z,
@@ -44,17 +47,146 @@
       SKILLS,
     } = C;
 
-    const { isDuelLike, isMirroredView, viewX, viewY, getPerspective } = perspective;
+    const { isDuelLike, isMirroredView, viewX, viewY } = perspective;
     const { getHeightZone, isLandingOutOfBounds } = rules;
-    const { predictBallLanding, getOptimalInterceptSpot } = physics;
+    const { predictBallLanding } = physics;
     const { drawAthleteCharacter, getProfileRenderOptions, drawPlayer, drawBallAndShadow } = entities;
 
+    // Reusable static dash arrays & scratch objects (zero per-frame GC allocations)
+    const DASH_EMPTY = [];
+    const DASH_8_6 = [8, 6];
+    const DASH_4_4 = [4, 4];
+    const DASH_6_5 = [6, 5];
+    const DASH_7_6 = [7, 6];
+    const DASH_5_6 = [5, 6];
+    const DASH_5_4 = [5, 4];
+
+    const AI_RENDER_OPTIONS = {
+      isPlayer: false,
+      jerseyColor: '#e11d48',
+      jerseyStroke: '#881337',
+      skinColor: '#fcd3b6',
+      headgear: 'ai_cap',
+      visorColor: '#fb7185',
+      paddleAccent: '#fb7185',
+      paddlePalette: PROFILE_PRESETS.paddle.carbon,
+      tagText: 'AI',
+    };
+
+    const DEFAULT_HOST_PROF = {
+      name: 'Chủ phòng',
+      jersey: 'blue',
+      headgear: 'white_cap',
+      skin: 'medium',
+      paddle: 'carbon',
+    };
+
+    const _mirroredHost = {};
+    const _mirroredGuest = {};
+    const _interceptSpot = { x: 0, y: 0, landing: null };
+
+    // Per-frame cached ball landing prediction (avoids running 210-step sim twice per frame!)
+    let _landCacheValid = false;
+    let _landBx = NaN;
+    let _landBy = NaN;
+    let _landBz = NaN;
+    let _landVx = NaN;
+    let _landVy = NaN;
+    let _landVz = NaN;
+    let _landCurve = NaN;
+    let _landResult = null;
+
+    function getCachedBallLanding() {
+      const b = state.ball;
+      const curve = b.curveAccelX || 0;
+      if (
+        _landCacheValid &&
+        b.x === _landBx &&
+        b.y === _landBy &&
+        b.z === _landBz &&
+        b.vx === _landVx &&
+        b.vy === _landVy &&
+        b.vz === _landVz &&
+        curve === _landCurve
+      ) {
+        return _landResult;
+      }
+      _landBx = b.x;
+      _landBy = b.y;
+      _landBz = b.z;
+      _landVx = b.vx;
+      _landVy = b.vy;
+      _landVz = b.vz;
+      _landCurve = curve;
+      _landResult = predictBallLanding(b);
+      _landCacheValid = true;
+      return _landResult;
+    }
+
+    // Pure read-only intercept calculation reusing _interceptSpot & getCachedBallLanding()
+    function getCachedInterceptSpot(isTopSide) {
+      const b = state.ball;
+      const landing = getCachedBallLanding();
+      const isDuel = isDuelLike();
+      let tx = landing ? landing.x : b.x;
+      let ty = landing ? landing.y + (isTopSide ? -24 : 24) : b.y + (isTopSide ? -24 : 24);
+
+      if (isDuel) {
+        const mustBounce = state.proRules && state.rallyShots < 2 && b.bounces === 0;
+        const avoidKitchen = state.proRules && b.bounces === 0;
+        if (isTopSide) {
+          const maxY = avoidKitchen ? TOP_NVZ_Y - 18 : NET_Y - 46;
+          if (mustBounce) ty = Math.min(ty, TOP_NVZ_Y - 36);
+          ty = Math.max(32, Math.min(maxY, ty));
+        } else {
+          const minY = avoidKitchen ? BOT_NVZ_Y + 18 : NET_Y + 46;
+          if (mustBounce) ty = Math.max(ty, BOT_NVZ_Y + 36);
+          ty = Math.max(minY, Math.min(LOGICAL_H - 34, ty));
+        }
+        tx = Math.max(COURT_LEFT - 18, Math.min(COURT_RIGHT + 18, tx));
+      } else {
+        ty = Math.max(WALL_NVZ_Y + 18, Math.min(LOGICAL_H - 34, ty));
+        tx = Math.max(WALL_COURT_LEFT - 18, Math.min(WALL_COURT_RIGHT + 18, tx));
+      }
+
+      _interceptSpot.x = tx;
+      _interceptSpot.y = ty;
+      _interceptSpot.landing = landing;
+      return _interceptSpot;
+    }
+
+    // Cached wall-flash radial gradients (unit-centered at 0,0, drawn via ctx.translate)
+    const wallFlashGradCache = Object.create(null);
+    let wallFlashGradCount = 0;
+
+    function getWallFlashGrad(color) {
+      let g = wallFlashGradCache[color];
+      if (!g) {
+        if (wallFlashGradCount >= 12) {
+          for (const k in wallFlashGradCache) delete wallFlashGradCache[k];
+          wallFlashGradCount = 0;
+        }
+        g = ctx.createRadialGradient(0, 0, 4, 0, 0, 95);
+        g.addColorStop(0, color);
+        g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        wallFlashGradCache[color] = g;
+        wallFlashGradCount += 1;
+      }
+      return g;
+    }
+
+    const popupTextWidthCache = Object.create(null);
+    let popupTextWidthCacheCount = 0;
+
     function drawDuelCourt() {
-      // 1 single GPU blit for static apron, blue court, Kitchen fill & white lines!
-      ctx.drawImage(courtCache.getDuelCanvas(getCurrentDpr()), 0, 0, LOGICAL_W, LOGICAL_H);
+      const dpr = getCurrentDpr();
+      // 1 single GPU blit for static apron, blue court, Kitchen fill/hatch, top label & white lines!
+      ctx.drawImage(courtCache.getDuelCanvas(dpr), 0, 0, LOGICAL_W, LOGICAL_H);
 
       // Diagonal Serve Target Highlight (180° mirrored automatically for Online Guest!)
-      const { mirrored, localChar, incomingPhase } = getPerspective();
+      const mirrored = isMirroredView();
+      const localChar = mirrored ? state.ai : state.player;
+      const incomingPhase = mirrored ? 'to_opponent' : 'to_player';
       if (state.mode === 'serve_ready') {
         const pulse = 0.2 + Math.sin(state.time * 6) * 0.08;
         const myTurnToServe = mirrored ? state.server === 'ai' : state.server === 'player';
@@ -66,13 +198,15 @@
         const tW = tMaxX - tMinX;
         const tH = tMaxY - tMinY;
 
-        ctx.fillStyle = `rgba(216, 248, 61, ${pulse})`;
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = '#d8f83d';
         ctx.fillRect(tMinX + 3, tMinY + 3, tW - 6, tH - 6);
 
-        ctx.save();
+        ctx.globalAlpha = 1;
         ctx.strokeStyle = '#e5ff5c';
         ctx.lineWidth = 3;
-        ctx.setLineDash([8, 6]);
+        ctx.setLineDash(DASH_8_6);
         ctx.strokeRect(tMinX + 5, tMinY + 5, tW - 10, tH - 10);
         ctx.fillStyle = '#e5ff5c';
         ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
@@ -146,36 +280,24 @@
 
       if (inKitchenWarning || state.kitchenFaultFlash > 0) {
         const alpha = state.kitchenFaultFlash > 0 ? state.kitchenFaultFlash * 0.45 : 0.22;
-        ctx.fillStyle = `rgba(248, 113, 113, ${alpha})`;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#f87171';
         ctx.fillRect(COURT_LEFT, NET_Y, COURT_W, NVZ_DEPTH);
+        ctx.restore();
       }
 
+      // Bottom Kitchen label (top Kitchen label & diagonal hatch are baked into courtCache!)
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(COURT_LEFT, TOP_NVZ_Y, COURT_W, NVZ_DEPTH * 2);
-      ctx.clip();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.038)';
-      ctx.lineWidth = 7;
-      for (let x = COURT_LEFT - 260; x < COURT_RIGHT + 260; x += 26) {
-        ctx.beginPath();
-        ctx.moveTo(x, TOP_NVZ_Y);
-        ctx.lineTo(x + NVZ_DEPTH * 2, BOT_NVZ_Y);
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      ctx.save();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.13)';
-      ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('KITCHEN (NVZ)', CENTER_X, TOP_NVZ_Y + NVZ_DEPTH * 0.5);
-
       if (inKitchenWarning) {
         ctx.fillStyle = '#fecaca';
         ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
         ctx.fillText('⚠️ CHÂN TRONG KITCHEN • CHỜ BÓNG NẢY!', CENTER_X, NET_Y + NVZ_DEPTH * 0.5);
       } else {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.13)';
+        ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
         ctx.fillText('KITCHEN (NVZ)', CENTER_X, NET_Y + NVZ_DEPTH * 0.5);
       }
 
@@ -218,35 +340,41 @@
         ctx.restore();
       }
 
-      // Center Net
-      ctx.save();
-      const netOffset = state.netShake > 0 ? Math.sin(state.time * 65) * state.netShake * 4.5 : 0;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
-      ctx.fillRect(COURT_LEFT - 14, NET_Y + 3, COURT_W + 28, 12);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
-      ctx.fillRect(COURT_LEFT - 14, NET_Y - 5 + netOffset, COURT_W + 28, 10);
+      // Center Net (cached 1-blit sprite when resting; single batched path when shaking/flashing!)
+      if (state.netShake <= 0.001 && state.netCordFlash.alpha <= 0.2) {
+        const net = courtCache.getNetCanvas(dpr);
+        ctx.drawImage(net.canvas, net.x, net.y, net.w, net.h);
+      } else {
+        ctx.save();
+        const netOffset = state.netShake > 0 ? Math.sin(state.time * 65) * state.netShake * 4.5 : 0;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+        ctx.fillRect(COURT_LEFT - 14, NET_Y + 3, COURT_W + 28, 12);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+        ctx.fillRect(COURT_LEFT - 14, NET_Y - 5 + netOffset, COURT_W + 28, 10);
 
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
-      ctx.lineWidth = 1;
-      for (let nx = COURT_LEFT - 10; nx <= COURT_RIGHT + 10; nx += 10) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(nx, NET_Y - 5 + netOffset);
-        ctx.lineTo(nx, NET_Y + 5 + netOffset);
+        for (let nx = COURT_LEFT - 10; nx <= COURT_RIGHT + 10; nx += 10) {
+          ctx.moveTo(nx, NET_Y - 5 + netOffset);
+          ctx.lineTo(nx, NET_Y + 5 + netOffset);
+        }
         ctx.stroke();
+
+        ctx.fillStyle = state.netCordFlash.alpha > 0.2 ? '#fde047' : '#ffffff';
+        ctx.fillRect(COURT_LEFT - 14, NET_Y - 2.5 + netOffset, COURT_W + 28, 4.5);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(COURT_LEFT - 16, NET_Y, 6.5, 0, Math.PI * 2);
+        ctx.moveTo(COURT_RIGHT + 16 + 6.5, NET_Y);
+        ctx.arc(COURT_RIGHT + 16, NET_Y, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
-
-      ctx.fillStyle = state.netCordFlash.alpha > 0.2 ? '#fde047' : '#ffffff';
-      ctx.fillRect(COURT_LEFT - 14, NET_Y - 2.5 + netOffset, COURT_W + 28, 4.5);
-
-      ctx.fillStyle = '#0f172a';
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(COURT_LEFT - 16, NET_Y, 6.5, 0, Math.PI * 2);
-      ctx.arc(COURT_RIGHT + 16, NET_Y, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
     }
 
     function drawWallCourt() {
@@ -256,11 +384,9 @@
         const fx = state.wallFlash.x;
         ctx.save();
         ctx.globalAlpha = state.wallFlash.alpha * 0.85;
-        const g = ctx.createRadialGradient(fx, WALL_BOTTOM, 4, fx, WALL_BOTTOM, 95);
-        g.addColorStop(0, state.wallFlash.color || '#e5ff5c');
-        g.addColorStop(1, 'rgba(56, 189, 248, 0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(fx - 100, WALL_TOP, 200, WALL_HEIGHT + 40);
+        ctx.translate(fx, WALL_BOTTOM);
+        ctx.fillStyle = getWallFlashGrad(state.wallFlash.color || '#e5ff5c');
+        ctx.fillRect(-100, WALL_TOP - WALL_BOTTOM, 200, WALL_HEIGHT + 40);
         ctx.restore();
       }
     }
@@ -276,11 +402,11 @@
       ctx.globalAlpha = t.alpha * 0.65;
       ctx.strokeStyle = t.color;
       ctx.lineWidth = 2;
-      ctx.setLineDash([4, 4]);
+      ctx.setLineDash(DASH_4_4);
       ctx.beginPath();
       ctx.arc(tx, ty, 10 + (1 - t.alpha) * 14, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.setLineDash(DASH_EMPTY);
       ctx.fillStyle = t.color;
       ctx.beginPath();
       ctx.arc(tx, ty, 3, 0, Math.PI * 2);
@@ -328,7 +454,9 @@
       if (!state.showMovementGuide) return;
       if (state.mode !== 'playing' && state.mode !== 'serve_ready') return;
 
-      const { mirrored, localChar: myChar, incomingPhase } = getPerspective();
+      const mirrored = isMirroredView();
+      const myChar = mirrored ? state.ai : state.player;
+      const incomingPhase = mirrored ? 'to_opponent' : 'to_player';
       const px = viewX(myChar.x);
       const py = viewY(myChar.y);
       const b = state.ball;
@@ -345,16 +473,18 @@
           const pulse = 0.55 + Math.sin(state.time * 6) * 0.25;
 
           ctx.save();
-          ctx.strokeStyle = `rgba(229, 255, 92, ${pulse})`;
+          ctx.strokeStyle = '#e5ff5c';
+          ctx.globalAlpha = pulse;
           ctx.lineWidth = 3;
-          ctx.setLineDash([6, 5]);
+          ctx.setLineDash(DASH_6_5);
           ctx.beginPath();
           ctx.moveTo(vLeft, railY);
           ctx.lineTo(vRight, railY);
           ctx.stroke();
-          ctx.setLineDash([]);
+          ctx.setLineDash(DASH_EMPTY);
 
-          ctx.fillStyle = `rgba(229, 255, 92, ${pulse + 0.15})`;
+          ctx.fillStyle = '#e5ff5c';
+          ctx.globalAlpha = Math.min(1, pulse + 0.15);
           ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -389,7 +519,8 @@
       if (inKitchenBeforeBounce) {
         const warnPulse = 0.5 + 0.5 * Math.sin(state.time * 18);
         ctx.save();
-        ctx.strokeStyle = `rgba(248, 113, 113, ${0.55 + warnPulse * 0.45})`;
+        ctx.strokeStyle = '#f87171';
+        ctx.globalAlpha = 0.55 + warnPulse * 0.45;
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.moveTo(COURT_LEFT, BOT_NVZ_Y);
@@ -407,7 +538,7 @@
       }
 
       if (isIncoming) {
-        const spot = getOptimalInterceptSpot(myChar, mirrored);
+        const spot = getCachedInterceptSpot(mirrored);
         const sx = viewX(spot.x);
         const sy = viewY(spot.y);
         const isClearlyOut = isLandingOutOfBounds(spot.landing, { isTopSide: mirrored, margin: 20 });
@@ -455,23 +586,29 @@
           const isHighBall = b.shotType === 'lob' || b.z >= HEIGHT_SMASH_Z;
           const guideColor = isDinkShot ? '#38bdf8' : isHighBall ? '#fb923c' : '#e5ff5c';
           const ang = Math.atan2(dy, dx);
+          const ca = Math.cos(ang);
+          const sa = Math.sin(ang);
 
           ctx.save();
           ctx.strokeStyle = guideColor;
           ctx.globalAlpha = 0.56;
           ctx.lineWidth = 2.4;
-          ctx.setLineDash([7, 6]);
+          ctx.setLineDash(DASH_7_6);
           ctx.lineDashOffset = -state.time * 52;
           ctx.beginPath();
-          ctx.moveTo(px + Math.cos(ang) * 32, py + Math.sin(ang) * 32);
+          ctx.moveTo(px + ca * 32, py + sa * 32);
           ctx.lineTo(sx, sy);
           ctx.stroke();
-          ctx.setLineDash([]);
+          ctx.setLineDash(DASH_EMPTY);
 
-          const arrowDist = 38;
-          const ax = px + Math.cos(ang) * arrowDist;
-          const ay = py + Math.sin(ang) * arrowDist;
-          ctx.translate(ax, ay);
+          const pulseR = 13 + Math.sin(state.time * 10) * 2.5;
+          ctx.globalAlpha = 0.65;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(sx, sy, pulseR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.translate(px + ca * 38, py + sa * 38);
           ctx.rotate(ang);
           ctx.globalAlpha = 0.92;
           ctx.fillStyle = guideColor;
@@ -482,16 +619,6 @@
           ctx.lineTo(-5, 6.5);
           ctx.closePath();
           ctx.fill();
-          ctx.restore();
-
-          const pulseR = 13 + Math.sin(state.time * 10) * 2.5;
-          ctx.save();
-          ctx.strokeStyle = guideColor;
-          ctx.globalAlpha = 0.65;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(sx, sy, pulseR, 0, Math.PI * 2);
-          ctx.stroke();
           ctx.restore();
 
           const canDashHint =
@@ -515,13 +642,13 @@
           ctx.save();
           ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
           ctx.lineWidth = 1.8;
-          ctx.setLineDash([5, 6]);
+          ctx.setLineDash(DASH_5_6);
           ctx.lineDashOffset = -state.time * 28;
           ctx.beginPath();
           ctx.moveTo(px + Math.cos(ang) * 32, py + Math.sin(ang) * 32);
           ctx.lineTo(CENTER_X, readyY);
           ctx.stroke();
-          ctx.setLineDash([]);
+          ctx.setLineDash(DASH_EMPTY);
 
           ctx.beginPath();
           ctx.arc(CENTER_X, readyY, 10, 0, Math.PI * 2);
@@ -538,10 +665,10 @@
     function drawLandingIndicator() {
       if (state.mode !== 'playing') return;
       const b = state.ball;
-      const { incomingPhase } = getPerspective();
+      const incomingPhase = isMirroredView() ? 'to_opponent' : 'to_player';
       if (b.phase !== incomingPhase || b.z < 10) return;
 
-      const landing = predictBallLanding(b);
+      const landing = getCachedBallLanding();
       if (!landing) return;
       const lx = viewX(landing.x);
       const ly = viewY(landing.y);
@@ -553,21 +680,34 @@
         b.bounces === 0 &&
         (lx < COURT_LEFT - 14 || lx > COURT_RIGHT + 14 || ly > COURT_BOTTOM + 14);
 
+      const isCompactLandscape = Boolean(camera && camera.isLandscape);
       const progress = Math.max(0.25, Math.min(1, landing.t / 1.1));
-      const ringR = 11 + progress * 16;
+      const ringR = (isCompactLandscape ? 13 : 11) + progress * 16;
 
       ctx.save();
-      ctx.strokeStyle = isOut ? 'rgba(248, 113, 113, 0.72)' : 'rgba(229, 255, 92, 0.58)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = isOut
+        ? isCompactLandscape
+          ? 'rgba(248, 113, 113, 0.88)'
+          : 'rgba(248, 113, 113, 0.72)'
+        : isCompactLandscape
+          ? 'rgba(229, 255, 92, 0.82)'
+          : 'rgba(229, 255, 92, 0.58)';
+      ctx.lineWidth = isCompactLandscape ? 2.8 : 2;
+      ctx.setLineDash(DASH_5_4);
       ctx.beginPath();
       ctx.arc(lx, ly, ringR, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.setLineDash(DASH_EMPTY);
 
-      ctx.fillStyle = isOut ? 'rgba(248, 113, 113, 0.75)' : 'rgba(229, 255, 92, 0.65)';
+      ctx.fillStyle = isOut
+        ? isCompactLandscape
+          ? 'rgba(248, 113, 113, 0.92)'
+          : 'rgba(248, 113, 113, 0.75)'
+        : isCompactLandscape
+          ? 'rgba(229, 255, 92, 0.88)'
+          : 'rgba(229, 255, 92, 0.65)';
       ctx.beginPath();
-      ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
+      ctx.arc(lx, ly, isCompactLandscape ? 4.4 : 3.2, 0, Math.PI * 2);
       ctx.fill();
 
       if (isOut) {
@@ -587,46 +727,15 @@
       const gyBot = gyTop + gyHeight;
       const maxZ = 180;
 
+      const gauge = courtCache.getAltitudeGaugeCanvas(getCurrentDpr());
+      ctx.drawImage(gauge.canvas, gauge.x, gauge.y, gauge.w, gauge.h);
+
       const zClamped = Math.max(0, Math.min(maxZ, state.ball.z));
-      const smashSplitY = gyBot - (HEIGHT_SMASH_Z / maxZ) * gyHeight;
-      const lowSplitY = gyBot - (HEIGHT_LOW_Z / maxZ) * gyHeight;
       const markerY = gyBot - (zClamped / maxZ) * gyHeight;
+      const zone = getHeightZone(state.ball.z);
 
       ctx.save();
-      ctx.fillStyle = 'rgba(9, 17, 28, 0.72)';
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.roundRect(gx - 12, gyTop - 22, 24, gyHeight + 34, 10);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = 'rgba(251, 146, 60, 0.55)';
-      ctx.fillRect(gx - 4, gyTop, 8, smashSplitY - gyTop);
-      ctx.fillStyle = 'rgba(216, 248, 61, 0.45)';
-      ctx.fillRect(gx - 4, smashSplitY, 8, lowSplitY - smashSplitY);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
-      ctx.fillRect(gx - 4, lowSplitY, 8, gyBot - lowSplitY);
-
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(gx - 7, smashSplitY);
-      ctx.lineTo(gx + 7, smashSplitY);
-      ctx.moveTo(gx - 7, lowSplitY);
-      ctx.lineTo(gx + 7, lowSplitY);
-      ctx.stroke();
-
-      ctx.fillStyle = '#e2edf8';
-      ctx.font = '800 8.5px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('CAO', gx, gyTop - 9);
-      ctx.fillStyle = '#9eb2c9';
-      ctx.fillText('ĐẤT', gx, gyBot + 9);
-
-      const zone = getHeightZone(state.ball.z);
-      const dotColor = zone === 'high' ? '#fb923c' : zone === 'low' ? '#38bdf8' : '#e5ff5c';
-      ctx.fillStyle = dotColor;
+      ctx.fillStyle = zone === 'high' ? '#fb923c' : zone === 'low' ? '#38bdf8' : '#e5ff5c';
       ctx.strokeStyle = '#09111c';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -637,23 +746,24 @@
     }
 
     function drawRipples() {
-      for (const r of state.ripples) {
+      const ripples = state.ripples;
+      const len = ripples.length;
+      if (len === 0) return;
+
+      const dpr = getCurrentDpr();
+      ctx.save();
+      for (let i = 0; i < len; i++) {
+        const r = ripples[i];
         if (r.delay > 0 || r.kind === 'slash') continue;
+        const alpha = r.alpha > 0 ? r.alpha : 0;
+        if (alpha <= 0.01) continue;
         const rx = viewX(r.x);
         const ry = viewY(r.y);
-        const alpha = Math.max(0, r.alpha);
-        if (alpha <= 0.01) continue;
 
-        ctx.save();
         if (r.kind === 'scorch') {
-          const scorchGrad = ctx.createRadialGradient(rx, ry, 2, rx, ry, r.radius * 1.18);
-          scorchGrad.addColorStop(0, `rgba(15, 10, 8, ${0.72 * alpha})`);
-          scorchGrad.addColorStop(0.55, `rgba(38, 18, 12, ${0.46 * alpha})`);
-          scorchGrad.addColorStop(1, 'rgba(38, 18, 12, 0)');
-          ctx.fillStyle = scorchGrad;
-          ctx.beginPath();
-          ctx.arc(rx, ry, r.radius * 1.18, 0, Math.PI * 2);
-          ctx.fill();
+          const sr = r.radius * 1.18;
+          ctx.globalAlpha = alpha;
+          ctx.drawImage(courtCache.getScorchSprite(dpr), rx - sr, ry - sr, sr * 2, sr * 2);
 
           const heatAlpha = Math.max(0, (alpha - 0.18) / 0.72);
           if (heatAlpha > 0.02) {
@@ -666,20 +776,16 @@
 
             ctx.strokeStyle = r.secondaryColor || '#ef4444';
             ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            const radMid = r.radius * 0.62;
+            const radFar = r.radius * 0.96;
             for (let k = 0; k < 6; k++) {
               const a = k * 1.047 + 0.35;
-              ctx.beginPath();
               ctx.moveTo(rx + Math.cos(a) * 4, ry + Math.sin(a) * 4);
-              ctx.lineTo(
-                rx + Math.cos(a + 0.12) * r.radius * 0.62,
-                ry + Math.sin(a + 0.12) * r.radius * 0.62
-              );
-              ctx.lineTo(
-                rx + Math.cos(a - 0.08) * r.radius * 0.96,
-                ry + Math.sin(a - 0.08) * r.radius * 0.96
-              );
-              ctx.stroke();
+              ctx.lineTo(rx + Math.cos(a + 0.12) * radMid, ry + Math.sin(a + 0.12) * radMid);
+              ctx.lineTo(rx + Math.cos(a - 0.08) * radFar, ry + Math.sin(a - 0.08) * radFar);
             }
+            ctx.stroke();
           }
         } else if (r.kind === 'water') {
           ctx.globalAlpha = alpha * 0.12;
@@ -745,16 +851,19 @@
           ctx.strokeStyle = r.secondaryColor || '#f59e0b';
           ctx.lineWidth = 2.2;
           ctx.lineCap = 'round';
+          const rayIn = r.radius * 0.88;
+          const rayOut = r.radius + 11 * alpha;
+          const baseRot = state.time * 2.5;
+          ctx.beginPath();
           for (let k = 0; k < 8; k++) {
-            const a = (k * Math.PI) / 4 + state.time * 2.5;
-            ctx.beginPath();
-            ctx.moveTo(rx + Math.cos(a) * (r.radius * 0.88), ry + Math.sin(a) * (r.radius * 0.88));
-            ctx.lineTo(
-              rx + Math.cos(a) * (r.radius + 11 * alpha),
-              ry + Math.sin(a) * (r.radius + 11 * alpha)
-            );
-            ctx.stroke();
+            const a = (k * Math.PI) / 4 + baseRot;
+            const ca = Math.cos(a);
+            const sa = Math.sin(a);
+            ctx.moveTo(rx + ca * rayIn, ry + sa * rayIn);
+            ctx.lineTo(rx + ca * rayOut, ry + sa * rayOut);
           }
+          ctx.stroke();
+          ctx.lineCap = 'butt';
         } else {
           ctx.globalAlpha = alpha;
           ctx.strokeStyle = r.color;
@@ -772,8 +881,8 @@
           ctx.textBaseline = 'middle';
           ctx.fillText(r.label, rx, ry - r.radius * 0.55 - 8);
         }
-        ctx.restore();
       }
+      ctx.restore();
     }
 
     function drawForegroundEffects() {
@@ -821,7 +930,8 @@
 
       if (state.counterFlash > 0.01) {
         ctx.save();
-        ctx.strokeStyle = `rgba(253, 224, 71, ${Math.min(0.45, state.counterFlash * 1.4)})`;
+        ctx.strokeStyle = '#fde047';
+        ctx.globalAlpha = Math.min(0.45, state.counterFlash * 1.4);
         ctx.lineWidth = 10;
         ctx.strokeRect(5, 5, LOGICAL_W - 10, LOGICAL_H - 10);
         ctx.restore();
@@ -830,89 +940,98 @@
 
     function drawParticlesAndPopups() {
       const mirrored = isMirroredView();
+      const particles = state.particles;
+      const pLen = particles.length;
 
-      ctx.save();
-      for (const pt of state.particles) {
-        const alpha = Math.max(0, pt.life / pt.maxLife);
-        if (alpha <= 0.01) continue;
-        const px = viewX(pt.x);
-        const py = viewY(pt.y);
-        const kind = pt.kind || 'dot';
+      if (pLen > 0) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let i = 0; i < pLen; i++) {
+          const pt = particles[i];
+          const alpha = pt.life / pt.maxLife;
+          if (alpha <= 0.01) continue;
+          const px = viewX(pt.x);
+          const py = viewY(pt.y);
+          const kind = pt.kind || 'dot';
 
-        if (kind === 'ray') {
-          const mvx = mirrored ? -(pt.vx || 0) : pt.vx || 0;
-          const mvy = mirrored ? -(pt.vy || 0) : pt.vy || 0;
-          const ang = Math.atan2(mvy, mvx);
-          const len = (pt.length || 14) * (0.45 + 0.55 * alpha);
-          const tx = px - Math.cos(ang) * len;
-          const ty = py - Math.sin(ang) * len;
+          if (kind === 'ray') {
+            const mvx = mirrored ? -(pt.vx || 0) : pt.vx || 0;
+            const mvy = mirrored ? -(pt.vy || 0) : pt.vy || 0;
+            const ang = Math.atan2(mvy, mvx);
+            const ca = Math.cos(ang);
+            const sa = Math.sin(ang);
+            const len = (pt.length || 14) * (0.45 + 0.55 * alpha);
 
-          ctx.globalAlpha = alpha * 0.92;
-          ctx.strokeStyle = pt.color;
-          ctx.lineWidth = Math.max(1.2, pt.size * alpha);
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(tx, ty);
-          ctx.lineTo(px, py);
-          ctx.stroke();
+            ctx.globalAlpha = alpha * 0.92;
+            ctx.strokeStyle = pt.color;
+            ctx.lineWidth = Math.max(1.2, pt.size * alpha);
+            ctx.beginPath();
+            ctx.moveTo(px - ca * len, py - sa * len);
+            ctx.lineTo(px, py);
+            ctx.stroke();
 
-          ctx.globalAlpha = alpha * 0.85;
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = Math.max(0.8, pt.size * 0.35 * alpha);
-          ctx.beginPath();
-          ctx.moveTo(px - Math.cos(ang) * len * 0.55, py - Math.sin(ang) * len * 0.55);
-          ctx.lineTo(px, py);
-          ctx.stroke();
-        } else if (kind === 'sparkle' || kind === 'star') {
-          const twinkle =
-            kind === 'star'
-              ? 0.72 + 0.28 * Math.sin(state.time * 24 + (pt.rot || 0))
-              : 0.55 + 0.45 * Math.sin(state.time * 18 + (pt.rot || 0));
-          const rad = pt.size * (0.45 + 0.65 * alpha) * (kind === 'star' ? 1.45 : 1.25);
-          ctx.globalAlpha = alpha * twinkle;
-          ctx.fillStyle = pt.color;
-          ctx.beginPath();
-          ctx.moveTo(px, py - rad);
-          ctx.lineTo(px + rad * 0.28, py - rad * 0.28);
-          ctx.lineTo(px + rad, py);
-          ctx.lineTo(px + rad * 0.28, py + rad * 0.28);
-          ctx.lineTo(px, py + rad);
-          ctx.lineTo(px - rad * 0.28, py + rad * 0.28);
-          ctx.lineTo(px - rad, py);
-          ctx.lineTo(px - rad * 0.28, py - rad * 0.28);
-          ctx.closePath();
-          ctx.fill();
+            ctx.globalAlpha = alpha * 0.85;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = Math.max(0.8, pt.size * 0.35 * alpha);
+            ctx.beginPath();
+            ctx.moveTo(px - ca * len * 0.55, py - sa * len * 0.55);
+            ctx.lineTo(px, py);
+            ctx.stroke();
+          } else if (kind === 'sparkle' || kind === 'star') {
+            const twinkle =
+              kind === 'star'
+                ? 0.72 + 0.28 * Math.sin(state.time * 24 + (pt.rot || 0))
+                : 0.55 + 0.45 * Math.sin(state.time * 18 + (pt.rot || 0));
+            const rad = pt.size * (0.45 + 0.65 * alpha) * (kind === 'star' ? 1.45 : 1.25);
+            const inner = rad * 0.28;
+            ctx.globalAlpha = alpha * twinkle;
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.moveTo(px, py - rad);
+            ctx.lineTo(px + inner, py - inner);
+            ctx.lineTo(px + rad, py);
+            ctx.lineTo(px + inner, py + inner);
+            ctx.lineTo(px, py + rad);
+            ctx.lineTo(px - inner, py + inner);
+            ctx.lineTo(px - rad, py);
+            ctx.lineTo(px - inner, py - inner);
+            ctx.closePath();
+            ctx.fill();
 
-          ctx.globalAlpha = alpha * twinkle * 0.9;
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(px, py, Math.max(0.8, rad * 0.24), 0, Math.PI * 2);
-          ctx.fill();
-        } else if (kind === 'ember') {
-          const rad = Math.max(1, pt.size * (0.4 + 0.6 * alpha));
-          ctx.globalAlpha = alpha * 0.42;
-          ctx.fillStyle = pt.color;
-          ctx.beginPath();
-          ctx.arc(px, py, rad * 1.65, 0, Math.PI * 2);
-          ctx.fill();
+            ctx.globalAlpha = alpha * twinkle * 0.9;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(px, py, Math.max(0.8, rad * 0.24), 0, Math.PI * 2);
+            ctx.fill();
+          } else if (kind === 'ember') {
+            const rad = Math.max(1, pt.size * (0.4 + 0.6 * alpha));
+            ctx.globalAlpha = alpha * 0.42;
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.arc(px, py, rad * 1.65, 0, Math.PI * 2);
+            ctx.fill();
 
-          ctx.globalAlpha = alpha * 0.95;
-          ctx.fillStyle = '#fef08a';
-          ctx.beginPath();
-          ctx.arc(px, py, rad * 0.68, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          const rad = Math.max(0.9, pt.size * alpha);
-          ctx.globalAlpha = alpha;
-          ctx.fillStyle = pt.color;
-          ctx.beginPath();
-          ctx.arc(px, py, rad, 0, Math.PI * 2);
-          ctx.fill();
+            ctx.globalAlpha = alpha * 0.95;
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(px, py, rad * 0.68, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            const rad = Math.max(0.9, pt.size * alpha);
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.arc(px, py, rad, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
+        ctx.restore();
       }
-      ctx.restore();
 
-      for (const pop of state.popups) {
+      const popups = state.popups;
+      const popLen = popups.length;
+      for (let i = 0; i < popLen; i++) {
+        const pop = popups[i];
         const elapsed = Math.max(0, pop.maxLife - pop.life);
         const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.8);
 
@@ -922,10 +1041,24 @@
           bounceScale = 0.65 + Math.sin(t * Math.PI * 0.85) * 0.58;
         }
 
+        const fontSize = Math.round(15.5 * pop.scale);
         ctx.save();
         ctx.globalAlpha = Math.max(0, alpha);
-        ctx.font = `800 ${Math.round(15.5 * pop.scale)}px "Segoe UI", system-ui, sans-serif`;
-        const halfW = Math.min(LOGICAL_W * 0.45, ctx.measureText(pop.text).width * 0.5 * bounceScale);
+        ctx.font = `800 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+
+        const cacheKey = `${fontSize}|${pop.text}`;
+        let measuredW = popupTextWidthCache[cacheKey];
+        if (measuredW === undefined) {
+          if (popupTextWidthCacheCount >= 64) {
+            for (const k in popupTextWidthCache) delete popupTextWidthCache[k];
+            popupTextWidthCacheCount = 0;
+          }
+          measuredW = ctx.measureText(pop.text).width;
+          popupTextWidthCache[cacheKey] = measuredW;
+          popupTextWidthCacheCount += 1;
+        }
+
+        const halfW = Math.min(LOGICAL_W * 0.45, measuredW * 0.5 * bounceScale);
         const px = Math.max(halfW + 14, Math.min(LOGICAL_W - halfW - 14, viewX(pop.x)));
         let py;
         if (mirrored) {
@@ -957,8 +1090,28 @@
       }
     }
 
+    function drawLandscapeBackdrop() {
+      const vw = camera.viewW;
+      const vh = camera.viewH;
+      const backdrop = courtCache.getLandscapeBackdropCanvas(
+        getCurrentDpr(),
+        isDuelLike(),
+        vw,
+        vh,
+        camera.scale,
+        camera.offsetX,
+        camera.offsetY
+      );
+      ctx.drawImage(backdrop, 0, 0, vw, vh);
+    }
+
     function render() {
       ctx.save();
+      if (camera && camera.isLandscape) {
+        drawLandscapeBackdrop();
+        ctx.translate(camera.offsetX, camera.offsetY);
+        ctx.scale(camera.scale, camera.scale);
+      }
       if (state.screenShake > 0.1) {
         const sx = (Math.random() - 0.5) * state.screenShake;
         const sy = (Math.random() - 0.5) * state.screenShake;
@@ -975,37 +1128,28 @@
         if (isMirroredView()) {
           // ONLINE GUEST VIEW: 180° Point Symmetry (mirrorX = 640 - x, mirrorY = 860 - y)!
           // Host (world bottom) renders at TOP facing DOWN; Guest (world top) renders at BOTTOM facing UP!
-          const mirroredHost = {
-            ...state.player,
-            x: LOGICAL_W - state.player.x,
-            y: LOGICAL_H - state.player.y,
-            handSide: -(state.player.handSide || 1),
-            swingDir: -(state.player.swingDir || 1),
-            tilt: -(state.player.tilt || 0),
-          };
-          const mirroredGuest = {
-            ...state.ai,
-            x: LOGICAL_W - state.ai.x,
-            y: LOGICAL_H - state.ai.y,
-            handSide: -(state.ai.handSide || 1),
-            swingDir: -(state.ai.swingDir || 1),
-            tilt: -(state.ai.tilt || 0),
-          };
+          Object.assign(_mirroredHost, state.player);
+          _mirroredHost.x = LOGICAL_W - state.player.x;
+          _mirroredHost.y = LOGICAL_H - state.player.y;
+          _mirroredHost.handSide = -(state.player.handSide || 1);
+          _mirroredHost.swingDir = -(state.player.swingDir || 1);
+          _mirroredHost.tilt = -(state.player.tilt || 0);
 
-          const hostProf = state.online.hostProfile || {
-            name: 'Chủ phòng',
-            jersey: 'blue',
-            headgear: 'white_cap',
-            skin: 'medium',
-            paddle: 'carbon',
-          };
+          Object.assign(_mirroredGuest, state.ai);
+          _mirroredGuest.x = LOGICAL_W - state.ai.x;
+          _mirroredGuest.y = LOGICAL_H - state.ai.y;
+          _mirroredGuest.handSide = -(state.ai.handSide || 1);
+          _mirroredGuest.swingDir = -(state.ai.swingDir || 1);
+          _mirroredGuest.tilt = -(state.ai.tilt || 0);
+
+          const hostProf = state.online.hostProfile || DEFAULT_HOST_PROF;
           drawAthleteCharacter(
-            mirroredHost,
-            getProfileRenderOptions(hostProf, mirroredHost, false, false)
+            _mirroredHost,
+            getProfileRenderOptions(hostProf, _mirroredHost, false, false)
           );
           drawAthleteCharacter(
-            mirroredGuest,
-            getProfileRenderOptions(state.playerProfile, mirroredGuest, true, true)
+            _mirroredGuest,
+            getProfileRenderOptions(state.playerProfile, _mirroredGuest, true, true)
           );
         } else {
           if (state.gameType === 'online') {
@@ -1014,17 +1158,7 @@
               getProfileRenderOptions(state.online.guestProfile, state.ai, false, false)
             );
           } else {
-            drawAthleteCharacter(state.ai, {
-              isPlayer: false,
-              jerseyColor: '#e11d48',
-              jerseyStroke: '#881337',
-              skinColor: '#fcd3b6',
-              headgear: 'ai_cap',
-              visorColor: '#fb7185',
-              paddleAccent: '#fb7185',
-              paddlePalette: PROFILE_PRESETS.paddle.carbon,
-              tagText: 'AI',
-            });
+            drawAthleteCharacter(state.ai, AI_RENDER_OPTIONS);
           }
           drawPlayer();
         }

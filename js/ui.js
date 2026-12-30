@@ -17,6 +17,9 @@
       JOYSTICK_KNOB_RADIUS,
       JOYSTICK_MAX_RADIUS,
       JOYSTICK_DEADZONE,
+      JOYSTICK_SATURATE_RATIO,
+      JOYSTICK_RESPONSE_EXP,
+      JOYSTICK_FOLLOW_RATIO,
       DASH_MIN_STAMINA,
       MAX_POPUPS,
       PROFILE_PRESETS,
@@ -24,12 +27,13 @@
       SKILLS,
     } = C;
 
-    const { savePlayerProfile } = utils;
+    const { savePlayerProfile, isMobileLandscape, isMobileViewport } = utils;
     const {
       isDuelLike,
       isOnlineHost,
       isOnlineGuest,
       isMirroredView,
+      viewX,
       viewY,
       getInvertedGuestVector,
       getPerspective,
@@ -63,6 +67,7 @@
     const rulesToggleBtn = document.getElementById('rulesToggleBtn');
     const pauseBtn = document.getElementById('pauseBtn');
     const onlinePingBadge = document.getElementById('onlinePingBadge');
+    const onlinePingTextEl = document.getElementById('onlinePingText');
     const startOverlay = document.getElementById('startOverlay');
     const pauseOverlay = document.getElementById('pauseOverlay');
     const resumeBtn = document.getElementById('resumeBtn');
@@ -85,9 +90,12 @@
     const desktopJoystickKnobEl = document.getElementById('desktopJoystickKnob');
     const dashBtn = document.getElementById('dashBtn');
     const mobileDashBtn = document.getElementById('mobileDashBtn');
+    const skillsPanelEl = document.querySelector('.skills-panel');
     const joystickAnchorSlotEl = document.getElementById('joystickAnchorSlot');
     const floatingJoystickEl = document.getElementById('floatingJoystick');
     const floatingJoystickKnobEl = document.getElementById('floatingJoystickKnob');
+    const rotateOverlayEl = document.getElementById('rotateOverlay');
+    const rotateDismissBtn = document.getElementById('rotateDismissBtn');
     const difficultyBox = document.getElementById('difficultyBox');
     const diffButtons = Array.from(document.querySelectorAll('.diff-btn'));
     const heightZoneBadgeEl = document.getElementById('heightZoneBadge');
@@ -109,7 +117,10 @@
     const createRoomBtn = document.getElementById('createRoomBtn');
     const hostRoomBox = document.getElementById('hostRoomBox');
     const hostRoomCodeEl = document.getElementById('hostRoomCode');
+    const hostInviteUrlEl = document.getElementById('hostInviteUrl');
+    const copyRoomCodeBtn = document.getElementById('copyRoomCodeBtn');
     const copyInviteLinkBtn = document.getElementById('copyInviteLinkBtn');
+    const shareInviteLinkBtn = document.getElementById('shareInviteLinkBtn');
     const joinRoomInput = document.getElementById('joinRoomInput');
     const joinRoomBtn = document.getElementById('joinRoomBtn');
     const onlineStatusBox = document.getElementById('onlineStatusBox');
@@ -182,6 +193,7 @@
       pmPct: -1,
       pmZone: '',
       pmTag: '',
+      pingSig: '',
     };
 
     // Floating Joystick multi-touch pointer tracking (independent pointerId!)
@@ -189,8 +201,33 @@
     let joystickOriginX = 72;
     let joystickOriginY = 0;
 
+    // Hidden smart Slide/Dash gesture state for #floatingJoystick
+    let joyHoldStartMs = 0;
+    let joyNeutralExitMs = 0;
+    let joyWasInNeutral = true;
+    let joyFlickDashFired = false;
+    let joyPeakMag = 0;
+    let joyPeakDirX = 0;
+    let joyPeakDirY = 0;
+    let joyLastQuickFlick = { dx: 0, dy: 0, timeMs: 0 };
+
+    // Right-hand multi-touch Skill button pointer tracking (Map<pointerId, { skillId, btnKey, btn }>)
+    const activeSkillPointers = new Map();
+
+    function clearAllSkillPointers(releaseCharge = false) {
+      if (activeSkillPointers.size === 0) return;
+      const entries = Array.from(activeSkillPointers.values());
+      activeSkillPointers.clear();
+      for (const entry of entries) {
+        entry.btn.classList.remove('pressed');
+        if (releaseCharge) {
+          callbacks.releaseChargeOrSwing(entry.btnKey);
+        }
+      }
+    }
+
     function isFloatingJoystickMode(e) {
-      if (window.innerWidth <= 768) return true;
+      if (isMobileViewport()) return true;
       if (e && e.pointerType === 'touch') return true;
       return Boolean(
         window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches
@@ -198,12 +235,15 @@
     }
 
     // Compute clamped 2-circle joystick offset & normalized (dx, dy) vector using Math.hypot
+    // Tuned deadzone + progressive response curve + early saturation for crisp, stutter-free direction swaps
     function computeJoystickVector(ox, oy) {
       const maxDist = Math.max(
         12,
         JOYSTICK_MAX_RADIUS || (JOYSTICK_BASE_RADIUS - JOYSTICK_KNOB_RADIUS) || 36
       );
-      const deadzone = JOYSTICK_DEADZONE || 0.12;
+      const deadzone = JOYSTICK_DEADZONE || 0.08;
+      const saturate = Math.max(deadzone + 0.1, JOYSTICK_SATURATE_RATIO || 0.88);
+      const responseExp = JOYSTICK_RESPONSE_EXP || 0.82;
       const dist = Math.hypot(ox, oy);
       const clampedPx = Math.min(dist, maxDist);
       const nx = dist > 0 ? ox / dist : 0;
@@ -213,10 +253,11 @@
 
       const normDist = dist / maxDist;
       if (normDist < deadzone) {
-        return { active: false, dx: 0, dy: 0, knobX, knobY };
+        return { active: false, dx: 0, dy: 0, knobX, knobY, dist, maxDist };
       }
-      const mag = Math.min(1, (normDist - deadzone) / (1 - deadzone));
-      return { active: true, dx: nx * mag, dy: ny * mag, knobX, knobY };
+      const linearMag = Math.min(1, (normDist - deadzone) / (saturate - deadzone));
+      const mag = Math.pow(linearMag, responseExp);
+      return { active: true, dx: nx * mag, dy: ny * mag, knobX, knobY, dist, maxDist };
     }
 
     function positionFloatingJoystickIdle() {
@@ -235,8 +276,10 @@
       floatingJoystickEl.classList.remove('js-hidden');
       if (joystickPointerId !== null) return;
 
-      let ax = 74;
-      let ay = Math.max(80, window.innerHeight - 98);
+      let ax = isMobileLandscape() ? 96 : 74;
+      let ay = isMobileLandscape()
+        ? Math.round(window.innerHeight * 0.62)
+        : Math.max(80, window.innerHeight - 98);
       if (joystickAnchorSlotEl) {
         const rect = joystickAnchorSlotEl.getBoundingClientRect();
         if (rect.width > 10 && rect.height > 10) {
@@ -318,6 +361,10 @@
         state.keys[k] = false;
       }
       joystickPointerId = null;
+      joyFlickDashFired = false;
+      joyWasInNeutral = true;
+      joyPeakMag = 0;
+      clearAllSkillPointers(false);
       state.virtualMove.up = false;
       state.virtualMove.down = false;
       state.virtualMove.left = false;
@@ -355,11 +402,70 @@
     // =========================================================================
     // HUD, STAMINA & SKILL RISK UI SYNC
     // =========================================================================
+    function updatePingBadge() {
+      if (!onlinePingBadge) return;
+      const net = state.online;
+      const showPing = state.gameType === 'online' && net.connected && state.mode !== 'start';
+      const ms = net.pingMs;
+      const stale = Boolean(net.pingStale);
+      const tier = !showPing
+        ? 'hide'
+        : stale
+          ? 'bad'
+          : ms === null
+            ? 'wait'
+            : ms < 70
+              ? 'good'
+              : ms < 150
+                ? 'warn'
+                : 'bad';
+      const text = !showPing
+        ? ''
+        : stale
+          ? ms !== null
+            ? `${ms}ms!`
+            : 'Lag'
+          : ms !== null
+            ? `${ms}ms`
+            : '...ms';
+      const sig = `${showPing ? 1 : 0}|${tier}|${text}`;
+      if (sig === uiCache.pingSig) return;
+      uiCache.pingSig = sig;
+
+      onlinePingBadge.classList.toggle('hidden', !showPing);
+      if (!showPing) return;
+
+      if (onlinePingTextEl) {
+        onlinePingTextEl.textContent = text;
+      } else {
+        onlinePingBadge.textContent = text;
+      }
+      onlinePingBadge.classList.remove('ping-good', 'ping-warn', 'ping-bad');
+      if (tier === 'good') onlinePingBadge.classList.add('ping-good');
+      else if (tier === 'warn') onlinePingBadge.classList.add('ping-warn');
+      else if (tier === 'bad') onlinePingBadge.classList.add('ping-bad');
+
+      const qualityLabel =
+        tier === 'good'
+          ? 'Mượt'
+          : tier === 'warn'
+            ? 'Trung bình'
+            : tier === 'bad'
+              ? stale
+                ? 'Mạng chậm / mất gói'
+                : 'Ping cao'
+              : 'Đang đo';
+      onlinePingBadge.title =
+        ms !== null
+          ? `Độ trễ mạng Online: ${ms}ms (${qualityLabel})`
+          : `Độ trễ mạng Online (${qualityLabel})`;
+    }
+
     function updateHUD() {
       const isDuel = isDuelLike();
       const isOnline = state.gameType === 'online';
       const mirrored = isMirroredView();
-      const isMobile = window.innerWidth <= 768;
+      const isMobile = isMobileViewport();
 
       if (isOnline) {
         const roleTag = state.online.role === 'guest' ? 'KHÁCH • MIRROR 180°' : 'CHỦ PHÒNG';
@@ -434,18 +540,7 @@
         pauseBtn.classList.toggle('active', state.paused);
       }
 
-      if (onlinePingBadge) {
-        const showPing = state.gameType === 'online' && state.online.connected;
-        onlinePingBadge.classList.toggle('hidden', !showPing);
-        if (showPing) {
-          const ms = state.online.pingMs;
-          onlinePingBadge.textContent = ms !== null ? `📶 ${ms}ms` : '📶 P2P';
-          onlinePingBadge.classList.remove('ping-good', 'ping-warn', 'ping-bad');
-          if (ms !== null) {
-            onlinePingBadge.classList.add(ms < 65 ? 'ping-good' : ms < 145 ? 'ping-warn' : 'ping-bad');
-          }
-        }
-      }
+      updatePingBadge();
 
       if (autoChaseBtn) {
         autoChaseBtn.textContent = isMobile
@@ -493,6 +588,10 @@
           dot.classList.add('active-1');
         }
       });
+
+      if (skillsPanelEl) {
+        skillsPanelEl.classList.toggle('show-mobile-dash', Boolean(state.showMobileDashButton));
+      }
 
       positionFloatingJoystickIdle();
     }
@@ -717,13 +816,78 @@
       if (tone === 'err') onlineStatusBox.classList.add('status-err');
     }
 
+    function buildInviteUrl(code) {
+      const cleanCode = String(code || '').trim().toUpperCase();
+      if (!cleanCode) return '';
+      const base = window.location.href.split(/[?#]/)[0];
+      return `${base}?room=${encodeURIComponent(cleanCode)}`;
+    }
+
+    function copyTextToClipboard(text) {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        return navigator.clipboard.writeText(text).catch(() => fallbackCopyText(text));
+      }
+      return fallbackCopyText(text);
+    }
+
+    function fallbackCopyText(text) {
+      return new Promise((resolve, reject) => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
+          ta.style.left = '-9999px';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          const ok = document.execCommand && document.execCommand('copy');
+          document.body.removeChild(ta);
+          if (ok) resolve();
+          else reject(new Error('copy_failed'));
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+
+    const copiedBtnTimers = new WeakMap();
+    function flashButtonCopied(btn, copiedLabel) {
+      if (!btn) return;
+      if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent;
+      const prevTimer = copiedBtnTimers.get(btn);
+      if (prevTimer) clearTimeout(prevTimer);
+      btn.textContent = copiedLabel;
+      btn.classList.add('copied');
+      if (utils && utils.triggerHaptic) utils.triggerHaptic(12);
+      const timer = setTimeout(() => {
+        btn.textContent = btn.dataset.origLabel || btn.textContent;
+        btn.classList.remove('copied');
+        copiedBtnTimers.delete(btn);
+      }, 1800);
+      copiedBtnTimers.set(btn, timer);
+    }
+
     function onHostRoomCreated(code) {
       if (hostRoomCodeEl) hostRoomCodeEl.textContent = code;
+      if (hostInviteUrlEl) {
+        const inviteUrl = buildInviteUrl(code);
+        hostInviteUrlEl.textContent = inviteUrl;
+        hostInviteUrlEl.title = inviteUrl;
+      }
+      if (shareInviteLinkBtn) {
+        const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+        shareInviteLinkBtn.classList.toggle('hidden', !canShare);
+      }
       if (hostRoomBox) hostRoomBox.classList.remove('hidden');
     }
 
     function onHostRoomHidden() {
       if (hostRoomBox) hostRoomBox.classList.add('hidden');
+      if (hostInviteUrlEl) hostInviteUrlEl.textContent = '';
     }
 
     function onMatchConnected(role) {
@@ -954,22 +1118,142 @@
     let onlineEscConfirmUntilMs = 0;
 
     function bindInputListeners() {
+      // Hidden Mobile Slide/Dash Gesture Detector on #floatingJoystick:
+      // 1) Smart Flick-to-Save: fast full-rim flick toward a far incoming ball triggers a short slide-save!
+      // 2) Quick Double-Flick: double-tap/flick in the same direction within 280ms triggers on-demand slide!
+      const maybeTriggerHiddenJoystickDash = (res) => {
+        if (!state.autoGestureDash || joyFlickDashFired) return;
+        if (state.mode !== 'playing') return;
+
+        const maxDist = res.maxDist || 36;
+        const normDist = res.dist / maxDist;
+        const mag = Math.hypot(res.dx, res.dy);
+
+        if (mag > joyPeakMag && mag > 0.05) {
+          joyPeakMag = mag;
+          joyPeakDirX = res.dx / mag;
+          joyPeakDirY = res.dy / mag;
+        }
+
+        const nowMs = performance.now();
+        if (normDist < 0.32) {
+          joyWasInNeutral = true;
+          joyNeutralExitMs = nowMs;
+          return;
+        }
+        if (joyWasInNeutral) {
+          joyWasInNeutral = false;
+          joyNeutralExitMs = nowMs;
+        }
+
+        const { localChar, incomingPhase } = getPerspective();
+        if (
+          !localChar ||
+          (localChar.dashCooldown || 0) > 0 ||
+          (localChar.dashTimer || 0) > 0 ||
+          localChar.stamina < DASH_MIN_STAMINA
+        ) {
+          return;
+        }
+
+        const dirX = mag > 0.01 ? res.dx / mag : 0;
+        const dirY = mag > 0.01 ? res.dy / mag : 0;
+        if (dirX === 0 && dirY === 0) return;
+
+        // A) Double-tap / double-flick in the same direction within 280ms
+        if (
+          normDist >= 0.62 &&
+          joyLastQuickFlick.timeMs > 0 &&
+          nowMs - joyLastQuickFlick.timeMs <= 280
+        ) {
+          const sameDirDot = dirX * joyLastQuickFlick.dx + dirY * joyLastQuickFlick.dy;
+          if (sameDirDot >= 0.66) {
+            joyFlickDashFired = true;
+            joyLastQuickFlick.timeMs = 0;
+            triggerPlayerDash(dirX, dirY);
+            return;
+          }
+        }
+
+        // B) Fast full-rim flick toward a far incoming ball (auto rescue slide!)
+        const fastFromTouch = nowMs - joyHoldStartMs <= 165;
+        const fastFromNeutral = nowMs - joyNeutralExitMs <= 140;
+        if (normDist >= 0.92 && (fastFromTouch || fastFromNeutral)) {
+          const b = state.ball;
+          if (b.phase === incomingPhase && !b.inStrikeRange) {
+            const toBallX = viewX(b.x) - viewX(localChar.x);
+            const toBallY = viewY(b.y) - viewY(localChar.y);
+            const ballDist = Math.hypot(toBallX, toBallY);
+            if (ballDist > 128) {
+              const alignDot = (dirX * toBallX + dirY * toBallY) / ballDist;
+              if (alignDot >= 0.58) {
+                joyFlickDashFired = true;
+                joyLastQuickFlick.timeMs = 0;
+                triggerPlayerDash(dirX, dirY);
+              }
+            }
+          }
+        }
+      };
+
       // 1. Mobile / Touch Floating Joystick (2 concentric circles, left half of screen, independent pointerId)
       const updateFloatingJoystickFromPointer = (e, forceSend = false) => {
         if (!floatingJoystickKnobEl) return;
-        const res = computeJoystickVector(e.clientX - joystickOriginX, e.clientY - joystickOriginY);
+        let ox = e.clientX - joystickOriginX;
+        let oy = e.clientY - joystickOriginY;
+        const maxDist = Math.max(
+          12,
+          JOYSTICK_MAX_RADIUS || (JOYSTICK_BASE_RADIUS - JOYSTICK_KNOB_RADIUS) || 36
+        );
+        const followThreshold = maxDist * (JOYSTICK_FOLLOW_RATIO || 1.16);
+        const rawDist = Math.hypot(ox, oy);
+
+        // Dynamic origin tether: if thumb over-stretches past rim, gently pull base along
+        // so reversing direction immediately crosses center without lag (kept inside left zone!)
+        if (rawDist > followThreshold && floatingJoystickEl) {
+          const pull = rawDist - followThreshold;
+          const maxOriginX = isMobileLandscape()
+            ? Math.min(window.innerWidth * 0.36, 260)
+            : window.innerWidth * 0.44;
+          const nextOriginX = Math.max(44, Math.min(maxOriginX, joystickOriginX + (ox / rawDist) * pull));
+          const nextOriginY = Math.max(
+            52,
+            Math.min(window.innerHeight - 44, joystickOriginY + (oy / rawDist) * pull)
+          );
+          if (
+            Math.abs(nextOriginX - joystickOriginX) >= 0.5 ||
+            Math.abs(nextOriginY - joystickOriginY) >= 0.5
+          ) {
+            joystickOriginX = nextOriginX;
+            joystickOriginY = nextOriginY;
+            floatingJoystickEl.style.transform = `translate3d(${Math.round(joystickOriginX)}px, ${Math.round(joystickOriginY)}px, 0)`;
+            ox = e.clientX - joystickOriginX;
+            oy = e.clientY - joystickOriginY;
+          }
+        }
+
+        const res = computeJoystickVector(ox, oy);
         floatingJoystickKnobEl.style.transform = `translate3d(${res.knobX.toFixed(1)}px, ${res.knobY.toFixed(1)}px, 0)`;
         state.analogMove.active = res.active;
         state.analogMove.dx = res.dx;
         state.analogMove.dy = res.dy;
+        maybeTriggerHiddenJoystickDash(res);
         if (isOnlineGuest()) callbacks.sendGuestInput(forceSend);
-        updateControlsUI();
       };
 
       const endFloatingJoystick = (e) => {
         if (joystickPointerId === null) return;
         if (e && e.pointerId !== undefined && e.pointerId !== joystickPointerId) return;
+        const nowMs = performance.now();
+        if (!joyFlickDashFired && joyPeakMag >= 0.62 && nowMs - joyHoldStartMs <= 220) {
+          joyLastQuickFlick.dx = joyPeakDirX;
+          joyLastQuickFlick.dy = joyPeakDirY;
+          joyLastQuickFlick.timeMs = nowMs;
+        }
         joystickPointerId = null;
+        joyFlickDashFired = false;
+        joyWasInNeutral = true;
+        joyPeakMag = 0;
         state.analogMove.holding = false;
         state.analogMove.active = false;
         state.analogMove.dx = 0;
@@ -985,6 +1269,7 @@
         (e) => {
           if (!floatingJoystickEl || !floatingJoystickKnobEl) return;
           if (joystickPointerId !== null) return;
+          if (activeSkillPointers.has(e.pointerId)) return;
           if (!isFloatingJoystickMode(e)) return;
           if (
             state.paused ||
@@ -1000,7 +1285,7 @@
             target &&
             target.closest &&
             target.closest(
-              'button, input, textarea, select, a, .hud, .overlay.visible, .skills-panel, .move-toggles-row, #desktopJoystick'
+              'button, input, textarea, select, a, .hud, .overlay.visible, #rotateOverlay, .skills-panel, .move-toggles-row, #desktopJoystick'
             )
           ) {
             return;
@@ -1011,6 +1296,14 @@
           joystickPointerId = e.pointerId;
           joystickOriginX = e.clientX;
           joystickOriginY = e.clientY;
+          const nowMs = performance.now();
+          joyHoldStartMs = nowMs;
+          joyNeutralExitMs = nowMs;
+          joyWasInNeutral = true;
+          joyFlickDashFired = false;
+          joyPeakMag = 0;
+          joyPeakDirX = 0;
+          joyPeakDirY = 0;
           state.analogMove.holding = true;
           state.analogMove.active = false;
           state.analogMove.dx = 0;
@@ -1043,10 +1336,12 @@
       let canvasMousePointerId = null;
       canvas.addEventListener('pointerdown', (e) => {
         if (joystickPointerId !== null && e.pointerId === joystickPointerId) return;
+        if (activeSkillPointers.size > 0) return;
         if (isFloatingJoystickMode(e) && e.clientX < window.innerWidth * 0.5) return;
         sfx.ensureContext();
         // Prevent accidental palm / second-finger tap on canvas from overwriting an active Skill charge!
-        if (state.player.charging || state.player.chargeKeyCode) return;
+        const { localChar } = getPerspective();
+        if (localChar.charging || localChar.chargeKeyCode) return;
         if (e.button === 0) {
           canvasMousePointerId = e.pointerId;
           callbacks.beginChargeOrSwing(state.armedSkill, 'mouse-left');
@@ -1189,37 +1484,57 @@
         });
       }
 
+      // 4. Right-Hand Multi-Touch Skill Buttons (Isolated pointerId + window-level release guard!)
+      // Guarantees zero stuck buttons on iOS/Android & instant switching between Drive / Skills
+      const finishSkillPointer = (pointerId) => {
+        const entry = activeSkillPointers.get(pointerId);
+        if (!entry) return;
+        activeSkillPointers.delete(pointerId);
+        entry.btn.classList.remove('pressed');
+        callbacks.releaseChargeOrSwing(entry.btnKey);
+      };
+
+      window.addEventListener('pointerup', (e) => {
+        finishSkillPointer(e.pointerId);
+      });
+      window.addEventListener('pointercancel', (e) => {
+        finishSkillPointer(e.pointerId);
+      });
+
       for (const [skillId, btn] of Object.entries(skillButtons)) {
         if (!btn) continue;
         const btnKey = `btn-${skillId}`;
-        let activePointerId = null;
         btn.addEventListener('contextmenu', (e) => e.preventDefault());
         btn.addEventListener('pointerdown', (e) => {
+          if (joystickPointerId !== null && e.pointerId === joystickPointerId) return;
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
           e.preventDefault();
           e.stopPropagation();
-          if (activePointerId !== null) return;
           sfx.ensureContext();
-          activePointerId = e.pointerId;
+
+          // Cleanly release any lingering right-hand visual press so switching Drive <-> Skill fires on frame 0!
+          if (activeSkillPointers.size > 0) {
+            clearAllSkillPointers(false);
+          }
+
+          activeSkillPointers.set(e.pointerId, { skillId, btnKey, btn });
           btn.classList.add('pressed');
           try {
             btn.setPointerCapture(e.pointerId);
           } catch {
-            // ignore synthetic events
+            // ignore on browsers/WebViews that reject synthetic or touch capture
           }
           callbacks.beginChargeOrSwing(skillId, btnKey);
         });
-        const finishBtnHold = (e) => {
-          if (activePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== activePointerId) {
-            return;
-          }
-          if (activePointerId === null) return;
-          activePointerId = null;
-          btn.classList.remove('pressed');
-          callbacks.releaseChargeOrSwing(btnKey);
-        };
-        btn.addEventListener('pointerup', finishBtnHold);
-        btn.addEventListener('pointercancel', finishBtnHold);
-        btn.addEventListener('lostpointercapture', finishBtnHold);
+        btn.addEventListener('pointerup', (e) => {
+          finishSkillPointer(e.pointerId);
+        });
+        btn.addEventListener('pointercancel', (e) => {
+          finishSkillPointer(e.pointerId);
+        });
+        btn.addEventListener('lostpointercapture', (e) => {
+          finishSkillPointer(e.pointerId);
+        });
       }
 
       diffButtons.forEach((btn) => {
@@ -1437,6 +1752,17 @@
         });
       }
       if (joinRoomInput) {
+        const extractRoomFromInput = () => {
+          const val = joinRoomInput.value || '';
+          const match = val.match(/[?&#]room=([A-Za-z0-9_-]{3,16})/i);
+          if (match) {
+            joinRoomInput.value = match[1].replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 12);
+          }
+        };
+        joinRoomInput.addEventListener('input', extractRoomFromInput);
+        joinRoomInput.addEventListener('paste', () => {
+          setTimeout(extractRoomFromInput, 0);
+        });
         joinRoomInput.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
@@ -1444,20 +1770,54 @@
           }
         });
       }
+      const handleCopyRoomCode = () => {
+        const code = state.online.roomCode;
+        if (!code) return;
+        copyTextToClipboard(code).then(
+          () => {
+            flashButtonCopied(copyRoomCodeBtn, '✅ Đã copy!');
+            setOnlineStatus(`📋 Đã copy mã phòng ${code}! Gửi cho bạn bè để vào đấu ngay.`, 'ok');
+          },
+          () => setOnlineStatus(`🔑 Mã phòng của bạn: ${code}`, 'ok')
+        );
+      };
+      if (copyRoomCodeBtn) copyRoomCodeBtn.addEventListener('click', handleCopyRoomCode);
+      if (hostRoomCodeEl) hostRoomCodeEl.addEventListener('click', handleCopyRoomCode);
+
       if (copyInviteLinkBtn) {
         copyInviteLinkBtn.addEventListener('click', () => {
           const code = state.online.roomCode;
           if (!code) return;
-          const base = `${window.location.origin}${window.location.pathname}`;
-          const inviteUrl = `${base}?room=${encodeURIComponent(code)}`;
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(inviteUrl).then(
-              () => setOnlineStatus(`📋 Đã copy link mời: ${inviteUrl}`, 'ok'),
-              () => setOnlineStatus(`🔗 Link mời phòng ${code}: ${inviteUrl}`, 'ok')
-            );
-          } else {
-            setOnlineStatus(`🔗 Link mời phòng ${code}: ${inviteUrl}`, 'ok');
-          }
+          const inviteUrl = buildInviteUrl(code);
+          copyTextToClipboard(inviteUrl).then(
+            () => {
+              flashButtonCopied(copyInviteLinkBtn, '✅ Đã copy!');
+              setOnlineStatus(
+                `🔗 Đã copy link mời phòng ${code}! Dán vào Zalo / Messenger để bạn bấm vào là chơi ngay.`,
+                'ok'
+              );
+            },
+            () => setOnlineStatus(`🔗 Link mời phòng ${code}: ${inviteUrl}`, 'ok')
+          );
+        });
+      }
+      if (shareInviteLinkBtn) {
+        shareInviteLinkBtn.addEventListener('click', () => {
+          const code = state.online.roomCode;
+          if (!code || !navigator.share) return;
+          const inviteUrl = buildInviteUrl(code);
+          navigator
+            .share({
+              title: 'Solo Pickleball Pro — Đấu 1v1 Online',
+              text: `Vào phòng ${code} đấu Pickleball 1v1 với mình nhé!`,
+              url: inviteUrl,
+            })
+            .then(() => {
+              setOnlineStatus(`📤 Đã gửi lời mời phòng ${code}! Đang chờ đối thủ vào...`, 'ok');
+            })
+            .catch(() => {
+              // User cancelled native share sheet
+            });
         });
       }
       if (closeOnlineLobbyBtn) closeOnlineLobbyBtn.addEventListener('click', closeOnlineLobby);
@@ -1542,6 +1902,34 @@
         soundToggleBtn.textContent = sfx.enabled ? '🔊' : '🔇';
         soundToggleBtn.setAttribute('aria-pressed', String(sfx.enabled));
       });
+
+      // Mobile Portrait Rotate-to-Landscape Prompt: temporary dismiss without affecting match state or joystick pointerId
+      if (rotateOverlayEl) {
+        const dismissRotateOverlay = (e) => {
+          if (e) {
+            e.stopPropagation();
+          }
+          rotateOverlayEl.classList.add('rotate-dismissed');
+          rotateOverlayEl.setAttribute('aria-hidden', 'true');
+        };
+
+        if (rotateDismissBtn) {
+          rotateDismissBtn.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+          });
+          rotateDismissBtn.addEventListener('click', dismissRotateOverlay);
+        }
+
+        // Also allow tapping dark backdrop outside the card to dismiss temporarily
+        rotateOverlayEl.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+        });
+        rotateOverlayEl.addEventListener('click', (e) => {
+          if (e.target === rotateOverlayEl) {
+            dismissRotateOverlay(e);
+          }
+        });
+      }
     }
 
     return {
@@ -1558,6 +1946,7 @@
       getDirectionBias,
       isSubViewOpen,
       updateHUD,
+      updatePingBadge,
       updateStaminaAndLiveUI,
       updateControlsUI,
       setOnlineStatus,

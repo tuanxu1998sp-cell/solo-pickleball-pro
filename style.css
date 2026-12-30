@@ -1138,9 +1138,20 @@ button {
   background: rgba(9, 17, 28, 0.78);
   border: 1px dashed rgba(216, 248, 61, 0.55);
   display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.room-code-top {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.room-code-meta {
+  min-width: 0;
 }
 
 .room-code-caption {
@@ -1159,13 +1170,55 @@ button {
   font-variant-numeric: tabular-nums;
   user-select: text;
   -webkit-user-select: text;
+  cursor: pointer;
+}
+
+.room-code-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
 }
 
 .copy-link-btn {
   width: auto;
-  padding: 7px 10px;
-  font-size: 0.75rem;
+  padding: 6px 9px;
+  font-size: 0.73rem;
   white-space: nowrap;
+}
+
+.copy-link-btn.copy-link-primary {
+  border-color: rgba(216, 248, 61, 0.55);
+  background: rgba(216, 248, 61, 0.14);
+  color: #f7ffad;
+}
+
+.copy-link-btn.copied {
+  border-color: rgba(74, 222, 128, 0.78);
+  background: rgba(20, 83, 45, 0.55);
+  color: #bbf7d0;
+}
+
+.copy-link-btn.hidden {
+  display: none;
+}
+
+.room-link-preview {
+  font-size: 0.67rem;
+  color: #93c5fd;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 7px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.room-link-preview:empty {
+  display: none;
 }
 
 .join-row {
@@ -1507,11 +1560,12 @@ kbd {
     border-radius: 8px;
   }
 
-  /* Row 3 Right: Ergonomic Right-Thumb Arc Layout (iPhone AssistiveTouch frosted-white circles — zero blur/shadow!) */
+  /* Row 3 Right: Ergonomic Right-Thumb Arc Layout (iOS frosted-white minimal glass — zero blur!) */
   .skills-panel {
     grid-column: 2;
     grid-row: 3;
     position: relative;
+    z-index: 42;
     height: 194px;
     min-width: 204px;
     padding: 0;
@@ -1520,14 +1574,24 @@ kbd {
     background: transparent;
     box-shadow: none;
     overflow: visible;
+    pointer-events: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .skill-list {
-    display: contents;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+    touch-action: none;
   }
 
   .skills-panel .skill-top,
-  .mobile-dash-desktop-text {
+  .mobile-dash-desktop-text,
+  .mb-sub {
     display: none !important;
   }
 
@@ -1536,44 +1600,38 @@ kbd {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 1px;
+    gap: 1.5px;
     pointer-events: none;
     line-height: 1;
+    text-shadow: 0 1px 2px rgba(6, 12, 22, 0.72);
   }
 
   .mb-icon {
-    font-size: 0.92rem;
+    font-size: 0.94rem;
     line-height: 1;
   }
 
   .mb-label {
-    font-size: 0.52rem;
+    font-size: 0.5rem;
     font-weight: 900;
-    letter-spacing: 0.03em;
-    color: rgba(255, 255, 255, 0.94);
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.96);
     white-space: nowrap;
   }
 
   .mobile-btn-face-primary .mb-icon {
-    font-size: 1.28rem;
+    font-size: 1.38rem;
   }
 
   .mobile-btn-face-primary .mb-label {
-    font-size: 0.68rem;
-    letter-spacing: 0.05em;
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
   }
 
-  .mb-sub {
-    font-size: 0.46rem;
-    font-weight: 800;
-    color: rgba(255, 255, 255, 0.68);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  /* Shared frosted-white AssistiveTouch circle base (matches Floating Joystick on left, zero blur/transition!) */
+  /* Shared iOS frosted-white circle base (matches #floatingJoystick, expanded invisible hit area!) */
   .skills-panel .skill-btn,
   .mobile-dash-btn {
+    pointer-events: auto;
     appearance: none;
     position: absolute;
     display: flex;
@@ -1583,18 +1641,35 @@ kbd {
     margin: 0;
     min-height: 0;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.14);
-    border: 1.5px solid rgba(255, 255, 255, 0.36);
+    background: rgba(255, 255, 255, 0.16);
+    border: 1.5px solid rgba(255, 255, 255, 0.44);
     color: #ffffff;
-    box-shadow: none;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
     transition: none;
     cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
     will-change: transform;
   }
 
+  .skills-panel .skill-btn::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    background: transparent;
+  }
+
+  .skills-panel .skill-btn.skill-drive::before {
+    inset: -8px;
+  }
+
   .skills-panel .skill-btn:hover {
-    background: rgba(255, 255, 255, 0.14);
-    border-color: rgba(255, 255, 255, 0.36);
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.44);
   }
 
   .skills-panel .skill-btn:active,
@@ -1602,46 +1677,51 @@ kbd {
   .mobile-dash-btn:active,
   .mobile-dash-btn.pressed,
   .mobile-dash-btn.dashing {
-    background: rgba(255, 255, 255, 0.32);
-    border-color: rgba(255, 255, 255, 0.92);
+    background: rgba(255, 255, 255, 0.36);
+    border-color: #ffffff;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.38);
     transform: scale(0.92);
     transition: none;
   }
 
-  /* 1. Center Hero Button — ĐÁNH THƯỜNG (Space): 80px at bottom-right natural right-thumb rest */
+  /* 1. Hero Right-Thumb Button — ĐÁNH THƯỜNG (80px at bottom-right natural thumb rest) */
   .skills-panel .skill-btn.skill-drive {
     width: 80px;
     height: 80px;
-    right: 4px;
-    bottom: 4px;
-    background: rgba(255, 255, 255, 0.22);
-    border: 2px solid rgba(255, 255, 255, 0.64);
+    right: 6px;
+    bottom: 6px;
+    background: rgba(255, 255, 255, 0.24);
+    border: 2px solid rgba(255, 255, 255, 0.78);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48);
     z-index: 4;
   }
 
   .skills-panel .skill-btn.skill-drive.armed {
-    background: rgba(255, 255, 255, 0.28);
-    border-color: rgba(255, 255, 255, 0.9);
+    background: rgba(255, 255, 255, 0.3);
+    border-color: rgba(255, 255, 255, 0.94);
   }
 
   .skills-panel .skill-btn.skill-drive.pressed,
   .skills-panel .skill-btn.skill-drive:active {
-    background: rgba(255, 255, 255, 0.38);
+    background: rgba(255, 255, 255, 0.42);
     border-color: #ffffff;
+    box-shadow: 0 0 0 2.5px rgba(255, 255, 255, 0.45);
   }
 
-  /* 2. Inner Arc (Primary Quick-Swipe Ring — 52px, >= 10px–18px gap from Drive & neighbors):
-        - Left slide:  ⚡ LƯỚT (Dash)
-        - Up-left:     🌀 XOÁY (W Topspin)
-        - Straight up: 🔥 SMASH (E) */
-  .mobile-dash-btn {
-    width: 52px;
-    height: 52px;
-    right: 102px;
-    bottom: 14px;
-    background: rgba(255, 255, 255, 0.17);
+  /* Hide Slide/Dash button on mobile by default (smart gesture slide active; toggleable via .show-mobile-dash) */
+  .skills-panel .mobile-dash-btn {
+    display: none;
+    width: 46px;
+    height: 46px;
+    right: 150px;
+    bottom: 8px;
+    background: rgba(255, 255, 255, 0.16);
     border-color: rgba(255, 255, 255, 0.48);
     z-index: 3;
+  }
+
+  .skills-panel.show-mobile-dash .mobile-dash-btn {
+    display: flex;
   }
 
   .mobile-dash-btn.dashing {
@@ -1653,47 +1733,53 @@ kbd {
     opacity: 0.36;
   }
 
+  /* 2. Inner Ergonomic Arc (3 Core Skills around thumb): 🪶 DINK | 🌀 XOÁY | 🔥 SMASH */
+  .skills-panel .skill-btn.skill-dink {
+    width: 52px;
+    height: 52px;
+    right: 102px;
+    bottom: 12px;
+    border-color: rgba(125, 211, 252, 0.62);
+    z-index: 3;
+  }
+
   .skills-panel .skill-btn.skill-spin {
     width: 52px;
     height: 52px;
-    right: 75px;
-    bottom: 74px;
+    right: 82px;
+    bottom: 78px;
+    border-color: rgba(216, 180, 254, 0.62);
     z-index: 3;
   }
 
   .skills-panel .skill-btn.skill-smash {
-    width: 52px;
-    height: 52px;
-    right: 18px;
-    bottom: 98px;
+    width: 54px;
+    height: 54px;
+    right: 14px;
+    bottom: 102px;
+    background: rgba(255, 255, 255, 0.19);
+    border-color: rgba(253, 186, 116, 0.72);
     z-index: 3;
   }
 
-  /* 3. Outer Arc (Situational Skills — 48px, >= 11px–23px gap):
-        - Outer left:     🔪 SLICE (F)
-        - Outer top-left: 🪶 DINK (Q)
-        - Outer top:      🌈 LOB (R) */
+  /* 3. Outer Ergonomic Arc (2 Tactical Skills): 🔪 SLICE | 🌈 LOB */
   .skills-panel .skill-btn.skill-slice {
-    width: 48px;
-    height: 48px;
-    right: 150px;
-    bottom: 68px;
-    z-index: 2;
-  }
-
-  .skills-panel .skill-btn.skill-dink {
-    width: 48px;
-    height: 48px;
-    right: 126px;
-    bottom: 126px;
+    width: 46px;
+    height: 46px;
+    right: 148px;
+    bottom: 70px;
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(249, 168, 212, 0.56);
     z-index: 2;
   }
 
   .skills-panel .skill-btn.skill-lob {
-    width: 48px;
-    height: 48px;
-    right: 66px;
-    bottom: 140px;
+    width: 46px;
+    height: 46px;
+    right: 82px;
+    bottom: 144px;
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(110, 231, 183, 0.56);
     z-index: 2;
   }
 
@@ -1731,6 +1817,15 @@ kbd {
   .skills-panel .skill-btn.skill-smash.smash-opportunity {
     border-color: #fb923c;
     background: rgba(251, 146, 60, 0.3);
+  }
+
+  .skills-panel .skill-btn.pressed,
+  .skills-panel .skill-btn:active {
+    background: rgba(255, 255, 255, 0.38);
+    border-color: #ffffff !important;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.42);
+    transform: scale(0.92);
+    transition: none;
   }
 
   .skills-panel .skill-btn.low-stamina-risk {
@@ -1832,8 +1927,24 @@ kbd {
     margin-bottom: 7px;
   }
 
+  .room-code-box {
+    margin-top: 6px;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
   .room-code-val {
     font-size: 1.05rem;
+  }
+
+  .copy-link-btn {
+    padding: 5px 8px;
+    font-size: 0.68rem;
+  }
+
+  .room-link-preview {
+    font-size: 0.61rem;
+    padding: 3px 6px;
   }
 
   .mirror-note {
@@ -1847,16 +1958,27 @@ kbd {
 .ping-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 5px 9px;
+  gap: 5px;
+  padding: 4px 8px;
   border-radius: 999px;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  background: rgba(15, 23, 42, 0.72);
+  background: rgba(15, 23, 42, 0.78);
   border: 1px solid rgba(148, 163, 184, 0.35);
-  color: var(--text-main);
+  color: #cbd5e1;
   white-space: nowrap;
+  flex-shrink: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ping-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #94a3b8;
+  flex-shrink: 0;
 }
 
 .ping-badge.hidden,
@@ -1865,21 +1987,33 @@ kbd {
 }
 
 .ping-badge.ping-good {
-  border-color: rgba(74, 222, 128, 0.6);
+  border-color: rgba(74, 222, 128, 0.58);
   color: #86efac;
-  background: rgba(20, 83, 45, 0.42);
+  background: rgba(20, 83, 45, 0.44);
+}
+
+.ping-badge.ping-good .ping-dot {
+  background: #4ade80;
 }
 
 .ping-badge.ping-warn {
   border-color: rgba(251, 191, 36, 0.65);
   color: #fde68a;
-  background: rgba(120, 53, 15, 0.42);
+  background: rgba(120, 53, 15, 0.44);
+}
+
+.ping-badge.ping-warn .ping-dot {
+  background: #fbbf24;
 }
 
 .ping-badge.ping-bad {
   border-color: rgba(248, 113, 113, 0.72);
   color: #fecaca;
-  background: rgba(127, 29, 29, 0.45);
+  background: rgba(127, 29, 29, 0.48);
+}
+
+.ping-badge.ping-bad .ping-dot {
+  background: #f87171;
 }
 
 .pause-card {
@@ -1980,7 +2114,9 @@ kbd {
    Base outer circle: 120px (R = 60px) | Inner thumb knob: 48px (r = 24px)
    Clamp maxDist = R - r = 36px | Zero blur, zero shadow, zero transition!
    ========================================================================= */
-@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+@media (max-width: 768px),
+  (hover: none) and (pointer: coarse),
+  (orientation: landscape) and (max-height: 540px) and (max-width: 1024px) {
   .floating-joystick {
     display: flex;
     align-items: center;
@@ -2194,4 +2330,902 @@ kbd {
   .skills-panel .skill-btn.skill-slice { width: 46px; height: 46px; right: 144px; bottom: 64px; }
   .skills-panel .skill-btn.skill-dink { width: 46px; height: 46px; right: 121px; bottom: 120px; }
   .skills-panel .skill-btn.skill-lob { width: 46px; height: 46px; right: 63px; bottom: 134px; }
+}
+
+/* =========================================================================
+   MOBILE LANDSCAPE MODE (19.5:9 / 20:9 PHONES — 844x390, 915x412, etc.)
+   Full-height centered court with baseline buffers + edge-split controls:
+   Left Flank: Minimal Scoreboard, Stamina, iOS Floating Joystick 360° & Toggles
+   Center: Full-bleed stadium apron + full vertical court (0 overlapping buttons!)
+   Right Flank: Minimal Action Bar + Ergonomic Right-Thumb Skill Arc
+   ========================================================================= */
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 1024px),
+  (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 620px) and (max-width: 1180px) {
+  html,
+  body {
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  .app-shell {
+    position: relative;
+    width: 100vw;
+    height: 100dvh;
+    max-width: 100%;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+  }
+
+  .arena-layout {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    display: block;
+  }
+
+  .move-panel {
+    display: contents;
+  }
+
+  /* Hide desktop side-panel prose & desktop joystick so zero elements crowd landscape court */
+  .hud-brand,
+  .stat-best,
+  .desktop-joystick-wrap,
+  .move-panel .panel-header,
+  .move-panel .aim-tip-card,
+  .move-panel .height-card,
+  .move-panel .difficulty-box,
+  .skills-panel .panel-header,
+  .skills-panel .counter-banner,
+  .skills-panel .armed-indicator,
+  .skill-desc,
+  .skill-key,
+  .skills-panel .skill-top,
+  .mobile-dash-desktop-text,
+  .stamina-status {
+    display: none !important;
+  }
+
+  /* Full-bleed widescreen stage canvas: JS camera centers 640x860 court cleanly in full height.
+     Keep .stage-wrap position: static (NOT fixed!) so Blink does NOT trap child .overlay (z-index: 60)
+     inside a lower stacking context beneath .hud / .skills-panel! */
+  .stage-wrap {
+    position: static;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    container-type: normal;
+    display: block;
+    z-index: auto;
+  }
+
+  .canvas-frame {
+    position: static;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    aspect-ratio: auto;
+    border: none;
+    border-radius: 0;
+    overflow: visible;
+    box-shadow: none;
+    background: #154435;
+  }
+
+  #gameCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Ultra-compact Split-Corner Floating Top HUD (0px height stolen from center court!) */
+  .hud {
+    position: fixed;
+    top: calc(5px + env(safe-area-inset-top, 0px));
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    right: calc(8px + env(safe-area-inset-right, 0px));
+    z-index: 40;
+    padding: 0;
+    gap: 8px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    align-items: flex-start;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+
+  .hud-stats {
+    pointer-events: auto;
+    flex: 0 0 auto;
+    gap: 4px;
+    padding: 3px 5px;
+    border-radius: 10px;
+    background: rgba(11, 22, 36, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .stat-card {
+    min-width: 0;
+    flex: 0 0 auto;
+    padding: 2px 6px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .stat-match {
+    min-width: 58px;
+  }
+
+  .stat-rally {
+    min-width: 40px;
+  }
+
+  .stat-bounces {
+    min-width: 34px;
+  }
+
+  .stat-label {
+    font-size: 0.48rem;
+    letter-spacing: 0.04em;
+    line-height: 1.05;
+    white-space: nowrap;
+  }
+
+  .stat-value {
+    font-size: 0.9rem;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .score-dash {
+    margin: 0 2px;
+  }
+
+  .bounce-dots {
+    height: 15px;
+    gap: 4px;
+  }
+
+  .bounce-dot {
+    width: 8px;
+    height: 8px;
+  }
+
+  .hud-actions {
+    pointer-events: auto;
+    flex: 0 0 auto;
+    gap: 3px;
+    padding: 3px 5px;
+    border-radius: 10px;
+    background: rgba(11, 22, 36, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    flex-wrap: nowrap;
+  }
+
+  .hud-actions .icon-btn {
+    font-size: 0.6rem;
+    padding: 3.5px 5.5px;
+    border-radius: 7px;
+    line-height: 1.1;
+  }
+
+  .ping-badge {
+    padding: 2px 5.5px;
+    font-size: 0.56rem;
+    gap: 3.5px;
+    line-height: 1.1;
+  }
+
+  .ping-dot {
+    width: 5px;
+    height: 5px;
+  }
+
+  /* Slim Dual Stamina Panel tucked under Top-Left Scoreboard (strictly in Left Flank) */
+  .stamina-panel {
+    position: fixed;
+    top: calc(43px + env(safe-area-inset-top, 0px));
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    width: 176px;
+    z-index: 38;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 5px 7px;
+    border-radius: 10px;
+    background: rgba(11, 22, 36, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .stamina-row {
+    flex: 0 0 auto;
+    gap: 2px;
+  }
+
+  .stamina-meta {
+    font-size: 0.58rem;
+    line-height: 1.1;
+  }
+
+  .stamina-track {
+    height: 5px;
+  }
+
+  /* Left Flank: Floating Joystick 360° Resting Anchor + Compact Smart Toggles */
+  .dpad-zone {
+    position: fixed;
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    width: 176px;
+    z-index: 35;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .joystick-anchor-slot {
+    display: flex;
+    flex: 0 0 auto;
+    width: 140px;
+    height: 144px;
+    min-height: 144px;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .move-toggles-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    pointer-events: auto;
+  }
+
+  .move-toggles-row .auto-chase-btn {
+    font-size: 0.56rem;
+    padding: 5px 3px;
+    border-radius: 8px;
+    background: rgba(11, 22, 36, 0.8);
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+
+  /* Right Flank: Ergonomic Right-Thumb Circular Skill Arc (iOS minimal frosted-white — outside court!) */
+  .skills-panel {
+    position: fixed;
+    right: calc(10px + env(safe-area-inset-right, 0px));
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    width: 204px;
+    height: 204px;
+    min-width: 0;
+    max-height: none;
+    z-index: 42;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    overflow: visible;
+    pointer-events: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .skill-list {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+    touch-action: none;
+  }
+
+  .mb-sub {
+    display: none !important;
+  }
+
+  .mobile-btn-face {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5px;
+    pointer-events: none;
+    line-height: 1;
+    text-shadow: 0 1px 2px rgba(6, 12, 22, 0.75);
+  }
+
+  .mb-icon {
+    font-size: 0.94rem;
+    line-height: 1;
+  }
+
+  .mb-label {
+    font-size: 0.5rem;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.96);
+    white-space: nowrap;
+  }
+
+  .mobile-btn-face-primary .mb-icon {
+    font-size: 1.38rem;
+  }
+
+  .mobile-btn-face-primary .mb-label {
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+  }
+
+  .skills-panel .skill-btn,
+  .mobile-dash-btn {
+    pointer-events: auto;
+    appearance: none;
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    margin: 0;
+    min-height: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1.5px solid rgba(255, 255, 255, 0.44);
+    color: #ffffff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    transition: none;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    will-change: transform;
+  }
+
+  .skills-panel .skill-btn::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    background: transparent;
+  }
+
+  .skills-panel .skill-btn.skill-drive::before {
+    inset: -8px;
+  }
+
+  .skills-panel .skill-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.44);
+  }
+
+  .skills-panel .skill-btn:active,
+  .skills-panel .skill-btn.pressed,
+  .mobile-dash-btn:active,
+  .mobile-dash-btn.pressed,
+  .mobile-dash-btn.dashing {
+    background: rgba(255, 255, 255, 0.36);
+    border-color: #ffffff;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.38);
+    transform: scale(0.92);
+    transition: none;
+  }
+
+  /* 1. Hero Right-Thumb Button — ĐÁNH THƯỜNG (82px) */
+  .skills-panel .skill-btn.skill-drive {
+    width: 82px;
+    height: 82px;
+    right: 6px;
+    bottom: 6px;
+    background: rgba(255, 255, 255, 0.24);
+    border: 2px solid rgba(255, 255, 255, 0.78);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48);
+    z-index: 4;
+  }
+
+  .skills-panel .skill-btn.skill-drive.armed {
+    background: rgba(255, 255, 255, 0.3);
+    border-color: rgba(255, 255, 255, 0.94);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.54);
+  }
+
+  .skills-panel .skill-btn.skill-drive.pressed,
+  .skills-panel .skill-btn.skill-drive:active {
+    background: rgba(255, 255, 255, 0.42);
+    border-color: #ffffff;
+    box-shadow: 0 0 0 2.5px rgba(255, 255, 255, 0.45);
+  }
+
+  /* Hide Slide/Dash button on mobile Landscape by default (toggleable via .show-mobile-dash) */
+  .skills-panel .mobile-dash-btn {
+    display: none;
+    width: 46px;
+    height: 46px;
+    right: 156px;
+    bottom: 8px;
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.48);
+    z-index: 3;
+  }
+
+  .skills-panel.show-mobile-dash .mobile-dash-btn {
+    display: flex;
+  }
+
+  .mobile-dash-btn.dashing {
+    background: rgba(250, 204, 21, 0.3);
+    border-color: #fde047;
+  }
+
+  .mobile-dash-btn.cooldown {
+    opacity: 0.36;
+  }
+
+  /* 2. Inner Ergonomic Arc (3 Core Skills): 🪶 DINK | 🌀 XOÁY (Topspin) | 🔥 SMASH */
+  .skills-panel .skill-btn.skill-dink {
+    width: 54px;
+    height: 54px;
+    right: 104px;
+    bottom: 14px;
+    border-color: rgba(125, 211, 252, 0.64);
+    z-index: 3;
+  }
+
+  .skills-panel .skill-btn.skill-spin {
+    width: 54px;
+    height: 54px;
+    right: 84px;
+    bottom: 82px;
+    border-color: rgba(216, 180, 254, 0.64);
+    z-index: 3;
+  }
+
+  .skills-panel .skill-btn.skill-smash {
+    width: 56px;
+    height: 56px;
+    right: 14px;
+    bottom: 106px;
+    background: rgba(255, 255, 255, 0.19);
+    border-color: rgba(253, 186, 116, 0.74);
+    z-index: 3;
+  }
+
+  /* 3. Outer Ergonomic Arc (2 Tactical Skills): 🔪 SLICE | 🌈 LOB */
+  .skills-panel .skill-btn.skill-slice {
+    width: 46px;
+    height: 46px;
+    right: 152px;
+    bottom: 72px;
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(249, 168, 212, 0.56);
+    z-index: 2;
+  }
+
+  .skills-panel .skill-btn.skill-lob {
+    width: 46px;
+    height: 46px;
+    right: 84px;
+    bottom: 150px;
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(110, 231, 183, 0.56);
+    z-index: 2;
+  }
+
+  /* Skill highlight states (zero blur/shadow) */
+  .skills-panel .skill-btn.skill-dink.armed {
+    background: rgba(56, 189, 248, 0.24);
+    border-color: rgba(125, 211, 252, 0.92);
+    box-shadow: none;
+  }
+
+  .skills-panel .skill-btn.skill-spin.armed {
+    background: rgba(192, 132, 252, 0.24);
+    border-color: rgba(216, 180, 254, 0.92);
+    box-shadow: none;
+  }
+
+  .skills-panel .skill-btn.skill-smash.armed {
+    background: rgba(251, 146, 60, 0.26);
+    border-color: rgba(253, 186, 116, 0.94);
+    box-shadow: none;
+  }
+
+  .skills-panel .skill-btn.skill-lob.armed {
+    background: rgba(52, 211, 153, 0.24);
+    border-color: rgba(110, 231, 183, 0.92);
+    box-shadow: none;
+  }
+
+  .skills-panel .skill-btn.skill-slice.armed {
+    background: rgba(244, 114, 182, 0.24);
+    border-color: rgba(249, 168, 212, 0.92);
+    box-shadow: none;
+  }
+
+  .skills-panel .skill-btn.counter-pick {
+    border-color: #facc15;
+    background: rgba(250, 204, 21, 0.22);
+    box-shadow: none;
+  }
+
+  .skills-panel .skill-btn.skill-smash.smash-opportunity {
+    border-color: #fb923c;
+    background: rgba(251, 146, 60, 0.3);
+    box-shadow: none;
+  }
+
+  .skills-panel .skill-btn.pressed,
+  .skills-panel .skill-btn:active {
+    background: rgba(255, 255, 255, 0.38);
+    border-color: #ffffff !important;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.42);
+    transform: scale(0.92);
+    transition: none;
+  }
+
+  .skills-panel .skill-btn.low-stamina-risk {
+    opacity: 0.48;
+    border-color: rgba(248, 113, 113, 0.6);
+  }
+
+  .skills-panel .skill-btn.serve-locked {
+    opacity: 0.26;
+  }
+
+  /* Power meter (stays hidden by default via .pm-hidden; anchored cleanly right of court sideline when enabled) */
+  .power-meter {
+    left: var(--landscape-pm-left, auto);
+    right: auto;
+    top: 14%;
+    height: 48%;
+    width: 22px;
+    padding: 3px 3px 4px;
+    border-radius: 9px;
+  }
+
+  .pm-track {
+    width: 9px;
+  }
+
+  .pm-cap,
+  .pm-tag {
+    font-size: 6px;
+  }
+
+  /* Landscape-tuned Overlays (centered full-viewport modal so cards never clip on 390px height!) */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    padding: 8px 14px;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(7, 14, 24, 0.84);
+  }
+
+  .overlay-card {
+    max-width: 540px;
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+    padding: 12px 16px 11px;
+    border-radius: 16px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  }
+
+  .overlay-card h2 {
+    font-size: 1.18rem;
+    margin-bottom: 4px;
+  }
+
+  .overlay-desc {
+    font-size: 0.74rem;
+    line-height: 1.35;
+    margin-bottom: 8px;
+  }
+
+  .controls-grid {
+    display: none;
+  }
+
+  .mode-picker {
+    margin-bottom: 8px;
+    gap: 6px;
+  }
+
+  .mode-opt {
+    font-size: 0.72rem;
+    padding: 7px 6px;
+  }
+
+  .start-actions {
+    display: grid;
+    grid-template-columns: 1fr 1.25fr;
+    gap: 8px;
+  }
+
+  .primary-btn,
+  .secondary-btn {
+    padding: 9px 12px;
+    font-size: 0.84rem;
+  }
+
+  .customizer-card {
+    max-width: 600px;
+    padding: 10px 14px;
+  }
+
+  .customizer-top {
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+
+  .preview-box,
+  #previewCanvas {
+    width: 68px;
+    height: 68px;
+  }
+
+  .swatch-btn {
+    width: 24px;
+    height: 24px;
+  }
+
+  .cust-section {
+    margin-bottom: 6px;
+  }
+
+  .cust-split {
+    grid-template-columns: 1fr 1.2fr;
+    gap: 8px;
+  }
+
+  .online-card {
+    max-width: 600px;
+    padding: 10px 14px;
+  }
+
+  .online-card h2 {
+    font-size: 1.1rem;
+    margin-bottom: 6px;
+  }
+
+  .online-section {
+    padding: 7px 9px;
+    margin-bottom: 6px;
+  }
+
+  .room-code-box {
+    margin-top: 6px;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .room-code-val {
+    font-size: 1.05rem;
+  }
+
+  .copy-link-btn {
+    padding: 5px 8px;
+    font-size: 0.68rem;
+  }
+
+  .room-link-preview {
+    font-size: 0.61rem;
+    padding: 3px 6px;
+  }
+
+  .mirror-note {
+    font-size: 0.64rem;
+    margin-bottom: 6px;
+  }
+
+  .result-grid {
+    margin-bottom: 8px;
+    gap: 8px;
+  }
+
+  .result-box {
+    padding: 6px 8px;
+  }
+
+  .result-num {
+    font-size: 1.35rem;
+  }
+
+  .match-stats-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+
+  .mstat-item {
+    padding: 5px 4px;
+  }
+
+  .hint-small {
+    margin-top: 5px;
+    font-size: 0.66rem;
+  }
+}
+
+/* Compact landscape phones (e.g. 667x375 iPhone SE or ultra-short <= 360px height) */
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 740px),
+  (orientation: landscape) and (max-height: 360px) and (max-width: 1024px) {
+  .stamina-panel,
+  .dpad-zone {
+    width: 156px;
+  }
+
+  .joystick-anchor-slot {
+    width: 126px;
+    height: 128px;
+    min-height: 128px;
+  }
+
+  .hud-actions {
+    max-width: 186px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .skills-panel {
+    width: 178px;
+    height: 180px;
+    right: calc(6px + env(safe-area-inset-right, 0px));
+    bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .skills-panel .skill-btn.skill-drive { width: 72px; height: 72px; right: 4px; bottom: 4px; }
+  .mobile-dash-btn { width: 42px; height: 42px; right: 136px; bottom: 6px; }
+  .skills-panel .skill-btn.skill-dink { width: 48px; height: 48px; right: 90px; bottom: 12px; }
+  .skills-panel .skill-btn.skill-spin { width: 48px; height: 48px; right: 72px; bottom: 72px; }
+  .skills-panel .skill-btn.skill-smash { width: 50px; height: 50px; right: 12px; bottom: 92px; }
+  .skills-panel .skill-btn.skill-slice { width: 42px; height: 42px; right: 132px; bottom: 64px; }
+  .skills-panel .skill-btn.skill-lob { width: 42px; height: 42px; right: 72px; bottom: 132px; }
+}
+
+/* =========================================================================
+   MOBILE PORTRAIT ROTATE-TO-LANDSCAPE PROMPT OVERLAY
+   Hidden by default on PC & Landscape. Visible ONLY on Mobile/Touch Portrait
+   until user rotates to Landscape or taps "Bỏ qua" / backdrop to dismiss.
+   ========================================================================= */
+.rotate-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(7, 14, 24, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.rotate-card {
+  width: 100%;
+  max-width: 292px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 26px 22px 20px;
+  border-radius: 22px;
+  background: rgba(15, 28, 44, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48);
+  text-align: center;
+}
+
+.rotate-phone-stage {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rotate-phone-icon {
+  width: 60px;
+  height: 60px;
+  transform-origin: center center;
+  animation: rotatePhoneHint 2.6s cubic-bezier(0.45, 0.05, 0.25, 1) infinite;
+  will-change: transform;
+}
+
+.rotate-arc-hint {
+  position: absolute;
+  inset: 0;
+  width: 72px;
+  height: 72px;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+@keyframes rotatePhoneHint {
+  0%, 16% {
+    transform: rotate(0deg);
+  }
+  44%, 74% {
+    transform: rotate(-90deg);
+  }
+  92%, 100% {
+    transform: rotate(0deg);
+  }
+}
+
+.rotate-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--text-main);
+  letter-spacing: 0.01em;
+}
+
+.rotate-dismiss-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(226, 237, 248, 0.86);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 7px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.rotate-dismiss-btn:hover,
+.rotate-dismiss-btn:active {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #ffffff;
+}
+
+.rotate-dismiss-btn:active {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotate-phone-icon {
+    animation: none;
+    transform: rotate(-90deg);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 768px),
+  (orientation: portrait) and (hover: none) and (pointer: coarse) {
+  .rotate-overlay:not(.rotate-dismissed) {
+    display: flex;
+  }
 }

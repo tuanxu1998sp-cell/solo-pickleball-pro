@@ -18,9 +18,39 @@
     };
   }
 
+  // Responsive mobile viewport helpers (1-to-1 parity with style.css @media queries)
+  function isMobileLandscape() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (w <= h) return false;
+    if (h <= 540 && w <= 1024) return true;
+    const isCoarse = Boolean(
+      window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches
+    );
+    return isCoarse && h <= 620 && w <= 1180;
+  }
+
+  function isMobileViewport() {
+    return window.innerWidth <= 768 || isMobileLandscape();
+  }
+
+  // Safe haptic vibration helper for mobile game feel (never throws on unsupported browsers)
+  function triggerHaptic(pattern) {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(pattern);
+      }
+    } catch {
+      // Ignore browsers/devices without Vibration API support
+    }
+  }
+
   PB.utils = Object.assign(existingUtils, {
     randRange,
     getInvertedGuestVector,
+    isMobileLandscape,
+    isMobileViewport,
+    triggerHaptic,
   });
 
   // =========================================================================

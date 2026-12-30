@@ -14,7 +14,7 @@
   const sfx = new PB.SoundFX(SKILLS);
   const stateMod = PB.createStateModule({ C, utils: PB.utils });
   const { createEmptyStats, resetAthlete } = stateMod;
-  const state = stateMod.createInitialState({ autoChase: window.innerWidth <= 768 });
+  const state = stateMod.createInitialState({ autoChase: PB.utils.isMobileViewport() });
 
   const perspective = PB.createPerspective({ state, C });
   const { isDuelLike, isOnlineHost, isOnlineGuest, isMirroredView, viewX, viewY, getInvertedGuestVector } =
@@ -145,16 +145,27 @@
       startGame: () => startGame(),
       triggerMatchOver: (...a) => triggerMatchOver(...a),
       updateHUD: () => ui.updateHUD(),
+      updatePingBadge: () => ui.updatePingBadge(),
       updateStaminaAndLiveUI: () => ui.updateStaminaAndLiveUI(),
     },
   });
 
-  // 5. Canvas Hi-DPI Setup & Pure Renderers (Cap DPR to 1.5 on mobile <= 768px -> ~44% fewer pixels!)
+  // 5. Canvas Hi-DPI Setup, Responsive Landscape Camera & Pure Renderers
+  // Cap DPR to 1.5 on mobile viewports -> ~44% fewer pixels for silky 60FPS!
   function getTargetDpr() {
-    const cap = window.innerWidth <= 768 ? 1.5 : 2;
+    const cap = PB.utils.isMobileViewport() ? 1.5 : 2;
     return Math.min(window.devicePixelRatio || 1, cap);
   }
   let currentDpr = getTargetDpr();
+
+  const camera = {
+    isLandscape: false,
+    viewW: LOGICAL_W,
+    viewH: LOGICAL_H,
+    scale: 1,
+    offsetX: 0,
+    offsetY: 0,
+  };
 
   rendererEntities = PB.createRendererEntities({
     ctx: ui.ctx,
@@ -163,8 +174,11 @@
     state,
     C,
     utils: PB.utils,
+    courtCache,
+    getCurrentDpr: () => currentDpr,
     perspective,
     rules,
+    camera,
   });
 
   const renderer = PB.createRenderer({
@@ -177,6 +191,7 @@
     physics,
     entities: rendererEntities,
     getCurrentDpr: () => currentDpr,
+    camera,
     callbacks: {
       getHostDisplayName: () => ui.getHostDisplayName(),
       getGuestDisplayName: () => ui.getGuestDisplayName(),
@@ -185,16 +200,64 @@
 
   function setupCanvasResolution() {
     currentDpr = getTargetDpr();
-    ui.canvas.width = Math.round(LOGICAL_W * currentDpr);
-    ui.canvas.height = Math.round(LOGICAL_H * currentDpr);
-    ui.ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+    const landscape = PB.utils.isMobileLandscape();
+    const frameEl = ui.canvas.parentElement;
+
+    if (landscape) {
+      const rect = frameEl ? frameEl.getBoundingClientRect() : null;
+      const cssW = Math.max(320, Math.round((rect && rect.width) || window.innerWidth));
+      const cssH = Math.max(200, Math.round((rect && rect.height) || window.innerHeight));
+      const padY = 4;
+      const availH = Math.max(180, cssH - padY * 2);
+      const scale = Math.min(availH / LOGICAL_H, cssW / LOGICAL_W);
+      const offsetX = (cssW - LOGICAL_W * scale) * 0.5;
+      const offsetY = (cssH - LOGICAL_H * scale) * 0.5;
+
+      camera.isLandscape = true;
+      camera.viewW = cssW;
+      camera.viewH = cssH;
+      camera.scale = scale;
+      camera.offsetX = offsetX;
+      camera.offsetY = offsetY;
+
+      ui.canvas.width = Math.round(cssW * currentDpr);
+      ui.canvas.height = Math.round(cssH * currentDpr);
+      ui.ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+
+      if (frameEl) {
+        const pmLeft = Math.round(offsetX + C.COURT_RIGHT * scale + 10);
+        frameEl.style.setProperty('--landscape-pm-left', `${pmLeft}px`);
+      }
+    } else {
+      camera.isLandscape = false;
+      camera.viewW = LOGICAL_W;
+      camera.viewH = LOGICAL_H;
+      camera.scale = 1;
+      camera.offsetX = 0;
+      camera.offsetY = 0;
+
+      ui.canvas.width = Math.round(LOGICAL_W * currentDpr);
+      ui.canvas.height = Math.round(LOGICAL_H * currentDpr);
+      ui.ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+
+      if (frameEl) {
+        frameEl.style.removeProperty('--landscape-pm-left');
+      }
+    }
+
     courtCache.ensure(currentDpr);
   }
 
-  setupCanvasResolution();
-  window.addEventListener('resize', () => {
+  function handleViewportChange() {
     setupCanvasResolution();
     ui.updateHUD();
+  }
+
+  setupCanvasResolution();
+  window.addEventListener('resize', handleViewportChange);
+  window.addEventListener('orientationchange', () => {
+    handleViewportChange();
+    requestAnimationFrame(handleViewportChange);
   });
 
   // =========================================================================
@@ -238,6 +301,8 @@
     state.stats = createEmptyStats();
     state.pointPauseTimer = 0;
     state.hitStopTimer = 0;
+    state.visualHitStopTimer = 0;
+    state.visualHitStopRenderFirst = false;
     state.screenShake = 0;
     state.counterFlash = 0;
     state.netShake = 0;
@@ -274,6 +339,8 @@
     state.newRecordThisRun = false;
     state.screenShake = 0;
     state.hitStopTimer = 0;
+    state.visualHitStopTimer = 0;
+    state.visualHitStopRenderFirst = false;
     state.counterFlash = 0;
     state.ballFxTimer = 0;
     state.netShake = 0;
@@ -401,6 +468,25 @@
     }
   }
 
+  function renderWithVisualHitStop(dt) {
+    if (state.mode !== 'playing') {
+      state.visualHitStopTimer = 0;
+      state.visualHitStopRenderFirst = false;
+      renderer.render();
+      return;
+    }
+    if (state.visualHitStopTimer > 0) {
+      if (state.visualHitStopRenderFirst) {
+        state.visualHitStopRenderFirst = false;
+        renderer.render();
+        return;
+      }
+      state.visualHitStopTimer = Math.max(0, state.visualHitStopTimer - dt);
+      return;
+    }
+    renderer.render();
+  }
+
   function loop(timestamp) {
     if (!lastTimestamp) lastTimestamp = timestamp;
     const rawDt = Math.max(0, (timestamp - lastTimestamp) / 1000);
@@ -409,6 +495,8 @@
 
     if (state.paused && state.gameType !== 'online') {
       accumulator = 0;
+      state.visualHitStopTimer = 0;
+      state.visualHitStopRenderFirst = false;
       renderer.render();
       requestAnimationFrame(loop);
       return;
@@ -434,7 +522,7 @@
         accumulator = 0;
       }
       ui.updateStaminaAndLiveUI();
-      renderer.render();
+      renderWithVisualHitStop(dt);
       requestAnimationFrame(loop);
       return;
     }
@@ -455,7 +543,7 @@
       if (isOnlineHost()) network.broadcastHostState(false);
     }
 
-    renderer.render();
+    renderWithVisualHitStop(dt);
     requestAnimationFrame(loop);
   }
 
@@ -549,6 +637,44 @@
     setShowPowerBarUI: (enabled) => {
       state.showPowerBarUI = Boolean(enabled);
       ui.updateStaminaAndLiveUI();
+    },
+    setShowMobileDashButton: (enabled) => {
+      state.showMobileDashButton = Boolean(enabled);
+      ui.updateHUD();
+    },
+    setAutoGestureDash: (enabled) => {
+      state.autoGestureDash = Boolean(enabled);
+    },
+    getCameraLayout: () => {
+      const frameRect = ui.canvas.getBoundingClientRect();
+      const sx = camera.isLandscape ? camera.scale : frameRect.width / LOGICAL_W;
+      const sy = camera.isLandscape ? camera.scale : frameRect.height / LOGICAL_H;
+      const ox = frameRect.left + (camera.isLandscape ? camera.offsetX : 0);
+      const oy = frameRect.top + (camera.isLandscape ? camera.offsetY : 0);
+      return {
+        isLandscape: camera.isLandscape,
+        viewW: camera.viewW,
+        viewH: camera.viewH,
+        scale: sx,
+        offsetX: camera.offsetX,
+        offsetY: camera.offsetY,
+        logicalRect: {
+          left: ox,
+          top: oy,
+          right: ox + LOGICAL_W * sx,
+          bottom: oy + LOGICAL_H * sy,
+          width: LOGICAL_W * sx,
+          height: LOGICAL_H * sy,
+        },
+        courtRect: {
+          left: ox + C.COURT_LEFT * sx,
+          top: oy + C.COURT_TOP * sy,
+          right: ox + C.COURT_RIGHT * sx,
+          bottom: oy + C.COURT_BOTTOM * sy,
+          width: C.COURT_W * sx,
+          height: C.COURT_H * sy,
+        },
+      };
     },
   };
 

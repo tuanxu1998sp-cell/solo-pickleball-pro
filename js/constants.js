@@ -64,20 +64,25 @@
   const STAMINA_DRAIN_RUN = 16;
   const STAMINA_REGEN_DELAY = 0.32;
   const PLAYER_BASE_SPEED = 450;
-  const MOVE_ACCEL = 4800;
-  const MOVE_REVERSE_ACCEL = 6800;
-  const MOVE_DECEL = 5200;
+  const MOVE_ACCEL = 5400;
+  const MOVE_REVERSE_ACCEL = 8400;
+  const MOVE_DECEL = 5800;
   const DPAD_DEADZONE = 0.1;
   const DPAD_SATURATE_RANGE = 0.5;
   const JOYSTICK_BASE_RADIUS = 60;
   const JOYSTICK_KNOB_RADIUS = 24;
   const JOYSTICK_MAX_RADIUS = JOYSTICK_BASE_RADIUS - JOYSTICK_KNOB_RADIUS;
-  const JOYSTICK_DEADZONE = 0.12;
+  const JOYSTICK_DEADZONE = 0.08;
+  const JOYSTICK_SATURATE_RATIO = 0.88;
+  const JOYSTICK_RESPONSE_EXP = 0.82;
+  const JOYSTICK_FOLLOW_RATIO = 1.16;
   const DASH_STAMINA_COST = 12;
   const DASH_MIN_STAMINA = 14;
   const DASH_DURATION = 0.15;
   const DASH_COOLDOWN = 0.55;
   const DASH_SPEED_MULT = 1.88;
+  const SHOW_MOBILE_DASH_BUTTON = false;
+  const AUTO_GESTURE_DASH_ENABLED = true;
 
   // VFX Caps (60FPS Mobile Budget)
   const MAX_POPUPS = 3;
@@ -235,37 +240,79 @@
     },
   };
 
-  // AI Difficulty Presets
+  // AI Difficulty Presets (Distinct Playstyles: Easy Safe, Medium Tactical, Hard Pro)
   const AI_PRESETS = {
     easy: {
-      speed: 270,
-      accel: 1200,
-      reactionDelay: 0.14,
-      aimError: 50,
-      counterIQ: 0.35,
-      returnPace: 0.88,
-      popUpChance: 0.3,
+      speed: 262,
+      accel: 1180,
+      reactionDelay: 0.16,
+      onsetReactionMin: 0.2,
+      onsetReactionMax: 0.32,
+      postShotHold: 0.18,
+      aimError: 48,
+      counterIQ: 0.28,
+      returnPace: 0.86,
+      popUpChance: 0.28,
       canDash: false,
+      openSpaceWeight: 0.22,
+      edgeMargin: 76,
+      netAggro: 0.15,
+      dinkNearNetChance: 0.16,
+      deepDriveBias: 0.2,
+      topspinBias: 0.1,
+      smashHeightZ: 74,
+      errorScale: 1.0,
+      wideMissChance: 0.14,
+      recoveryY: 172,
+      shadowPlayerX: 0.1,
     },
     medium: {
-      speed: 365,
-      accel: 1750,
-      reactionDelay: 0.08,
-      aimError: 24,
+      speed: 368,
+      accel: 1780,
+      reactionDelay: 0.09,
+      onsetReactionMin: 0.11,
+      onsetReactionMax: 0.19,
+      postShotHold: 0.13,
+      aimError: 22,
       counterIQ: 0.65,
       returnPace: 1.0,
-      popUpChance: 0.2,
+      popUpChance: 0.16,
       canDash: false,
+      openSpaceWeight: 0.72,
+      edgeMargin: 44,
+      netAggro: 0.5,
+      dinkNearNetChance: 0.34,
+      deepDriveBias: 0.68,
+      topspinBias: 0.32,
+      smashHeightZ: 66,
+      errorScale: 0.52,
+      wideMissChance: 0.03,
+      recoveryY: 196,
+      shadowPlayerX: 0.24,
     },
     hard: {
-      speed: 445,
-      accel: 2300,
-      reactionDelay: 0.03,
+      speed: 448,
+      accel: 2350,
+      reactionDelay: 0.045,
+      onsetReactionMin: 0.055,
+      onsetReactionMax: 0.105,
+      postShotHold: 0.09,
       aimError: 10,
       counterIQ: 0.88,
       returnPace: 1.12,
-      popUpChance: 0.12,
+      popUpChance: 0.08,
       canDash: true,
+      openSpaceWeight: 0.94,
+      edgeMargin: 24,
+      netAggro: 0.9,
+      dinkNearNetChance: 0.36,
+      deepDriveBias: 0.86,
+      topspinBias: 0.62,
+      smashHeightZ: 56,
+      errorScale: 0.22,
+      wideMissChance: 0,
+      recoveryY: 222,
+      shadowPlayerX: 0.34,
     },
   };
 
@@ -500,11 +547,16 @@
     JOYSTICK_KNOB_RADIUS,
     JOYSTICK_MAX_RADIUS,
     JOYSTICK_DEADZONE,
+    JOYSTICK_SATURATE_RATIO,
+    JOYSTICK_RESPONSE_EXP,
+    JOYSTICK_FOLLOW_RATIO,
     DASH_STAMINA_COST,
     DASH_MIN_STAMINA,
     DASH_DURATION,
     DASH_COOLDOWN,
     DASH_SPEED_MULT,
+    SHOW_MOBILE_DASH_BUTTON,
+    AUTO_GESTURE_DASH_ENABLED,
     MAX_POPUPS,
     MAX_PARTICLES,
     MAX_RIPPLES,

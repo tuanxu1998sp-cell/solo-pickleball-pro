@@ -41,7 +41,7 @@
       SKILLS,
     } = C;
 
-    const { pickRandomTaunt, saveHighScore } = utils;
+    const { pickRandomTaunt, saveHighScore, triggerHaptic } = utils;
     const { isDuelLike, isOnlineHost, isOnlineGuest, randRange } = perspective;
     const {
       getStaminaTier,
@@ -172,6 +172,8 @@
       state.rally = 0;
       state.rallyShots = 0;
       state.hitStopTimer = 0;
+      state.visualHitStopTimer = 0;
+      state.visualHitStopRenderFirst = false;
       state.counterFlash = 0;
       state.ballFxTimer = 0;
       p.counterAuraTimer = 0;
@@ -547,14 +549,27 @@
       state.lastSmartTarget = { x: aimX, y: targetY, color: skill.color, alpha: 0.78 };
       state.screenShake = chosenId === 'smash' ? 5 + chargeAmt * 6 : chargeAmt > 0.7 ? 4 : 1.5;
 
-      sfx.playPaddleHit(chargeAmt > 0.5, 0, chosenId, isTop, chosenId === 'smash' && chargeAmt > 0.7);
+      // Tactile feedback for local player serve (Smash or Sweet Spot)
+      if (!isTop && triggerHaptic) {
+        if (chosenId === 'smash') {
+          triggerHaptic(chargeAmt > 0.7 ? [18, 16, 26] : 22);
+        } else if (powerEval.zone === 'sweet') {
+          triggerHaptic(12);
+        }
+      }
+
+      const isServeSweet = powerEval.zone === 'sweet';
+      const isServeBigSmash = chosenId === 'smash' && servePower > 0.7;
+      const servePowerRounded = Math.round(servePower * 100) / 100;
+      sfx.playPaddleHit(isServeSweet || servePower > 0.5, 0, chosenId, isTop, isServeBigSmash, false, servePower);
       callbacks.queueNetSfx('paddle', [
-        chargeAmt > 0.5,
+        isServeSweet || servePower > 0.5,
         0,
         chosenId,
+        !isTop,
+        isServeBigSmash,
         false,
-        chosenId === 'smash' && chargeAmt > 0.7,
-        false,
+        servePowerRounded,
       ]);
       b.trail = [{ x: b.x, y: b.y, z: b.z, type: chosenId, phase: b.phase }];
       spawnSkillImpactFX(chosenId, b.x, b.y, b.vx, b.vy, {
@@ -1150,7 +1165,20 @@
       const isHighCharge = chargeBoost >= 0.6;
       const pctTag = isHighCharge ? ` ${Math.round(chargeBoost * 100)}%` : '';
       const isBigSmash = isMegaSmash || (skillId === 'smash' && isHighCharge);
-      sfx.playPaddleHit(isSweetSpot || isHighCharge, state.rally, skillId, isTop, isBigSmash, isMisfire);
+      const isSweetSmash = skillId === 'smash' && isSweetSpot && !isMisfire;
+      const finishHitStopSec = isMegaSmash ? 0.042 : isSweetSmash ? 0.03 : 0;
+      const finishHitStopMs = finishHitStopSec > 0 ? Math.round(finishHitStopSec * 1000) : 0;
+      const hitPowerRounded = Math.round(chargeBoost * 100) / 100;
+
+      sfx.playPaddleHit(
+        isSweetSpot || isHighCharge,
+        state.rally,
+        skillId,
+        isTop,
+        isBigSmash,
+        isMisfire,
+        chargeBoost
+      );
       callbacks.queueNetSfx('paddle', [
         isSweetSpot || isHighCharge,
         state.rally,
@@ -1158,6 +1186,7 @@
         !isTop,
         isBigSmash,
         isMisfire,
+        hitPowerRounded,
       ]);
 
       state.screenShake = isBigSmash
@@ -1169,6 +1198,35 @@
             : isSweetSpot
               ? 4.5
               : 2.5;
+
+      // Finishing Hit-Stop (25-45ms ONLY for Mega Smash or Sweet-Spot Smash):
+      // - Offline: crisp simulation freeze (state.hitStopTimer)
+      // - Online 1v1: pure visual frame hold (state.visualHitStopTimer) so Host & Guest physics never drift!
+      if (finishHitStopSec > 0) {
+        if (state.gameType === 'online') {
+          state.visualHitStopTimer = Math.max(state.visualHitStopTimer || 0, finishHitStopSec);
+          state.visualHitStopRenderFirst = true;
+        } else {
+          state.hitStopTimer = Math.max(state.hitStopTimer, finishHitStopSec);
+        }
+      }
+
+      // Tactile vibration feedback synced with finishing Smash hit-stop, Counter, or Sweet Spot impact
+      if (!isTop && !isMisfire && triggerHaptic) {
+        if (isMegaSmash) {
+          triggerHaptic([26, 16, 36]);
+        } else if (isSweetSmash) {
+          triggerHaptic([20, 14, 28]);
+        } else if (isBigSmash) {
+          triggerHaptic([22, 16, 30]);
+        } else if (skillId === 'smash') {
+          triggerHaptic(26);
+        } else if (matchup.status === 'counter') {
+          triggerHaptic([12, 16, 16]);
+        } else if (isSweetSpot) {
+          triggerHaptic(14);
+        }
+      }
 
       b.trail = [{ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase }];
       spawnSkillImpactFX(skillId, b.x, b.y, b.vx, b.vy, {
@@ -1186,17 +1244,16 @@
           y: Math.round(b.y),
           vx: Math.round(b.vx),
           vy: Math.round(b.vy),
-          cb: Math.round(chargeBoost * 100) / 100,
+          cb: hitPowerRounded,
           ms: isMegaSmash,
+          ss: isSweetSpot,
+          hs: finishHitStopMs,
           mf: isMisfire,
           top: isTop,
         });
       }
       if (matchup.status === 'counter' && !isMisfire) {
-        const fxRes = spawnCounterAuraFX(char, true);
-        if (fxRes && fxRes.hitStop > 0) {
-          state.hitStopTimer = Math.max(state.hitStopTimer, fxRes.hitStop);
-        }
+        spawnCounterAuraFX(char, false);
         if (callbacks.queueNetFx) {
           callbacks.queueNetFx({ t: 'counter', top: isTop });
         }
