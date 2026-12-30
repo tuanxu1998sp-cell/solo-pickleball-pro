@@ -405,6 +405,7 @@
       const isTop = side === 'ai';
       if (state.mode !== 'serve_ready') return;
       if (isTop && (state.server !== 'ai' || !isOnlineHost())) return;
+      if (!isTop && state.server !== 'player') return;
 
       const char = isTop ? state.ai : state.player;
       const b = state.ball;
@@ -712,6 +713,14 @@
       if (!isTop && isOnlineGuest()) {
         if (isSkillBlockedForServe(chosenSkill)) {
           sfx.playNetSound(true);
+          callbacks.spawnPopup(
+            state.ai.x,
+            state.ai.y - 44,
+            '⚠️ GIAO DƯỚI TAY: Không dùng Smash / Dink!',
+            '#fbbf24',
+            0.96,
+            { bouncy: true, speaker: 'ai', localOnly: true }
+          );
           return;
         }
         state.armedSkill = chosenSkill;
@@ -815,7 +824,10 @@
       char.chargeAmount = 0;
       char.chargeKeyCode = null;
 
-      if (isTop ? state.mode === 'serve_ready' && state.server === 'ai' : state.mode === 'serve_ready') {
+      const isOwnServe = isTop
+        ? state.mode === 'serve_ready' && state.server === 'ai'
+        : state.mode === 'serve_ready' && state.server === 'player';
+      if (isOwnServe) {
         const serveBias = isTop ? worldBias : callbacks.getDirectionBias();
         launchServeForSide(side, chargeVal, skillToUse, serveBias);
       } else if (state.mode === 'playing') {

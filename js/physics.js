@@ -80,10 +80,11 @@
       let vz = b.vz;
       let curve = b.curveAccelX || 0;
 
-      const stepDt = 1 / 60;
-      const maxSteps = 210; // up to 3.5s max flight, matching fixed-timestep 60Hz integration
-      const dragFactor = AIR_DRAG;
-      const curveDecay = 0.97;
+      const speedScale = C.MATCH_SPEED_SCALE || 0.85;
+      const stepDt = (1 / 60) * speedScale;
+      const maxSteps = 240; // up to ~3.4s sim flight, exact 1-to-1 integration with updateBall(simDt)
+      const dragFactor = Math.pow(AIR_DRAG, speedScale);
+      const curveDecay = Math.pow(0.97, speedScale);
 
       let t = 0;
       for (let i = 0; i < maxSteps; i++) {
@@ -151,7 +152,9 @@
       if ((char.dashCooldown || 0) > 0 || (char.dashTimer || 0) > 0) return false;
       if (char.stamina < DASH_MIN_STAMINA) {
         if (!isTopSide) {
-          callbacks.spawnPopup(char.x, char.y - 46, 'HẾT THỂ LỰC LƯỚT!', '#fbbf24', 0.88);
+          callbacks.spawnPopup(char.x, char.y - 46, 'HẾT THỂ LỰC LƯỚT!', '#fbbf24', 0.88, {
+            localOnly: true,
+          });
         }
         return false;
       }
@@ -186,7 +189,8 @@
       char.vy = char.dashDirY * PLAYER_BASE_SPEED * DASH_SPEED_MULT;
 
       sfx.playSwingWhoosh('dink');
-      if (isOnlineHost() && isTopSide) callbacks.queueNetSfx('whoosh', ['dink']);
+      // Only queue Host's dash whoosh to Guest (Guest already plays local whoosh immediately on press!)
+      if (isOnlineHost() && !isTopSide) callbacks.queueNetSfx('whoosh', ['dink']);
       spawnDashFX(char, char.dashDirX, char.dashDirY);
       if (callbacks.queueNetFx) {
         callbacks.queueNetFx({
@@ -340,8 +344,7 @@
 
       if (char.charging) {
         const rampSec = (C.POWER_ZONES && C.POWER_ZONES.CHARGE_RAMP_SEC) || 0.82;
-        const elapsedSec = Math.max(0, (performance.now() - char.chargeStartMs) / 1000);
-        char.chargeAmount = Math.min(1, 0.06 + elapsedSec / rampSec);
+        char.chargeAmount = Math.min(1, (char.chargeAmount || 0.06) + dt / rampSec);
       }
 
       if (char.lastShotTimer > 0) char.lastShotTimer = Math.max(0, char.lastShotTimer - dt);
