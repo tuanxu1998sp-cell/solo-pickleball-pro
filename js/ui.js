@@ -1145,12 +1145,32 @@
         });
       }
       if (mobileDashBtn) {
+        let dashPointerId = null;
+        mobileDashBtn.addEventListener('contextmenu', (e) => e.preventDefault());
         mobileDashBtn.addEventListener('pointerdown', (e) => {
           e.preventDefault();
           e.stopPropagation();
+          if (dashPointerId !== null) return;
+          dashPointerId = e.pointerId;
+          mobileDashBtn.classList.add('pressed');
+          try {
+            mobileDashBtn.setPointerCapture(e.pointerId);
+          } catch {
+            // ignore synthetic events
+          }
           sfx.ensureContext();
           triggerPlayerDash();
         });
+        const finishDashPress = (e) => {
+          if (dashPointerId !== null && e && e.pointerId !== undefined && e.pointerId !== dashPointerId) {
+            return;
+          }
+          dashPointerId = null;
+          mobileDashBtn.classList.remove('pressed');
+        };
+        mobileDashBtn.addEventListener('pointerup', finishDashPress);
+        mobileDashBtn.addEventListener('pointercancel', finishDashPress);
+        mobileDashBtn.addEventListener('lostpointercapture', finishDashPress);
       }
 
       if (autoChaseBtn) {
@@ -1173,10 +1193,14 @@
         if (!btn) continue;
         const btnKey = `btn-${skillId}`;
         let activePointerId = null;
+        btn.addEventListener('contextmenu', (e) => e.preventDefault());
         btn.addEventListener('pointerdown', (e) => {
           e.preventDefault();
+          e.stopPropagation();
+          if (activePointerId !== null) return;
           sfx.ensureContext();
           activePointerId = e.pointerId;
+          btn.classList.add('pressed');
           try {
             btn.setPointerCapture(e.pointerId);
           } catch {
@@ -1188,7 +1212,9 @@
           if (activePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== activePointerId) {
             return;
           }
+          if (activePointerId === null) return;
           activePointerId = null;
+          btn.classList.remove('pressed');
           callbacks.releaseChargeOrSwing(btnKey);
         };
         btn.addEventListener('pointerup', finishBtnHold);

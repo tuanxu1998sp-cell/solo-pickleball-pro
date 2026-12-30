@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
@@ -12,7 +12,7 @@
   <title>Solo Pickleball Pro — 2 Characters, Stamina &amp; QWERF</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="style.css?v=pro21" />
+  <link rel="stylesheet" href="style.css?v=pro22" />
 </head>
 <body>
   <div class="app-shell">
@@ -454,11 +454,20 @@
         </div>
 
         <button class="mobile-dash-btn" id="mobileDashBtn" type="button" title="Lướt nhanh cứu bóng (-12⚡)" aria-label="Lướt nhanh cứu bóng">
-          ⚡ LƯỚT CỨU BÓNG <span class="mobile-dash-cost">⚡12</span>
+          <span class="mobile-btn-face" aria-hidden="true">
+            <span class="mb-icon">⚡</span>
+            <span class="mb-label">LƯỚT</span>
+          </span>
+          <span class="mobile-dash-desktop-text">⚡ LƯỚT CỨU BÓNG <span class="mobile-dash-cost">⚡12</span></span>
         </button>
 
         <div class="skill-list">
           <button class="skill-btn skill-drive" type="button" data-skill="drive" id="skillBtnDrive">
+            <span class="mobile-btn-face mobile-btn-face-primary" aria-hidden="true">
+              <span class="mb-icon">⚡</span>
+              <span class="mb-label">ĐÁNH</span>
+              <span class="mb-sub">Space</span>
+            </span>
             <div class="skill-top">
               <span class="skill-name">⚡ Đánh Thường</span>
               <div class="skill-tags">
@@ -470,6 +479,10 @@
           </button>
 
           <button class="skill-btn skill-dink" type="button" data-skill="dink" id="skillBtnDink">
+            <span class="mobile-btn-face" aria-hidden="true">
+              <span class="mb-icon">🪶</span>
+              <span class="mb-label">DINK</span>
+            </span>
             <div class="skill-top">
               <span class="skill-name">🪶 Bỏ Nhỏ (Dink)</span>
               <div class="skill-tags">
@@ -481,6 +494,10 @@
           </button>
 
           <button class="skill-btn skill-spin" type="button" data-skill="spin" id="skillBtnSpin">
+            <span class="mobile-btn-face" aria-hidden="true">
+              <span class="mb-icon">🌀</span>
+              <span class="mb-label">XOÁY</span>
+            </span>
             <div class="skill-top">
               <span class="skill-name">🌀 Bóng Xoáy</span>
               <div class="skill-tags">
@@ -492,6 +509,10 @@
           </button>
 
           <button class="skill-btn skill-smash" type="button" data-skill="smash" id="skillBtnSmash">
+            <span class="mobile-btn-face" aria-hidden="true">
+              <span class="mb-icon">🔥</span>
+              <span class="mb-label">SMASH</span>
+            </span>
             <div class="skill-top">
               <span class="skill-name">🔥 Đập Smash</span>
               <div class="skill-tags">
@@ -503,6 +524,10 @@
           </button>
 
           <button class="skill-btn skill-lob" type="button" data-skill="lob" id="skillBtnLob">
+            <span class="mobile-btn-face" aria-hidden="true">
+              <span class="mb-icon">🌈</span>
+              <span class="mb-label">LOB</span>
+            </span>
             <div class="skill-top">
               <span class="skill-name">🌈 Lob Bổng</span>
               <div class="skill-tags">
@@ -514,6 +539,10 @@
           </button>
 
           <button class="skill-btn skill-slice" type="button" data-skill="slice" id="skillBtnSlice">
+            <span class="mobile-btn-face" aria-hidden="true">
+              <span class="mb-icon">🔪</span>
+              <span class="mb-label">SLICE</span>
+            </span>
             <div class="skill-top">
               <span class="skill-name">🔪 Cắt Slice</span>
               <div class="skill-tags">
@@ -538,20 +567,20 @@
   </div>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/constants.js?v=pro21"></script>
-  <script src="js/utils.js?v=pro21"></script>
-  <script src="js/state.js?v=pro21"></script>
-  <script src="js/rules.js?v=pro21"></script>
-  <script src="js/audio.js?v=pro21"></script>
-  <script src="js/court-cache.js?v=pro21"></script>
-  <script src="js/vfx.js?v=pro21"></script>
-  <script src="js/physics.js?v=pro21"></script>
-  <script src="js/shot-logic.js?v=pro21"></script>
-  <script src="js/ai.js?v=pro21"></script>
-  <script src="js/network.js?v=pro21"></script>
-  <script src="js/renderer-entities.js?v=pro21"></script>
-  <script src="js/renderer.js?v=pro21"></script>
-  <script src="js/ui.js?v=pro21"></script>
-  <script src="game.js?v=pro21"></script>
+  <script src="js/constants.js?v=pro22"></script>
+  <script src="js/utils.js?v=pro22"></script>
+  <script src="js/state.js?v=pro22"></script>
+  <script src="js/rules.js?v=pro22"></script>
+  <script src="js/audio.js?v=pro22"></script>
+  <script src="js/court-cache.js?v=pro22"></script>
+  <script src="js/vfx.js?v=pro22"></script>
+  <script src="js/physics.js?v=pro22"></script>
+  <script src="js/shot-logic.js?v=pro22"></script>
+  <script src="js/ai.js?v=pro22"></script>
+  <script src="js/network.js?v=pro22"></script>
+  <script src="js/renderer-entities.js?v=pro22"></script>
+  <script src="js/renderer.js?v=pro22"></script>
+  <script src="js/ui.js?v=pro22"></script>
+  <script src="game.js?v=pro22"></script>
 </body>
 </html>
