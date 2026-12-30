@@ -153,6 +153,7 @@
     const headgearBtns = Array.from(document.querySelectorAll('#headgearOptions .pill-opt'));
     const skinBtns = Array.from(document.querySelectorAll('#skinSwatches .swatch-btn'));
     const paddleBtns = Array.from(document.querySelectorAll('#paddleSwatches .swatch-btn'));
+    const courtThemeBtns = Array.from(document.querySelectorAll('#courtThemeOptions .pill-opt'));
 
     const missReasonBadge = document.getElementById('missReasonBadge');
     const gameOverTitle = document.getElementById('gameOverTitle');
@@ -167,6 +168,7 @@
     const statSmashesEl = document.getElementById('statSmashes');
     const statFaultsEl = document.getElementById('statFaults');
     const statAvgRallyEl = document.getElementById('statAvgRally');
+    const maxShotSpeedBannerEl = document.getElementById('maxShotSpeedBanner');
 
     const skillButtons = {
       drive: document.getElementById('skillBtnDrive'),
@@ -176,6 +178,7 @@
       lob: document.getElementById('skillBtnLob'),
       slice: document.getElementById('skillBtnSlice'),
     };
+    const SKILL_IDS = Object.keys(SKILLS);
 
     const KEY_TO_SKILL = {
       Space: 'drive',
@@ -267,7 +270,15 @@
       return { active: true, dx: nx * mag, dy: ny * mag, knobX, knobY, dist, maxDist };
     }
 
+    // Cached resting anchor for #floatingJoystick (avoids forced layout reflow on every HUD update!)
+    let cachedJoyAnchorX = 0;
+    let cachedJoyAnchorY = 0;
+    let joyAnchorDirty = true;
+    let lastIdleJoyPosKey = '';
+
     function syncOrientationUI() {
+      joyAnchorDirty = true;
+      lastIdleJoyPosKey = '';
       positionFloatingJoystickIdle();
     }
 
@@ -295,24 +306,35 @@
         if (joystickPointerId === null) {
           floatingJoystickEl.classList.add('js-hidden');
           floatingJoystickEl.classList.remove('active');
+          lastIdleJoyPosKey = '';
         }
         return;
       }
       floatingJoystickEl.classList.remove('js-hidden');
       if (joystickPointerId !== null) return;
 
-      let ax = 74;
-      let ay = Math.max(80, window.innerHeight - 98);
-      if (joystickAnchorSlotEl) {
-        const rect = joystickAnchorSlotEl.getBoundingClientRect();
-        if (rect.width > 10 && rect.height > 10) {
-          ax = rect.left + rect.width / 2;
-          ay = rect.top + rect.height / 2;
+      if (joyAnchorDirty || cachedJoyAnchorX === 0) {
+        let ax = 74;
+        let ay = Math.max(80, window.innerHeight - 98);
+        if (joystickAnchorSlotEl) {
+          const rect = joystickAnchorSlotEl.getBoundingClientRect();
+          if (rect.width > 10 && rect.height > 10) {
+            ax = rect.left + rect.width / 2;
+            ay = rect.top + rect.height / 2;
+            joyAnchorDirty = false;
+          }
         }
+        cachedJoyAnchorX = Math.round(ax);
+        cachedJoyAnchorY = Math.round(ay);
       }
-      floatingJoystickEl.classList.remove('active');
-      floatingJoystickEl.style.transform = `translate3d(${Math.round(ax)}px, ${Math.round(ay)}px, 0)`;
-      floatingJoystickKnobEl.style.transform = 'translate3d(0px, 0px, 0)';
+
+      const posKey = `${cachedJoyAnchorX},${cachedJoyAnchorY}`;
+      if (posKey !== lastIdleJoyPosKey || floatingJoystickEl.classList.contains('active')) {
+        lastIdleJoyPosKey = posKey;
+        floatingJoystickEl.classList.remove('active');
+        floatingJoystickEl.style.transform = `translate3d(${cachedJoyAnchorX}px, ${cachedJoyAnchorY}px, 0)`;
+        floatingJoystickKnobEl.style.transform = 'translate3d(0px, 0px, 0)';
+      }
     }
 
     // =========================================================================
@@ -384,6 +406,7 @@
         state.keys[k] = false;
       }
       joystickPointerId = null;
+      lastIdleJoyPosKey = '';
       joyFlickDashFired = false;
       joyWasInNeutral = true;
       joyPeakMag = 0;
@@ -755,7 +778,8 @@
         }
       }
 
-      for (const id of Object.keys(SKILLS)) {
+      for (let i = 0; i < SKILL_IDS.length; i++) {
+        const id = SKILL_IDS[i];
         const btn = skillButtons[id];
         if (!btn) continue;
         const skill = SKILLS[id];
@@ -763,7 +787,7 @@
         const risky = !serveLocked && (myChar.stamina < skill.cost || (pTier === 'exhausted' && skill.cost >= 14));
         const isPick = !serveLocked && Boolean(rec && rec.skill === id && id !== 'drive');
         const isSmashOpp = id === 'smash' && !serveLocked && smashOpp && !risky;
-        const sig = `${serveLocked ? 1 : 0}${risky ? 1 : 0}${isPick ? 1 : 0}${isSmashOpp ? 1 : 0}`;
+        const sig = (serveLocked ? 1 : 0) | (risky ? 2 : 0) | (isPick ? 4 : 0) | (isSmashOpp ? 8 : 0);
         if (uiCache.skills[id] !== sig) {
           uiCache.skills[id] = sig;
           btn.classList.toggle('serve-locked', serveLocked);
@@ -792,7 +816,8 @@
 
       if (state.armedSkill !== uiCache.ctrlArmedSkill) {
         uiCache.ctrlArmedSkill = state.armedSkill;
-        for (const id of Object.keys(SKILLS)) {
+        for (let i = 0; i < SKILL_IDS.length; i++) {
+          const id = SKILL_IDS[i];
           const btn = skillButtons[id];
           if (btn) btn.classList.toggle('armed', state.armedSkill === id);
         }
@@ -981,6 +1006,9 @@
       headgearBtns.forEach((b) => b.classList.toggle('active', b.dataset.headgear === prof.headgear));
       skinBtns.forEach((b) => b.classList.toggle('active', b.dataset.skin === prof.skin));
       paddleBtns.forEach((b) => b.classList.toggle('active', b.dataset.paddle === prof.paddle));
+      courtThemeBtns.forEach((b) =>
+        b.classList.toggle('active', b.dataset.theme === (state.courtTheme || 'pro_blue'))
+      );
       const cStats = state.careerStats || { wins: 0, losses: 0, streak: 0, bestStreak: 0 };
       const totalMatches = cStats.wins + cStats.losses;
       const winRate = totalMatches > 0 ? Math.round((cStats.wins / totalMatches) * 100) : 0;
@@ -1082,6 +1110,15 @@
       if (statSmashesEl) statSmashesEl.textContent = String(localSideStats.smashes || 0);
       if (statFaultsEl) statFaultsEl.textContent = String(localSideStats.faults || 0);
       if (statAvgRallyEl) statAvgRallyEl.textContent = avgRally;
+      if (maxShotSpeedBannerEl) {
+        const peakKmh = localSideStats.maxShotKmh || 0;
+        if (peakKmh > 0) {
+          maxShotSpeedBannerEl.textContent = `🚀 Cú nhanh nhất của bạn: ${peakKmh} km/h`;
+          maxShotSpeedBannerEl.classList.remove('hidden');
+        } else {
+          maxShotSpeedBannerEl.classList.add('hidden');
+        }
+      }
 
       if (state.newRecordThisRun && state.highScore > 0) {
         newRecordBanner.classList.remove('hidden');
@@ -1375,6 +1412,7 @@
         state.analogMove.active = false;
         state.analogMove.dx = 0;
         state.analogMove.dy = 0;
+        lastIdleJoyPosKey = '';
         if (floatingJoystickEl) floatingJoystickEl.classList.remove('active');
         positionFloatingJoystickIdle();
         if (isOnlineGuest()) callbacks.sendGuestInput(true);
@@ -2102,6 +2140,18 @@
           if (PROFILE_PRESETS.paddle[val]) {
             state.playerProfile.paddle = val;
             savePlayerProfile(state.playerProfile);
+            syncCustomizerUI();
+          }
+        });
+      });
+
+      courtThemeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const themeId = btn.dataset.theme;
+          if (themeId === 'pro_blue' || themeId === 'clay' || themeId === 'night') {
+            state.courtTheme = themeId;
+            if (utils.savePrefs) utils.savePrefs({ courtTheme: themeId });
+            if (callbacks.onCourtThemeChange) callbacks.onCourtThemeChange(themeId);
             syncCustomizerUI();
           }
         });

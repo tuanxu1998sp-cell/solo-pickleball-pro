@@ -357,15 +357,26 @@
       }
     }
 
-    // Ring buffer (~150 ms) of authoritative ball positions on Host for fair Guest lag compensation
+    // Ring buffer (~150 ms) of authoritative ball positions on Host (recycles objects -> zero GC!)
     function recordBallHistory(nowMs = performance.now()) {
       const hist = state.online.ballHistory;
       if (!hist) return;
       const b = state.ball;
-      hist.push({ t: nowMs, x: b.x, y: b.y, z: b.z, phase: b.phase, bounces: b.bounces });
       const cutoff = nowMs - 160;
-      while (hist.length > 12 || (hist.length > 2 && hist[0].t < cutoff)) {
-        hist.shift();
+      let entry = null;
+      while (hist.length >= 12 || (hist.length > 2 && hist[0].t < cutoff)) {
+        entry = hist.shift();
+      }
+      if (entry) {
+        entry.t = nowMs;
+        entry.x = b.x;
+        entry.y = b.y;
+        entry.z = b.z;
+        entry.phase = b.phase;
+        entry.bounces = b.bounces;
+        hist.push(entry);
+      } else {
+        hist.push({ t: nowMs, x: b.x, y: b.y, z: b.z, phase: b.phase, bounces: b.bounces });
       }
     }
 
@@ -401,8 +412,12 @@
 
       b.prevY = b.y;
       b.prevZ = b.z;
-      b.trail.push({ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase });
-      if (b.trail.length > MAX_TRAIL_POINTS) b.trail.shift();
+      if (utils && utils.pushBallTrailPoint) {
+        utils.pushBallTrailPoint(b.trail, b, MAX_TRAIL_POINTS);
+      } else {
+        b.trail.push({ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase });
+        if (b.trail.length > MAX_TRAIL_POINTS) b.trail.shift();
+      }
 
       // Lightweight throttled in-flight ambient particles
       state.ballFxTimer += dt;
@@ -478,13 +493,15 @@
         }
       }
 
+      const dt60 = dt * 60;
+      const isUnitStep = Math.abs(dt60 - 1) < 1e-4;
       if (b.curveAccelX !== 0) {
         b.vx += b.curveAccelX * dt;
-        b.curveAccelX *= Math.pow(0.97, dt * 60);
+        b.curveAccelX *= isUnitStep ? 0.97 : Math.pow(0.97, dt60);
       }
 
       const wasGrounded = b.z <= 0 && b.vz <= 0;
-      const dragFactor = Math.pow(AIR_DRAG, dt * 60);
+      const dragFactor = isUnitStep ? AIR_DRAG : Math.pow(AIR_DRAG, dt60);
       b.vx *= dragFactor;
       b.vy *= dragFactor;
       if (!wasGrounded) {
@@ -871,12 +888,15 @@
       }
 
       const particles = state.particles;
+      const effDt60 = dt * 60;
+      const isUnitEff = Math.abs(effDt60 - 1) < 1e-4;
       for (let i = particles.length - 1; i >= 0; i--) {
         const pt = particles[i];
         pt.x += pt.vx * dt;
         pt.y += pt.vy * dt;
         if (pt.gravityY) pt.vy += pt.gravityY * dt;
-        const dragPow = Math.pow(pt.drag || 0.9, dt * 60);
+        const baseDrag = pt.drag || 0.9;
+        const dragPow = isUnitEff ? baseDrag : Math.pow(baseDrag, effDt60);
         pt.vx *= dragPow;
         pt.vy *= dragPow;
         pt.life -= dt;

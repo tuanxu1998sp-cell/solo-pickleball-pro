@@ -12,6 +12,7 @@
         counters: 0,
         smashes: 0,
         faults: 0,
+        maxShotKmh: 0,
       };
     }
 
@@ -102,6 +103,7 @@
         gameType: 'duel', // 'duel' | 'wall' | 'online'
         proRules: true,
         winScore: prefs.winScore || C.WIN_SCORE || 11,
+        courtTheme: prefs.courtTheme || 'pro_blue',
         hapticEnabled: prefs.hapticEnabled !== false,
         showMobileDashButton: Boolean(C.SHOW_MOBILE_DASH_BUTTON), // false = hidden on mobile; slide/dash runs via smart joystick gesture
         autoGestureDash:

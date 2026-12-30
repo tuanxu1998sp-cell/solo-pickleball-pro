@@ -64,9 +64,14 @@
       saved.difficulty === 'easy' || saved.difficulty === 'medium' || saved.difficulty === 'hard'
         ? saved.difficulty
         : 'medium';
+    const courtTheme =
+      saved.courtTheme === 'pro_blue' || saved.courtTheme === 'clay' || saved.courtTheme === 'night'
+        ? saved.courtTheme
+        : 'pro_blue';
     _cachedPrefs = {
       winScore,
       difficulty,
+      courtTheme,
       hapticEnabled: saved.hapticEnabled !== false,
       autoGestureDash: saved.autoGestureDash !== false,
       soundEnabled: saved.soundEnabled !== false,
@@ -124,9 +129,25 @@
     }
   }
 
+  // Zero-GC ball trail recorder (recycles evicted point object once cap is reached -> 0 allocs/frame!)
+  function pushBallTrailPoint(trail, b, maxLen) {
+    if (trail.length >= maxLen) {
+      const reused = trail.shift();
+      reused.x = b.x;
+      reused.y = b.y;
+      reused.z = b.z;
+      reused.type = b.shotType;
+      reused.phase = b.phase;
+      trail.push(reused);
+    } else {
+      trail.push({ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase });
+    }
+  }
+
   PB.utils = Object.assign(existingUtils, {
     randRange,
     getInvertedGuestVector,
+    pushBallTrailPoint,
     isLandscapeOrientation,
     isMobileLandscape,
     isMobileViewport,

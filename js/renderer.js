@@ -380,19 +380,21 @@
     function drawWallCourt() {
       ctx.drawImage(courtCache.getWallCanvas(getCurrentDpr()), 0, 0, LOGICAL_W, LOGICAL_H);
 
-      // Glowing Bonus Target Band on the rebound wall (zero per-frame gradient allocations)
+      // Glowing Bonus Target Band on the rebound wall (zero per-frame gradient/string allocations)
       const wt = state.wallTarget;
       if (wt) {
         const isHot = (wt.streak || 0) >= 3;
-        const pulse = 0.22 + Math.sin(state.time * (isHot ? 7.5 : 5.2)) * 0.08 + wt.hitFlash * 0.4;
+        const fillAlpha = wt.hitFlash > 0.15 ? 0.52 : 0.22 + Math.sin(state.time * (isHot ? 7.5 : 5.2)) * 0.08 + wt.hitFlash * 0.4;
         const tx = wt.x - wt.width * 0.5;
         const ty = WALL_TOP + 10;
         const th = Math.max(24, WALL_BOTTOM - WALL_TOP - 16);
-        const rgb = isHot ? '251, 146, 60' : '250, 204, 21';
+        const accentHex = isHot ? '#fb923c' : '#facc15';
         ctx.save();
-        ctx.fillStyle = wt.hitFlash > 0.15 ? `rgba(${rgb}, 0.52)` : `rgba(${rgb}, ${pulse.toFixed(2)})`;
+        ctx.globalAlpha = fillAlpha;
+        ctx.fillStyle = accentHex;
         ctx.fillRect(tx, ty, wt.width, th);
-        ctx.strokeStyle = isHot ? '#fb923c' : '#facc15';
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = accentHex;
         ctx.lineWidth = wt.hitFlash > 0.15 || isHot ? 3 : 2;
         ctx.strokeRect(tx, ty, wt.width, th);
         ctx.fillStyle = isHot ? '#ffedd5' : '#fef08a';
@@ -967,9 +969,9 @@
           if (kind === 'ray') {
             const mvx = mirrored ? -(pt.vx || 0) : pt.vx || 0;
             const mvy = mirrored ? -(pt.vy || 0) : pt.vy || 0;
-            const ang = Math.atan2(mvy, mvx);
-            const ca = Math.cos(ang);
-            const sa = Math.sin(ang);
+            const vLen = Math.sqrt(mvx * mvx + mvy * mvy);
+            const ca = vLen > 1e-4 ? mvx / vLen : 1;
+            const sa = vLen > 1e-4 ? mvy / vLen : 0;
             const len = (pt.length || 14) * (0.45 + 0.55 * alpha);
 
             ctx.globalAlpha = alpha * 0.92;

@@ -801,12 +801,16 @@
       if (state.mode === 'playing') {
         b.rotX += (b.vx * 0.025) * dt;
         b.rotY += (b.vy * 0.025) * dt;
-        // Native 60FPS local ball trail on Guest (avoids sending 22 trail points per snapshot!)
+        // Native 60FPS local ball trail on Guest (recycles point objects -> zero GC!)
         interp.trailTimer = (interp.trailTimer || 0) + dt;
         if (interp.trailTimer >= 0.015) {
           interp.trailTimer = 0;
-          b.trail.push({ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase });
-          if (b.trail.length > maxTrail) b.trail.shift();
+          if (PB.utils && PB.utils.pushBallTrailPoint) {
+            PB.utils.pushBallTrailPoint(b.trail, b, maxTrail);
+          } else {
+            b.trail.push({ x: b.x, y: b.y, z: b.z, type: b.shotType, phase: b.phase });
+            if (b.trail.length > maxTrail) b.trail.shift();
+          }
         }
       }
 

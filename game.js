@@ -25,6 +25,7 @@
 
   const rules = PB.createRules({ state, C, perspective });
   const courtCache = PB.createCourtCache(C);
+  courtCache.setTheme(state.courtTheme);
   const vfx = PB.createVFX(state, C, isDuelLike);
 
   // Lazy-bound module handles for clean acyclic composition
@@ -56,6 +57,7 @@
       releaseChargeOrSwing: (key) => shotLogic.releaseSideChargeOrSwing('player', key, 0),
       cancelCharge: () => shotLogic.cancelSideCharge('player'),
       renderPreviewCharacter: () => rendererEntities.renderPreviewCharacter(),
+      onCourtThemeChange: (themeId) => courtCache.setTheme(themeId),
       startGame: () => startGame(),
       returnToMenu: () => returnToMenu(),
       setPaused: (v) => setPaused(v),

@@ -19,6 +19,51 @@
     let scorchSprite = null;
     let ballSprites = null;
     let builtDpr = 0;
+    let activeThemeId = 'pro_blue';
+
+    const COURT_THEMES = {
+      pro_blue: {
+        apronTop: '#113b2e',
+        apronMid: '#174e3d',
+        apronBot: '#10372b',
+        courtEdge: '#164f82',
+        courtMid: '#1a5f9c',
+        kitchen: '#103e68',
+        lines: 'rgba(238, 246, 255, 0.88)',
+      },
+      clay: {
+        apronTop: '#192a23',
+        apronMid: '#22382f',
+        apronBot: '#15241e',
+        courtEdge: '#8b3e24',
+        courtMid: '#a34b2c',
+        kitchen: '#6e2e19',
+        lines: 'rgba(255, 244, 232, 0.88)',
+      },
+      night: {
+        apronTop: '#0a0f1c',
+        apronMid: '#111a2e',
+        apronBot: '#090d18',
+        courtEdge: '#141e3b',
+        courtMid: '#1b2a52',
+        kitchen: '#0e152b',
+        lines: 'rgba(186, 230, 253, 0.86)',
+      },
+    };
+
+    function getTheme() {
+      return COURT_THEMES[activeThemeId] || COURT_THEMES.pro_blue;
+    }
+
+    function setTheme(themeId) {
+      const next = COURT_THEMES[themeId] ? themeId : 'pro_blue';
+      if (next === activeThemeId) return;
+      activeThemeId = next;
+      if (builtDpr > 0) {
+        duelCanvas = buildDuelStatic(builtDpr);
+        wallCanvas = buildWallStatic(builtDpr);
+      }
+    }
 
     function createOrResizeCanvas(existing, w, h) {
       const cv = existing || document.createElement('canvas');
@@ -36,25 +81,26 @@
       const c = cv.getContext('2d', { alpha: false }) || cv.getContext('2d');
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      const t = getTheme();
       const apronGrad = c.createLinearGradient(0, 0, 0, C.LOGICAL_H);
-      apronGrad.addColorStop(0, '#113b2e');
-      apronGrad.addColorStop(0.5, '#174e3d');
-      apronGrad.addColorStop(1, '#10372b');
+      apronGrad.addColorStop(0, t.apronTop);
+      apronGrad.addColorStop(0.5, t.apronMid);
+      apronGrad.addColorStop(1, t.apronBot);
       c.fillStyle = apronGrad;
       c.fillRect(0, 0, C.LOGICAL_W, C.LOGICAL_H);
 
       c.fillStyle = 'rgba(255, 255, 255, 0.016)';
       for (let y = 0; y < C.LOGICAL_H; y += 24) c.fillRect(0, y, C.LOGICAL_W, 12);
 
-      // High-contrast pro tournament blue court (makes optic-lime ball & ground shadow pop!)
+      // High-contrast tournament court palette (makes optic-lime ball & ground shadow pop!)
       const courtGrad = c.createLinearGradient(0, C.COURT_TOP, 0, C.COURT_BOTTOM);
-      courtGrad.addColorStop(0, '#164f82');
-      courtGrad.addColorStop(0.5, '#1a5f9c');
-      courtGrad.addColorStop(1, '#164f82');
+      courtGrad.addColorStop(0, t.courtEdge);
+      courtGrad.addColorStop(0.5, t.courtMid);
+      courtGrad.addColorStop(1, t.courtEdge);
       c.fillStyle = courtGrad;
       c.fillRect(C.COURT_LEFT, C.COURT_TOP, C.COURT_W, C.COURT_H);
 
-      c.fillStyle = '#103e68';
+      c.fillStyle = t.kitchen;
       c.fillRect(C.COURT_LEFT, C.TOP_NVZ_Y, C.COURT_W, C.NVZ_DEPTH * 2);
 
       // Baked Kitchen diagonal hatch stripes (eliminates per-frame clip + ~36 strokes!)
@@ -80,7 +126,7 @@
       c.fillText('KITCHEN (NVZ)', C.CENTER_X, C.TOP_NVZ_Y + C.NVZ_DEPTH * 0.5);
 
       // Crisp non-glare court lines (sharp boundaries without washing out the bright ball)
-      c.strokeStyle = 'rgba(238, 246, 255, 0.88)';
+      c.strokeStyle = t.lines;
       c.lineWidth = 3.6;
       c.lineCap = 'square';
       c.strokeRect(C.COURT_LEFT, C.COURT_TOP, C.COURT_W, C.COURT_H);
@@ -107,19 +153,20 @@
       const c = cv.getContext('2d', { alpha: false }) || cv.getContext('2d');
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      const t = getTheme();
       const apronGrad = c.createLinearGradient(0, C.WALL_BOTTOM, 0, C.LOGICAL_H);
-      apronGrad.addColorStop(0, '#174e3d');
-      apronGrad.addColorStop(1, '#10372b');
+      apronGrad.addColorStop(0, t.apronMid);
+      apronGrad.addColorStop(1, t.apronBot);
       c.fillStyle = apronGrad;
       c.fillRect(0, 0, C.LOGICAL_W, C.LOGICAL_H);
 
       const courtGrad = c.createLinearGradient(0, C.WALL_BOTTOM, 0, C.WALL_COURT_BOTTOM);
-      courtGrad.addColorStop(0, '#1a5f9c');
-      courtGrad.addColorStop(1, '#164f82');
+      courtGrad.addColorStop(0, t.courtMid);
+      courtGrad.addColorStop(1, t.courtEdge);
       c.fillStyle = courtGrad;
       c.fillRect(C.WALL_COURT_LEFT, C.WALL_BOTTOM, C.WALL_COURT_W, C.WALL_COURT_BOTTOM - C.WALL_BOTTOM);
 
-      c.fillStyle = '#103e68';
+      c.fillStyle = t.kitchen;
       c.fillRect(C.WALL_COURT_LEFT, C.WALL_BOTTOM, C.WALL_COURT_W, C.WALL_NVZ_Y - C.WALL_BOTTOM);
 
       c.fillStyle = 'rgba(255, 255, 255, 0.12)';
@@ -128,7 +175,7 @@
       c.textBaseline = 'middle';
       c.fillText('NON-VOLLEY ZONE  •  KITCHEN', C.CENTER_X, C.WALL_BOTTOM + (C.WALL_NVZ_Y - C.WALL_BOTTOM) * 0.52);
 
-      c.strokeStyle = 'rgba(238, 246, 255, 0.88)';
+      c.strokeStyle = t.lines;
       c.lineWidth = 3.6;
       c.strokeRect(C.WALL_COURT_LEFT, C.WALL_BOTTOM, C.WALL_COURT_W, C.WALL_COURT_BOTTOM - C.WALL_BOTTOM);
       c.beginPath();
@@ -449,6 +496,7 @@
 
     return {
       ensure,
+      setTheme,
       getDuelCanvas: (dpr) => {
         ensure(dpr);
         return duelCanvas;

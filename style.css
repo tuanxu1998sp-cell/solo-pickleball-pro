@@ -981,6 +981,25 @@ button {
   color: #fed7aa;
 }
 
+.court-theme-row {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.max-speed-banner {
+  margin: 0 0 8px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+}
+
+.max-speed-banner.hidden {
+  display: none;
+}
+
 .rematch-notice {
   margin: 0 0 10px;
   padding: 7px 10px;

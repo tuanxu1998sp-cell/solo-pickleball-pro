@@ -53,6 +53,19 @@
     } = rules;
     const { spawnSliceSlashFX, spawnCounterAuraFX, spawnSkillImpactFX } = vfx;
 
+    function calcShotKmh(vx, vy, vz) {
+      return Math.round(Math.min(108, Math.max(28, Math.hypot(vx, vy, vz * 0.35) * 0.072)));
+    }
+
+    function recordShotSpeed(side, vx, vy, vz) {
+      const kmh = calcShotKmh(vx, vy, vz);
+      const sideStats = state.stats && state.stats[side];
+      if (sideStats && kmh > (sideStats.maxShotKmh || 0)) {
+        sideStats.maxShotKmh = kmh;
+      }
+      return kmh;
+    }
+
     // Unified Smart Auto-Target for BOTH Player (isTopSide=false) and Online Guest (isTopSide=true)
     // Note: For Guest, worldBias is already inverted from Guest's screen perspective.
     function getSmartAutoTarget(skillId, chargeBoost = 0, { isTopSide = false, bias = 0 } = {}) {
@@ -560,6 +573,7 @@
         ? (isTop ? -serveSpeed : serveSpeed) * 0.04
         : (isTop ? serveSpeed : -serveSpeed) * 0.022;
       b.phase = isTop ? 'to_player' : 'to_opponent';
+      recordShotSpeed(isTop ? 'ai' : 'player', b.vx, b.vy, b.vz);
       b.bounces = 0;
       b.deadRollTimer = 0;
       if (state.online && state.online.ballHistory) {
@@ -1201,6 +1215,7 @@
         ? (isTop ? -forwardSpeed : forwardSpeed) * 0.04
         : (isTop ? forwardSpeed : -forwardSpeed) * 0.024;
       b.phase = isTop ? 'to_player' : 'to_opponent';
+      recordShotSpeed(isTop ? 'ai' : 'player', b.vx, b.vy, b.vz);
       b.bounces = 0;
       b.deadRollTimer = 0;
       if (state.online && state.online.ballHistory) {
@@ -1368,9 +1383,7 @@
       ) {
         callbacks.spawnPopup(b.x, b.y + popYOff, `⚠️ QUÁ LỰC (${Math.round(chargeBoost * 100)}%)!`, '#ef4444', 1.06);
       } else {
-        const shotKmh = Math.round(
-          Math.min(108, Math.max(28, Math.hypot(b.vx, b.vy, b.vz * 0.35) * 0.072))
-        );
+        const shotKmh = calcShotKmh(b.vx, b.vy, b.vz);
         if (isPowerSweet) {
           callbacks.spawnPopup(
             b.x,
@@ -1454,6 +1467,14 @@
       }
 
       const playerWon = winner === 'player';
+      const wasAce =
+        Boolean(state.ball.isServeBall) &&
+        state.rallyShots === 0 &&
+        state.server === winner &&
+        /Double Bounce|đỡ không kịp|tắt nảy/i.test(reasonTitle);
+      const wasLongWinner =
+        !wasAce && state.rally >= 8 && /Double Bounce|đỡ không kịp|tắt nảy/i.test(reasonTitle);
+
       if (playerWon) {
         state.playerScore += 1;
         state.server = 'player';
@@ -1469,17 +1490,22 @@
 
       const hostName = callbacks.getHostDisplayName();
       const guestName = callbacks.getGuestDisplayName();
+      const winnerLabel = (playerWon ? hostName : guestName).toUpperCase();
       sfx.playPointSound(playerWon);
       callbacks.queueNetSfx('point', [!playerWon]);
 
+      const pointMsg = wasAce
+        ? `⚡ ACE! ${winnerLabel} GIAO ĂN ĐIỂM!`
+        : wasLongWinner
+          ? `🏆 WINNER RALLY ${state.rally} — ${winnerLabel}!`
+          : `+1 ĐIỂM CHO ${winnerLabel}! (${reasonTitle})`;
       callbacks.spawnPopup(
         CENTER_X,
         NET_Y - 18,
-        playerWon
-          ? `+1 ĐIỂM CHO ${hostName.toUpperCase()}! (${reasonTitle})`
-          : `+1 ĐIỂM CHO ${guestName.toUpperCase()}! (${reasonTitle})`,
-        playerWon ? '#e5ff5c' : '#fb7185',
-        1.05
+        pointMsg,
+        wasAce ? '#facc15' : playerWon ? '#e5ff5c' : '#fb7185',
+        wasAce || wasLongWinner ? 1.12 : 1.05,
+        { bouncy: wasAce || wasLongWinner }
       );
 
       if (playerWon) {
