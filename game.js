@@ -56,6 +56,7 @@
       returnToMenu: () => returnToMenu(),
       setPaused: (v) => setPaused(v),
       togglePause: () => togglePause(),
+      onOrientationChange: () => handleViewportChange(),
     },
   });
 
@@ -248,17 +249,50 @@
     courtCache.ensure(currentDpr);
   }
 
+  let orientationSettleTimer1 = null;
+  let orientationSettleTimer2 = null;
+
   function handleViewportChange() {
     setupCanvasResolution();
+    ui.syncOrientationUI();
     ui.updateHUD();
   }
 
-  setupCanvasResolution();
-  window.addEventListener('resize', handleViewportChange);
-  window.addEventListener('orientationchange', () => {
+  function scheduleOrientationSync() {
     handleViewportChange();
     requestAnimationFrame(handleViewportChange);
-  });
+    if (orientationSettleTimer1) clearTimeout(orientationSettleTimer1);
+    if (orientationSettleTimer2) clearTimeout(orientationSettleTimer2);
+    orientationSettleTimer1 = setTimeout(handleViewportChange, 120);
+    orientationSettleTimer2 = setTimeout(handleViewportChange, 320);
+  }
+
+  handleViewportChange();
+  window.addEventListener('resize', handleViewportChange);
+  window.addEventListener('orientationchange', scheduleOrientationSync);
+
+  if (window.matchMedia) {
+    const landscapeMql = window.matchMedia('(orientation: landscape)');
+    if (typeof landscapeMql.addEventListener === 'function') {
+      landscapeMql.addEventListener('change', scheduleOrientationSync);
+    } else if (typeof landscapeMql.addListener === 'function') {
+      landscapeMql.addListener(scheduleOrientationSync);
+    }
+  }
+  try {
+    if (
+      window.screen &&
+      window.screen.orientation &&
+      typeof window.screen.orientation.addEventListener === 'function'
+    ) {
+      window.screen.orientation.addEventListener('change', scheduleOrientationSync);
+    }
+  } catch {
+    // Ignore unsupported screen.orientation listeners
+  }
+  if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+    window.visualViewport.addEventListener('resize', handleViewportChange);
+  }
 
   // =========================================================================
   // MATCH LIFECYCLE (Start, Pause, Menu, Match Over)
@@ -687,11 +721,13 @@
   ui.updateStaminaAndLiveUI();
   ui.syncCustomizerUI();
 
+  let joinedViaInviteLink = false;
   try {
     const urlRoom = new URLSearchParams(window.location.search).get('room');
     if (urlRoom) {
       const cleanCode = network.normalizeRoomCode(urlRoom);
       if (cleanCode.length >= 3) {
+        joinedViaInviteLink = true;
         ui.openOnlineLobby();
         ui.prefillJoinCode(cleanCode);
         network.guestJoinRoom(cleanCode);
@@ -699,6 +735,9 @@
     }
   } catch {
     // ignore URL parsing errors
+  }
+  if (!joinedViaInviteLink && ui.maybeShowFirstTimeGuide) {
+    ui.maybeShowFirstTimeGuide();
   }
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

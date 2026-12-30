@@ -12,7 +12,7 @@
   <title>Solo Pickleball Pro — 2 Characters, Stamina &amp; QWERF</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="style.css?v=pro32" />
+  <link rel="stylesheet" href="style.css?v=pro37" />
 </head>
 <body>
   <div class="app-shell">
@@ -108,43 +108,24 @@
           </div>
         </div>
 
-        <!-- 360° Concentric 2-Circle Virtual Joystick + Quick Dash + Smart Toggles -->
+        <!-- 360° Concentric 2-Circle Virtual Joystick + Desktop Quick Dash -->
         <div class="dpad-zone">
           <div class="desktop-joystick-wrap" id="desktopJoystickWrap">
             <div class="desktop-joystick" id="desktopJoystick" role="application" aria-label="Joystick ảo 360 độ">
               <div class="desktop-joystick-knob" id="desktopJoystickKnob"></div>
             </div>
-            <button class="dpad-dash-btn desktop-dash-btn" id="dashBtn" type="button" title="Lướt nhanh cứu bóng (Shift / Nhấn đúp phím mũi tên)" aria-label="Lướt nhanh cứu bóng">
-              ⚡ LƯỚT NHANH (Shift)
+            <button class="dpad-dash-btn desktop-dash-btn" id="dashBtn" type="button" aria-label="Lướt nhanh cứu bóng">
+              ⚡ LƯỚT (Shift)
             </button>
           </div>
           <div class="joystick-anchor-slot" id="joystickAnchorSlot" aria-hidden="true"></div>
-          <div class="move-toggles-row">
-            <button id="autoChaseBtn" class="auto-chase-btn" type="button" aria-pressed="false" title="Tự động chạy đón bóng thông minh (Phím C)">
-              🧲 Tự đón (C): TẮT
-            </button>
-            <button id="moveGuideBtn" class="auto-chase-btn guide-toggle-btn active" type="button" aria-pressed="true" title="Bật/Tắt mũi tên chỉ dẫn di chuyển trên sân (Phím H)">
-              💡 Chỉ dẫn (H): BẬT
-            </button>
-          </div>
         </div>
 
-        <div class="aim-tip-card move-guide-card">
-          <div class="mg-row"><kbd>↑↓←→</kbd> / <strong>Joystick ảo 360°</strong>: Chạy mượt mọi hướng</div>
-          <div class="mg-row"><kbd>Shift</kbd> / <strong>⚡ LƯỚT</strong>: Bước lướt cứu bóng xa (-12⚡)</div>
-          <div class="mg-row"><kbd>←</kbd><kbd>→</kbd> / <strong>Joystick</strong> lúc đánh: <strong>Bẻ góc trái / phải</strong> <em>(W là Xoáy)</em></div>
-        </div>
-
-        <!-- Live Ball Height Sensor -->
-        <div class="height-card" aria-label="Cảm biến độ cao bóng">
+        <!-- Compact Live Ball Height Indicator (Desktop) -->
+        <div class="height-card" aria-label="Độ cao bóng">
           <div class="height-header">
             <span class="diff-label">ĐỘ CAO BÓNG</span>
             <span class="height-zone-badge" id="heightZoneBadge">TRUNG</span>
-          </div>
-          <div class="height-legend">
-            <div class="h-row h-high"><span class="h-swatch"></span><strong>Cao:</strong> Đập Smash (E) cực mạnh</div>
-            <div class="h-row h-mid"><span class="h-swatch"></span><strong>Trung:</strong> Drive / Xoáy (W) / Lob (R)</div>
-            <div class="h-row h-low"><span class="h-swatch"></span><strong>Thấp:</strong> Bỏ nhỏ (Q) / Cắt Slice (F)</div>
           </div>
         </div>
 
@@ -180,13 +161,13 @@
             <span id="powerMeterTag" class="pm-tag">LỰC</span>
           </div>
 
-          <!-- Start Overlay (Main Menu + Athlete Customizer) -->
+          <!-- Start Overlay (Main Menu + Guide + Athlete Customizer + Online Lobby) -->
           <div id="startOverlay" class="overlay visible" role="dialog" aria-modal="true" aria-labelledby="startTitle">
             <div class="overlay-card" id="startMainView">
-              <div class="badge">REAL-FEEL PICKLEBALL • 2 NHÂN VẬT + THỂ LỰC</div>
+              <div class="badge">SOLO PICKLEBALL PRO</div>
               <h2 id="startTitle">Solo Pickleball 1v1</h2>
               <p class="overlay-desc">
-                Điều khiển <strong>nhân vật thật</strong> đối đầu 1v1 với AI! Quản lý <strong>Thể lực chung</strong>, tập trung di chuyển và tung bộ skill <strong>Q W E R F</strong> với <strong>tự động nhắm điểm rơi thông minh</strong> khắc chế đối thủ.
+                Thi đấu <strong>1v1 vs AI</strong>, <strong>Online 2P</strong> hoặc <strong>Đánh Tường</strong> với cảm giác bóng chân thực.
               </p>
 
               <div class="mode-picker" role="group" aria-label="Chọn chế độ chơi">
@@ -201,33 +182,78 @@
                 </button>
               </div>
 
-              <div class="controls-grid">
-                <div class="control-item">
-                  <span class="key-pill">↑ ↓ ← →</span>
-                  <span>Chạy 8 hướng</span> •
-                  <span class="key-pill">Shift</span>
-                  <span>Lướt nhanh cứu bóng</span> •
-                  <span class="key-pill">C</span>
-                  <span>Tự đón bóng</span>
-                  <p>Trên điện thoại dùng <strong>Joystick tròn nổi nửa trái</strong> để chạy 360° — <strong>gạt nhanh hết biên về phía bóng xa</strong> (hoặc nhấn đúp hướng) để tự lướt cứu bóng! Nửa phải là cụm nút Đánh &amp; Skill hình vòng cung. Giữ <strong>←/→</strong> (hoặc nghiêng Joystick) lúc đánh để bẻ góc.</p>
-                </div>
-                <div class="control-item">
-                  <span class="key-pill">Space</span>
-                  <span class="key-pill">Q Dink</span>
-                  <span class="key-pill">W Xoáy</span>
-                  <span class="key-pill">E Smash</span>
-                  <span class="key-pill">R Lob</span>
-                  <span class="key-pill">F Slice</span>
-                  <p><strong>Đè giữ phím càng lâu lực skill càng mạnh!</strong> Theo dõi <strong>mũi tên chỉ dẫn trên sân</strong> (phím <strong>H</strong>) để vào đúng tầm đánh &amp; tránh lỗi Kitchen.</p>
-                </div>
+              <div class="menu-quick-toggles" role="group" aria-label="Tùy chọn hỗ trợ trước trận">
+                <button id="autoChaseBtn" class="auto-chase-btn" type="button" aria-pressed="false">
+                  🧲 Tự di chuyển: TẮT
+                </button>
+                <button id="moveGuideBtn" class="auto-chase-btn guide-toggle-btn active" type="button" aria-pressed="true">
+                  💡 Chỉ dẫn sân: BẬT
+                </button>
               </div>
 
               <div class="start-actions">
-                <button id="openCustomizerBtn" class="secondary-btn" type="button">
-                  👤 Tùy chỉnh VĐV (<span id="customizerBtnName">Bạn</span>)
-                </button>
+                <div class="start-sub-actions">
+                  <button id="openGuideBtn" class="secondary-btn" type="button">
+                    📖 Hướng dẫn
+                  </button>
+                  <button id="openCustomizerBtn" class="secondary-btn" type="button">
+                    👤 VĐV (<span id="customizerBtnName">Bạn</span>)
+                  </button>
+                </div>
                 <button id="startBtn" class="primary-btn" type="button">
-                  Bắt đầu trận đấu
+                  ▶ Bắt đầu trận đấu
+                </button>
+              </div>
+            </div>
+
+            <!-- How-To-Play Guide View (iOS frosted-glass minimal card) -->
+            <div class="overlay-card guide-card hidden" id="guideView" aria-label="Hướng dẫn chơi Solo Pickleball Pro">
+              <div class="badge">HƯỚNG DẪN CHƠI NHANH</div>
+              <h2>Làm chủ sân Pickleball</h2>
+
+              <div class="guide-section">
+                <div class="guide-sec-title">🕹️ 1. Di chuyển &amp; Trượt cứu bóng ẩn</div>
+                <ul class="guide-list">
+                  <li><strong>Joystick nổi nửa trái:</strong> Chạm &amp; kéo 360° để chạy mượt mọi hướng (PC dùng <kbd>↑↓←→</kbd>).</li>
+                  <li><strong>Trượt ẩn cứu bóng:</strong> Gạt nhanh Joystick <strong>hết biên về phía bóng xa</strong> hoặc <strong>gạt đúp 2 lần cùng hướng</strong> để lướt nhanh (PC: <kbd>Shift</kbd>).</li>
+                  <li><strong>Tự di chuyển:</strong> Hỗ trợ người mới tự chạy đón bóng; vẫn chạm Joystick để tự lái bất cứ lúc nào.</li>
+                </ul>
+                <div class="guide-auto-row">
+                  <span class="guide-auto-label">Hỗ trợ tự chạy đón bóng</span>
+                  <button id="guideAutoChaseBtn" class="auto-chase-btn guide-inline-toggle" type="button" aria-pressed="false">
+                    🧲 Tự di chuyển: TẮT
+                  </button>
+                </div>
+              </div>
+
+              <div class="guide-section">
+                <div class="guide-sec-title">⚡ 2. Bộ Skill &amp; Nạp lực Sweet Spot</div>
+                <div class="guide-skill-grid">
+                  <div class="guide-skill-item gs-drive"><strong>⚡ Đánh</strong><span>Ổn định, dễ căn lực (<kbd>Space</kbd>)</span></div>
+                  <div class="guide-skill-item gs-spin"><strong>🌀 Xoáy</strong><span>Bóng xoáy sâu, khó trả (<kbd>W</kbd>)</span></div>
+                  <div class="guide-skill-item gs-smash"><strong>🔥 Smash</strong><span>Dứt điểm mạnh bóng cao (<kbd>E</kbd>)</span></div>
+                  <div class="guide-skill-item gs-dink"><strong>🪶 Dink</strong><span>Bỏ nhỏ gần lưới, ít tốn sức (<kbd>Q</kbd>)</span></div>
+                  <div class="guide-skill-item gs-lob"><strong>🌈 Lob</strong><span>Câu bổng vượt đầu (<kbd>R</kbd>)</span></div>
+                  <div class="guide-skill-item gs-slice"><strong>🔪 Slice</strong><span>Cắt bóng bay thấp (<kbd>F</kbd>)</span></div>
+                </div>
+                <p class="guide-tip-line">💡 <strong>Đè giữ nút đánh</strong> để nạp lực vào vùng <strong>Sweet Spot (vàng)</strong> cho cú đánh đanh &amp; sâu; giữ quá lâu bóng dễ bay OUT.</p>
+              </div>
+
+              <div class="guide-section">
+                <div class="guide-sec-title">⚖️ 3. Mẹo chơi nhanh</div>
+                <ul class="guide-list">
+                  <li><strong>Luật 2 nảy:</strong> Khi giao và trả giao, chờ bóng <strong>nảy 1 lần</strong> rồi mới đánh.</li>
+                  <li><strong>Vùng Kitchen (NVZ):</strong> Không dẫm vùng sát lưới bắt vô-lê khi bóng chưa nảy.</li>
+                  <li>Có thể mở lại <strong>📖 Hướng dẫn</strong> bất cứ lúc nào từ <strong>🏠 Menu</strong>.</li>
+                </ul>
+              </div>
+
+              <div class="cust-footer">
+                <button id="closeGuideBtn" class="secondary-btn" type="button">
+                  ✓ Đóng / Đã hiểu
+                </button>
+                <button id="guideStartBtn" class="primary-btn" type="button">
+                  ▶ Vào chơi ngay
                 </button>
               </div>
             </div>
@@ -456,120 +482,105 @@
         </div>
       </div>
 
-      <!-- Right Panel: Q W E R F + Space Skills with Stamina Costs & Live Counter Hints -->
-      <aside class="side-panel skills-panel" aria-label="Bảng skill đánh bóng QWERF">
+      <!-- Right Panel: Clean Skill Controls -->
+      <aside class="side-panel skills-panel" aria-label="Cụm nút đánh và kỹ năng">
         <div class="panel-header">
           <span class="panel-dot dot-skill"></span>
-          <h2>SKILL (Q W E R F + SPACE)</h2>
+          <h2>KỸ NĂNG</h2>
         </div>
 
-        <div class="counter-banner" id="counterBanner">
-          Khắc chế gợi ý: <strong id="counterHintText">Đọc đường bóng...</strong>
-        </div>
-
-        <button class="mobile-dash-btn" id="mobileDashBtn" type="button" title="Lướt nhanh cứu bóng (-12⚡)" aria-label="Lướt nhanh cứu bóng">
+        <button class="mobile-dash-btn" id="mobileDashBtn" type="button" aria-label="Lướt cứu bóng">
           <span class="mobile-btn-face" aria-hidden="true">
             <span class="mb-icon">⚡</span>
             <span class="mb-label">LƯỚT</span>
           </span>
-          <span class="mobile-dash-desktop-text">⚡ LƯỚT CỨU BÓNG <span class="mobile-dash-cost">⚡12</span></span>
+          <span class="mobile-dash-desktop-text">⚡ LƯỚT <span class="mobile-dash-cost">⚡12</span></span>
         </button>
 
         <div class="skill-list">
-          <button class="skill-btn skill-drive" type="button" data-skill="drive" id="skillBtnDrive">
+          <button class="skill-btn skill-drive" type="button" data-skill="drive" id="skillBtnDrive" aria-label="Đánh thường">
             <span class="mobile-btn-face mobile-btn-face-primary" aria-hidden="true">
               <span class="mb-icon">⚡</span>
               <span class="mb-label">ĐÁNH</span>
-              <span class="mb-sub">Space</span>
             </span>
             <div class="skill-top">
-              <span class="skill-name">⚡ Đánh Thường</span>
+              <span class="skill-name">⚡ Đánh</span>
               <div class="skill-tags">
                 <span class="skill-cost">⚡8</span>
                 <span class="skill-key">Space</span>
               </div>
             </div>
-            <p class="skill-desc">Nhịp chuẩn • Giữ để nạp lực (+8⚡)</p>
           </button>
 
-          <button class="skill-btn skill-dink" type="button" data-skill="dink" id="skillBtnDink">
+          <button class="skill-btn skill-dink" type="button" data-skill="dink" id="skillBtnDink" aria-label="Bỏ nhỏ Dink">
             <span class="mobile-btn-face" aria-hidden="true">
               <span class="mb-icon">🪶</span>
               <span class="mb-label">DINK</span>
             </span>
             <div class="skill-top">
-              <span class="skill-name">🪶 Bỏ Nhỏ (Dink)</span>
+              <span class="skill-name">🪶 Dink</span>
               <div class="skill-tags">
                 <span class="skill-cost cost-low">⚡4</span>
                 <span class="skill-key">Q</span>
               </div>
             </div>
-            <p class="skill-desc">Khắc chế <strong>Smash/Drive</strong> • Siêu tiết kiệm sức</p>
           </button>
 
-          <button class="skill-btn skill-spin" type="button" data-skill="spin" id="skillBtnSpin">
+          <button class="skill-btn skill-spin" type="button" data-skill="spin" id="skillBtnSpin" aria-label="Bóng xoáy">
             <span class="mobile-btn-face" aria-hidden="true">
               <span class="mb-icon">🌀</span>
               <span class="mb-label">XOÁY</span>
             </span>
             <div class="skill-top">
-              <span class="skill-name">🌀 Bóng Xoáy</span>
+              <span class="skill-name">🌀 Xoáy</span>
               <div class="skill-tags">
                 <span class="skill-cost">⚡18</span>
                 <span class="skill-key">W</span>
               </div>
             </div>
-            <p class="skill-desc">Khắc chế <strong>Cắt Slice</strong> • Cong bẻ hướng AI</p>
           </button>
 
-          <button class="skill-btn skill-smash" type="button" data-skill="smash" id="skillBtnSmash">
+          <button class="skill-btn skill-smash" type="button" data-skill="smash" id="skillBtnSmash" aria-label="Đập Smash">
             <span class="mobile-btn-face" aria-hidden="true">
               <span class="mb-icon">🔥</span>
               <span class="mb-label">SMASH</span>
             </span>
             <div class="skill-top">
-              <span class="skill-name">🔥 Đập Smash</span>
+              <span class="skill-name">🔥 Smash</span>
               <div class="skill-tags">
                 <span class="skill-cost cost-high">⚡28</span>
                 <span class="skill-key">E</span>
               </div>
             </div>
-            <p class="skill-desc">Khắc chế <strong>Lob / Bóng cao</strong> • Tốn nhiều sức</p>
           </button>
 
-          <button class="skill-btn skill-lob" type="button" data-skill="lob" id="skillBtnLob">
+          <button class="skill-btn skill-lob" type="button" data-skill="lob" id="skillBtnLob" aria-label="Lob bổng">
             <span class="mobile-btn-face" aria-hidden="true">
               <span class="mb-icon">🌈</span>
               <span class="mb-label">LOB</span>
             </span>
             <div class="skill-top">
-              <span class="skill-name">🌈 Lob Bổng</span>
+              <span class="skill-name">🌈 Lob</span>
               <div class="skill-tags">
                 <span class="skill-cost">⚡18</span>
                 <span class="skill-key">R</span>
               </div>
             </div>
-            <p class="skill-desc">Khắc chế <strong>Dink ép lưới</strong> • Câu giờ hồi sức</p>
           </button>
 
-          <button class="skill-btn skill-slice" type="button" data-skill="slice" id="skillBtnSlice">
+          <button class="skill-btn skill-slice" type="button" data-skill="slice" id="skillBtnSlice" aria-label="Cắt Slice">
             <span class="mobile-btn-face" aria-hidden="true">
               <span class="mb-icon">🔪</span>
               <span class="mb-label">SLICE</span>
             </span>
             <div class="skill-top">
-              <span class="skill-name">🔪 Cắt Slice</span>
+              <span class="skill-name">🔪 Slice</span>
               <div class="skill-tags">
                 <span class="skill-cost">⚡14</span>
                 <span class="skill-key">F</span>
               </div>
             </div>
-            <p class="skill-desc">Khắc chế <strong>Bóng Xoáy</strong> • Bay thấp nảy ngắn</p>
           </button>
-        </div>
-
-        <div class="armed-indicator" id="armedIndicator">
-          <strong>⚡ Đè giữ phím skill</strong> để nạp lực mạnh hơn (kể cả lúc giao bóng) • <strong id="armedSkillLabel">Đánh Thường</strong>
         </div>
       </aside>
     </main>
@@ -580,49 +591,21 @@
     <div id="floatingJoystickKnob" class="floating-joystick-knob"></div>
   </div>
 
-  <!-- Mobile Portrait Rotate-to-Landscape Prompt Overlay -->
-  <div
-    id="rotateOverlay"
-    class="rotate-overlay"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Khuyến nghị xoay ngang màn hình"
-  >
-    <div class="rotate-card">
-      <div class="rotate-phone-stage" aria-hidden="true">
-        <svg class="rotate-phone-icon" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect x="20" y="9" width="24" height="44" rx="5.5" stroke="#f3f7fc" stroke-width="2.6" fill="rgba(255, 255, 255, 0.08)" />
-          <rect x="23.5" y="15" width="17" height="31" rx="2" fill="rgba(216, 248, 61, 0.16)" stroke="rgba(216, 248, 61, 0.55)" stroke-width="1.2" />
-          <circle cx="32" cy="49.5" r="1.6" fill="#d8f83d" />
-          <line x1="29" y1="12.2" x2="35" y2="12.2" stroke="rgba(243, 247, 252, 0.6)" stroke-width="1.5" stroke-linecap="round" />
-        </svg>
-        <svg class="rotate-arc-hint" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M13 30C13 19.5 21.5 11 32 11" stroke="#d8f83d" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="3 4" />
-          <path d="M10 26.5L13.2 31L17.2 27.3" stroke="#d8f83d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </div>
-      <p class="rotate-title">Vui lòng xoay ngang màn hình để chơi tốt nhất</p>
-      <button id="rotateDismissBtn" class="rotate-dismiss-btn" type="button">
-        Bỏ qua
-      </button>
-    </div>
-  </div>
-
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/constants.js?v=pro32"></script>
-  <script src="js/utils.js?v=pro32"></script>
-  <script src="js/state.js?v=pro32"></script>
-  <script src="js/rules.js?v=pro32"></script>
-  <script src="js/audio.js?v=pro32"></script>
-  <script src="js/court-cache.js?v=pro32"></script>
-  <script src="js/vfx.js?v=pro32"></script>
-  <script src="js/physics.js?v=pro32"></script>
-  <script src="js/shot-logic.js?v=pro32"></script>
-  <script src="js/ai.js?v=pro32"></script>
-  <script src="js/network.js?v=pro32"></script>
-  <script src="js/renderer-entities.js?v=pro32"></script>
-  <script src="js/renderer.js?v=pro32"></script>
-  <script src="js/ui.js?v=pro32"></script>
-  <script src="game.js?v=pro32"></script>
+  <script src="js/constants.js?v=pro37"></script>
+  <script src="js/utils.js?v=pro37"></script>
+  <script src="js/state.js?v=pro37"></script>
+  <script src="js/rules.js?v=pro37"></script>
+  <script src="js/audio.js?v=pro37"></script>
+  <script src="js/court-cache.js?v=pro37"></script>
+  <script src="js/vfx.js?v=pro37"></script>
+  <script src="js/physics.js?v=pro37"></script>
+  <script src="js/shot-logic.js?v=pro37"></script>
+  <script src="js/ai.js?v=pro37"></script>
+  <script src="js/network.js?v=pro37"></script>
+  <script src="js/renderer-entities.js?v=pro37"></script>
+  <script src="js/renderer.js?v=pro37"></script>
+  <script src="js/ui.js?v=pro37"></script>
+  <script src="game.js?v=pro37"></script>
 </body>
 </html>

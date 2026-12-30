@@ -27,7 +27,7 @@
       SKILLS,
     } = C;
 
-    const { savePlayerProfile, isMobileLandscape, isMobileViewport } = utils;
+    const { savePlayerProfile, isLandscapeOrientation, isMobileLandscape, isMobileViewport } = utils;
     const {
       isDuelLike,
       isOnlineHost,
@@ -94,8 +94,6 @@
     const joystickAnchorSlotEl = document.getElementById('joystickAnchorSlot');
     const floatingJoystickEl = document.getElementById('floatingJoystick');
     const floatingJoystickKnobEl = document.getElementById('floatingJoystickKnob');
-    const rotateOverlayEl = document.getElementById('rotateOverlay');
-    const rotateDismissBtn = document.getElementById('rotateDismissBtn');
     const difficultyBox = document.getElementById('difficultyBox');
     const diffButtons = Array.from(document.querySelectorAll('.diff-btn'));
     const heightZoneBadgeEl = document.getElementById('heightZoneBadge');
@@ -110,8 +108,13 @@
     const aiStaminaNumEl = document.getElementById('aiStaminaNum');
     const aiStaminaFillEl = document.getElementById('aiStaminaFill');
 
-    // Athlete Customizer & Online 2P Lobby UI
+    // Athlete Customizer, Guide & Online 2P Lobby UI
     const startMainView = document.getElementById('startMainView');
+    const guideView = document.getElementById('guideView');
+    const openGuideBtn = document.getElementById('openGuideBtn');
+    const closeGuideBtn = document.getElementById('closeGuideBtn');
+    const guideStartBtn = document.getElementById('guideStartBtn');
+    const guideAutoChaseBtn = document.getElementById('guideAutoChaseBtn');
     const customizerView = document.getElementById('customizerView');
     const onlineLobbyView = document.getElementById('onlineLobbyView');
     const createRoomBtn = document.getElementById('createRoomBtn');
@@ -260,6 +263,31 @@
       return { active: true, dx: nx * mag, dy: ny * mag, knobX, knobY, dist, maxDist };
     }
 
+    function syncOrientationUI() {
+      const landscape = isLandscapeOrientation();
+      const mobileLandscape = isMobileLandscape();
+      const rootEl = document.documentElement;
+      if (rootEl) {
+        rootEl.classList.toggle('is-landscape', landscape);
+        rootEl.classList.toggle('mobile-landscape', mobileLandscape);
+      }
+      positionFloatingJoystickIdle();
+    }
+
+    function tryLockPortraitOrientation() {
+      try {
+        if (
+          window.screen &&
+          window.screen.orientation &&
+          typeof window.screen.orientation.lock === 'function'
+        ) {
+          window.screen.orientation.lock('portrait').catch(() => {});
+        }
+      } catch {
+        // Safely ignore on iOS Safari or browsers without orientation lock support
+      }
+    }
+
     function positionFloatingJoystickIdle() {
       if (!floatingJoystickEl || !floatingJoystickKnobEl) return;
       const shouldShow =
@@ -391,7 +419,8 @@
     function isSubViewOpen() {
       const customizerOpen = Boolean(customizerView && !customizerView.classList.contains('hidden'));
       const lobbyOpen = Boolean(onlineLobbyView && !onlineLobbyView.classList.contains('hidden'));
-      return { customizerOpen, lobbyOpen, any: customizerOpen || lobbyOpen };
+      const guideOpen = Boolean(guideView && !guideView.classList.contains('hidden'));
+      return { customizerOpen, lobbyOpen, guideOpen, any: customizerOpen || lobbyOpen || guideOpen };
     }
 
     function isTypingInInput() {
@@ -542,25 +571,23 @@
 
       updatePingBadge();
 
+      const autoChaseLabel = state.autoChase
+        ? '🧲 Tự di chuyển: BẬT'
+        : '🧲 Tự di chuyển: TẮT';
       if (autoChaseBtn) {
-        autoChaseBtn.textContent = isMobile
-          ? state.autoChase
-            ? '🧲 Tự đón: BẬT'
-            : '🧲 Tự đón: TẮT'
-          : state.autoChase
-            ? '🧲 Tự đón (C): BẬT'
-            : '🧲 Tự đón (C): TẮT';
+        autoChaseBtn.textContent = autoChaseLabel;
         autoChaseBtn.classList.toggle('active', state.autoChase);
         autoChaseBtn.setAttribute('aria-pressed', String(state.autoChase));
       }
+      if (guideAutoChaseBtn) {
+        guideAutoChaseBtn.textContent = autoChaseLabel;
+        guideAutoChaseBtn.classList.toggle('active', state.autoChase);
+        guideAutoChaseBtn.setAttribute('aria-pressed', String(state.autoChase));
+      }
       if (moveGuideBtn) {
-        moveGuideBtn.textContent = isMobile
-          ? state.showMovementGuide
-            ? '💡 Chỉ dẫn: BẬT'
-            : '💡 Chỉ dẫn: TẮT'
-          : state.showMovementGuide
-            ? '💡 Chỉ dẫn (H): BẬT'
-            : '💡 Chỉ dẫn (H): TẮT';
+        moveGuideBtn.textContent = state.showMovementGuide
+          ? '💡 Chỉ dẫn sân: BẬT'
+          : '💡 Chỉ dẫn sân: TẮT';
         moveGuideBtn.classList.toggle('active', state.showMovementGuide);
         moveGuideBtn.setAttribute('aria-pressed', String(state.showMovementGuide));
       }
@@ -890,8 +917,47 @@
       if (hostInviteUrlEl) hostInviteUrlEl.textContent = '';
     }
 
+    const GUIDE_SEEN_KEY = 'solo_pickleball_guide_seen_v1';
+
+    function markGuideSeen() {
+      try {
+        localStorage.setItem(GUIDE_SEEN_KEY, '1');
+      } catch {
+        // ignore storage restrictions
+      }
+    }
+
+    function openGuide() {
+      if (!startOverlay || !guideView) return;
+      startOverlay.classList.add('visible');
+      if (startMainView) startMainView.classList.add('hidden');
+      if (customizerView) customizerView.classList.add('hidden');
+      if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
+      guideView.classList.remove('hidden');
+      updateHUD();
+    }
+
+    function closeGuide() {
+      markGuideSeen();
+      if (guideView) guideView.classList.add('hidden');
+      if (startMainView) startMainView.classList.remove('hidden');
+      if (startOverlay && state.mode === 'start') startOverlay.classList.add('visible');
+    }
+
+    function maybeShowFirstTimeGuide() {
+      try {
+        if (localStorage.getItem(GUIDE_SEEN_KEY) === '1') return;
+      } catch {
+        return;
+      }
+      if (state.mode === 'start') {
+        openGuide();
+      }
+    }
+
     function onMatchConnected(role) {
       if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
+      if (guideView) guideView.classList.add('hidden');
       if (role === 'guest') {
         startOverlay.classList.remove('visible');
         gameOverOverlay.classList.remove('visible');
@@ -914,6 +980,7 @@
       startOverlay.classList.add('visible');
       gameOverOverlay.classList.remove('visible');
       if (startMainView) startMainView.classList.add('hidden');
+      if (guideView) guideView.classList.add('hidden');
       if (customizerView) customizerView.classList.add('hidden');
       onlineLobbyView.classList.remove('hidden');
       updateHUD();
@@ -924,6 +991,7 @@
       state.gameType = 'duel';
       state.mode = 'start';
       if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
+      if (guideView) guideView.classList.add('hidden');
       if (startMainView) startMainView.classList.remove('hidden');
       startOverlay.classList.add('visible');
       updateHUD();
@@ -945,6 +1013,7 @@
     function openCustomizer() {
       if (!startMainView || !customizerView) return;
       startMainView.classList.add('hidden');
+      if (guideView) guideView.classList.add('hidden');
       if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
       customizerView.classList.remove('hidden');
       syncCustomizerUI();
@@ -972,13 +1041,17 @@
     function showMainMenuOverlays() {
       if (pauseOverlay) pauseOverlay.classList.remove('visible');
       if (gameOverOverlay) gameOverOverlay.classList.remove('visible');
+      if (guideView) guideView.classList.add('hidden');
       if (customizerView) customizerView.classList.add('hidden');
       if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
+      if (guideView) guideView.classList.add('hidden');
+      if (customizerView) customizerView.classList.add('hidden');
       if (startMainView) startMainView.classList.remove('hidden');
       if (startOverlay) startOverlay.classList.add('visible');
     }
 
     function hideMatchStartOverlays() {
+      if (guideView) guideView.classList.add('hidden');
       startOverlay.classList.remove('visible');
       if (pauseOverlay) pauseOverlay.classList.remove('visible');
       gameOverOverlay.classList.remove('visible');
@@ -1096,6 +1169,8 @@
         return;
       }
       if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
+      if (guideView) guideView.classList.add('hidden');
+      if (customizerView) customizerView.classList.add('hidden');
       if (startMainView) startMainView.classList.remove('hidden');
       updateHUD();
       if (state.mode !== 'start') {
@@ -1285,7 +1360,7 @@
             target &&
             target.closest &&
             target.closest(
-              'button, input, textarea, select, a, .hud, .overlay.visible, #rotateOverlay, .skills-panel, .move-toggles-row, #desktopJoystick'
+              'button, input, textarea, select, a, .hud, .overlay.visible, .skills-panel, .move-toggles-row, #desktopJoystick'
             )
           ) {
             return;
@@ -1468,14 +1543,14 @@
         mobileDashBtn.addEventListener('lostpointercapture', finishDashPress);
       }
 
-      if (autoChaseBtn) {
-        autoChaseBtn.addEventListener('click', () => {
-          sfx.ensureContext();
-          state.autoChase = !state.autoChase;
-          if (isOnlineGuest()) callbacks.sendGuestInput(true);
-          updateHUD();
-        });
-      }
+      const toggleAutoChase = () => {
+        sfx.ensureContext();
+        state.autoChase = !state.autoChase;
+        if (isOnlineGuest()) callbacks.sendGuestInput(true);
+        updateHUD();
+      };
+      if (autoChaseBtn) autoChaseBtn.addEventListener('click', toggleAutoChase);
+      if (guideAutoChaseBtn) guideAutoChaseBtn.addEventListener('click', toggleAutoChase);
       if (moveGuideBtn) {
         moveGuideBtn.addEventListener('click', () => {
           sfx.ensureContext();
@@ -1618,12 +1693,14 @@
             state.autoChase = !state.autoChase;
             if (isOnlineGuest()) callbacks.sendGuestInput(true);
             updateHUD();
+            const { localChar } = getPerspective();
             spawnPopup(
-              state.player.x,
-              state.player.y - 48,
-              state.autoChase ? '🧲 TỰ ĐÓN BÓNG: BẬT' : '🧲 TỰ ĐÓN BÓNG: TẮT',
+              localChar.x,
+              localChar.y - 48,
+              state.autoChase ? '🧲 TỰ DI CHUYỂN: BẬT' : '🧲 TỰ DI CHUYỂN: TẮT',
               '#7dd3fc',
-              0.92
+              0.92,
+              { localOnly: true }
             );
           } else if (code === 'KeyH') {
             state.showMovementGuide = !state.showMovementGuide;
@@ -1633,7 +1710,9 @@
               callbacks.togglePause();
             }
           } else if (code === 'Escape') {
-            if (sub.customizerOpen) {
+            if (sub.guideOpen) {
+              closeGuide();
+            } else if (sub.customizerOpen) {
               closeCustomizer();
             } else if (sub.lobbyOpen) {
               closeOnlineLobby();
@@ -1735,6 +1814,9 @@
       if (pauseMenuBtn) pauseMenuBtn.addEventListener('click', callbacks.returnToMenu);
 
       startBtn.addEventListener('click', () => {
+        if (isMobileViewport() && !isLandscapeOrientation()) {
+          tryLockPortraitOrientation();
+        }
         if (state.gameType === 'online') {
           openOnlineLobby();
         } else {
@@ -1829,12 +1911,32 @@
         });
       }
 
+      // Guide modal listeners
+      if (openGuideBtn) openGuideBtn.addEventListener('click', openGuide);
+      if (closeGuideBtn) closeGuideBtn.addEventListener('click', closeGuide);
+      if (guideStartBtn) {
+        guideStartBtn.addEventListener('click', () => {
+          closeGuide();
+          if (isMobileViewport() && !isLandscapeOrientation()) {
+            tryLockPortraitOrientation();
+          }
+          if (state.gameType === 'online') {
+            openOnlineLobby();
+          } else {
+            callbacks.startGame();
+          }
+        });
+      }
+
       // Athlete Customizer listeners
       const openCustomizerBtn = document.getElementById('openCustomizerBtn');
       if (openCustomizerBtn) openCustomizerBtn.addEventListener('click', openCustomizer);
       if (closeCustomizerBtn) closeCustomizerBtn.addEventListener('click', closeCustomizer);
       if (customizerStartBtn) {
         customizerStartBtn.addEventListener('click', () => {
+          if (isMobileViewport() && !isLandscapeOrientation()) {
+            tryLockPortraitOrientation();
+          }
           closeCustomizer();
           callbacks.startGame();
         });
@@ -1903,33 +2005,60 @@
         soundToggleBtn.setAttribute('aria-pressed', String(sfx.enabled));
       });
 
-      // Mobile Portrait Rotate-to-Landscape Prompt: temporary dismiss without affecting match state or joystick pointerId
-      if (rotateOverlayEl) {
-        const dismissRotateOverlay = (e) => {
-          if (e) {
-            e.stopPropagation();
-          }
-          rotateOverlayEl.classList.add('rotate-dismissed');
-          rotateOverlayEl.setAttribute('aria-hidden', 'true');
-        };
+      // Strict Mobile Anti-Zoom Guard (blocks iOS Safari pinch/double-tap zoom while preserving multi-touch pointerId!)
+      const preventGestureZoom = (e) => {
+        e.preventDefault();
+      };
+      document.addEventListener('gesturestart', preventGestureZoom, { passive: false });
+      document.addEventListener('gesturechange', preventGestureZoom, { passive: false });
+      document.addEventListener('gestureend', preventGestureZoom, { passive: false });
 
-        if (rotateDismissBtn) {
-          rotateDismissBtn.addEventListener('pointerdown', (e) => {
-            e.stopPropagation();
-          });
-          rotateDismissBtn.addEventListener('click', dismissRotateOverlay);
-        }
-
-        // Also allow tapping dark backdrop outside the card to dismiss temporarily
-        rotateOverlayEl.addEventListener('pointerdown', (e) => {
-          e.stopPropagation();
-        });
-        rotateOverlayEl.addEventListener('click', (e) => {
-          if (e.target === rotateOverlayEl) {
-            dismissRotateOverlay(e);
+      // Block 2+ finger touchmove pinch-zoom without cancelling Pointer Events on #floatingJoystick & right-side skills
+      document.addEventListener(
+        'touchmove',
+        (e) => {
+          if (e.touches && e.touches.length > 1) {
+            e.preventDefault();
           }
-        });
-      }
+        },
+        { passive: false }
+      );
+
+      // Block iOS Safari double-tap zoom on non-input gameplay areas without blocking single-tap button clicks
+      let lastGameplayTouchEndMs = 0;
+      document.addEventListener(
+        'touchend',
+        (e) => {
+          if (!e.touches || e.touches.length > 0) return;
+          const target = e.target;
+          if (
+            target &&
+            target.closest &&
+            target.closest('button, input, textarea, select, label, a, .overlay.visible')
+          ) {
+            lastGameplayTouchEndMs = 0;
+            return;
+          }
+          const nowMs = performance.now();
+          if (nowMs - lastGameplayTouchEndMs <= 320) {
+            e.preventDefault();
+          }
+          lastGameplayTouchEndMs = nowMs;
+        },
+        { passive: false }
+      );
+
+      document.addEventListener(
+        'dblclick',
+        (e) => {
+          if (!isTypingInInput()) {
+            e.preventDefault();
+          }
+        },
+        { passive: false }
+      );
+
+      syncOrientationUI();
     }
 
     return {
@@ -1945,6 +2074,8 @@
       clearAllMovementInputs,
       getDirectionBias,
       isSubViewOpen,
+      syncOrientationUI,
+      tryLockPortraitOrientation,
       updateHUD,
       updatePingBadge,
       updateStaminaAndLiveUI,
@@ -1955,6 +2086,9 @@
       onMatchConnected,
       onGuestOverlaysReset,
       prefillJoinCode,
+      openGuide,
+      closeGuide,
+      maybeShowFirstTimeGuide,
       openOnlineLobby,
       closeOnlineLobby,
       syncCustomizerUI,

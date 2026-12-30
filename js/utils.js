@@ -18,16 +18,36 @@
     };
   }
 
-  // Responsive mobile viewport helpers (1-to-1 parity with style.css @media queries)
+  // Responsive mobile viewport & orientation helpers (1-to-1 parity with style.css @media queries)
+  function isLandscapeOrientation() {
+    const w =
+      window.innerWidth ||
+      (document.documentElement && document.documentElement.clientWidth) ||
+      0;
+    const h =
+      window.innerHeight ||
+      (document.documentElement && document.documentElement.clientHeight) ||
+      0;
+    if (w > 0 && h > 0 && w > h) return true;
+    const mqlLand = Boolean(
+      window.matchMedia && window.matchMedia('(orientation: landscape)').matches
+    );
+    if (mqlLand && w >= h) return true;
+    const scrType =
+      window.screen && window.screen.orientation && window.screen.orientation.type;
+    if (typeof scrType === 'string' && scrType.startsWith('landscape') && w >= h) return true;
+    return false;
+  }
+
   function isMobileLandscape() {
+    if (!isLandscapeOrientation()) return false;
     const w = window.innerWidth;
     const h = window.innerHeight;
-    if (w <= h) return false;
     if (h <= 540 && w <= 1024) return true;
     const isCoarse = Boolean(
       window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches
     );
-    return isCoarse && h <= 620 && w <= 1180;
+    return isCoarse && h <= 640 && w <= 1280;
   }
 
   function isMobileViewport() {
@@ -48,6 +68,7 @@
   PB.utils = Object.assign(existingUtils, {
     randRange,
     getInvertedGuestVector,
+    isLandscapeOrientation,
     isMobileLandscape,
     isMobileViewport,
     triggerHaptic,

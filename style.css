@@ -28,29 +28,43 @@ body {
   color: var(--text-main);
   font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   overflow: hidden;
+  overscroll-behavior: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+  touch-action: none;
 }
 
 button {
-  touch-action: manipulation;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Zero-latency touch ergonomics on all primary game controls & canvas */
+/* Zero-latency touch ergonomics & strict anti-zoom across game container, canvas, joystick & skill buttons */
+.app-shell,
+.hud,
+.arena-layout,
+.stage-wrap,
+.canvas-frame,
+.move-panel,
+.dpad-zone,
 #gameCanvas,
 #desktopJoystick,
 .dpad-dash-btn,
 .mobile-dash-btn,
 .joystick-anchor-slot,
+#floatingJoystick,
+#floatingJoystickKnob,
 .floating-joystick,
 .skills-panel,
 .skill-list,
 .skill-btn {
   touch-action: none;
+  overscroll-behavior: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -823,6 +837,12 @@ button {
   padding: 20px 18px 16px;
   text-align: center;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+.overlay-card button {
+  touch-action: pan-y;
 }
 
 .badge {
@@ -918,6 +938,139 @@ button {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.start-sub-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.menu-quick-toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin-bottom: 11px;
+}
+
+/* Guide Popup Card (iOS minimal frosted-glass style) */
+.guide-card {
+  max-height: 92dvh;
+  overflow-y: auto;
+  text-align: left;
+  padding: 16px 15px 14px;
+  background: rgba(14, 26, 42, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.guide-card .badge {
+  display: table;
+  margin: 0 auto 6px;
+}
+
+.guide-card h2 {
+  text-align: center;
+  font-size: 1.18rem;
+  margin-bottom: 10px;
+}
+
+.guide-section {
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 13px;
+  padding: 9px 11px;
+  margin-bottom: 8px;
+}
+
+.guide-sec-title {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--accent-lime);
+  letter-spacing: 0.02em;
+  margin-bottom: 6px;
+}
+
+.guide-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: #dbe7f4;
+}
+
+.guide-list li strong {
+  color: #ffffff;
+}
+
+.guide-auto-row {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.guide-auto-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.guide-inline-toggle {
+  width: auto;
+  padding: 5px 10px;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.guide-skill-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+
+.guide-skill-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: rgba(9, 17, 28, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 0.69rem;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+.guide-skill-item strong {
+  font-size: 0.75rem;
+  color: #ffffff;
+}
+
+.guide-skill-item.gs-drive { border-color: rgba(216, 248, 61, 0.42); }
+.guide-skill-item.gs-spin { border-color: rgba(192, 132, 252, 0.45); }
+.guide-skill-item.gs-smash { border-color: rgba(251, 146, 60, 0.48); }
+.guide-skill-item.gs-dink { border-color: rgba(56, 189, 248, 0.42); }
+.guide-skill-item.gs-lob { border-color: rgba(52, 211, 153, 0.38); }
+.guide-skill-item.gs-slice { border-color: rgba(244, 114, 182, 0.38); }
+
+.guide-tip-line {
+  font-size: 0.71rem;
+  line-height: 1.38;
+  color: #fde68a;
+  background: rgba(250, 204, 21, 0.1);
+  border: 1px solid rgba(250, 204, 21, 0.28);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.guide-tip-line strong {
+  color: #fef08a;
 }
 
 .secondary-btn {
@@ -1336,18 +1489,18 @@ kbd {
   .app-shell {
     height: 100dvh;
     max-width: 100%;
-    padding-top: calc(5px + env(safe-area-inset-top, 0px));
-    padding-right: calc(7px + env(safe-area-inset-right, 0px));
-    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
-    padding-left: calc(7px + env(safe-area-inset-left, 0px));
-    gap: 5px;
+    padding-top: calc(3px + env(safe-area-inset-top, 0px));
+    padding-right: calc(4px + env(safe-area-inset-right, 0px));
+    padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+    padding-left: calc(4px + env(safe-area-inset-left, 0px));
+    gap: 3px;
   }
 
-  /* Compact single-row mobile HUD (disable costly backdrop-filter & heavy shadows on mobile GPU!) */
+  /* Ultra-compact single-row top HUD (flushed to top edge -> maximizes Portrait court area!) */
   .hud {
-    padding: 5px 7px;
-    border-radius: 12px;
-    gap: 5px;
+    padding: 3px 6px;
+    border-radius: 10px;
+    gap: 4px;
     flex-wrap: nowrap;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -1368,7 +1521,7 @@ kbd {
   }
 
   .hud-stats {
-    gap: 4px;
+    gap: 3px;
     flex: 1;
     min-width: 0;
   }
@@ -1376,8 +1529,8 @@ kbd {
   .stat-card {
     min-width: 0;
     flex: 1;
-    padding: 3px 5px;
-    border-radius: 8px;
+    padding: 2px 4px;
+    border-radius: 7px;
     overflow: hidden;
   }
 
@@ -1386,17 +1539,19 @@ kbd {
   }
 
   .stat-match {
-    flex: 1.25;
+    flex: 1.2;
   }
 
   .stat-label {
-    font-size: 0.52rem;
+    font-size: 0.47rem;
     letter-spacing: 0.04em;
+    line-height: 1.05;
     white-space: nowrap;
   }
 
   .stat-value {
-    font-size: 1rem;
+    font-size: 0.9rem;
+    line-height: 1.1;
     white-space: nowrap;
   }
 
@@ -1406,46 +1561,47 @@ kbd {
 
   .stat-bounces {
     flex: 0 0 auto;
-    min-width: 44px;
+    min-width: 36px;
   }
 
   .bounce-dots {
-    height: 18px;
-    gap: 5px;
+    height: 15px;
+    gap: 4px;
   }
 
   .bounce-dot {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
   }
 
   .hud-actions {
-    gap: 4px;
+    gap: 3px;
     flex-shrink: 0;
   }
 
   .icon-btn {
-    font-size: 0.66rem;
-    padding: 5px 6px;
-    border-radius: 8px;
+    font-size: 0.62rem;
+    padding: 4px 5.5px;
+    border-radius: 7px;
+    line-height: 1.1;
   }
 
-  /* Mobile Portrait Arena:
-     Row 1: Compact Dual Stamina Bar right above court
-     Row 2: Court Canvas (#gameCanvas, 640:860 exact aspect ratio — never covered by buttons!)
-     Row 3: Bottom Thumb Dock (Left: Floating Joystick anchor + toggles | Right: Ergonomic Thumb-Arc Pad) */
+  /* Mobile Portrait Arena (Portrait-First):
+     Row 1: Ultra-slim Dual Stamina Strip right below HUD
+     Row 2: Full-width Portrait Court Canvas (#gameCanvas, 640:860 exact ratio — zero button overlap on baseline!)
+     Row 3: Compact Bottom Thumb Dock (Left: Floating Joystick zone | Right: Frequency-ranked Right-Thumb Skill Arc) */
   .arena-layout {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 126px minmax(0, 1fr);
+    grid-template-columns: minmax(120px, 1fr) 204px;
     grid-template-rows: auto minmax(0, 1fr) auto;
-    gap: 5px 6px;
+    gap: 3px 4px;
     align-items: stretch;
     justify-items: stretch;
   }
 
-  /* Unwrap move-panel so stamina sits above court & D-pad sits bottom-left */
+  /* Unwrap move-panel so stamina sits above court & joystick zone sits bottom-left */
   .move-panel {
     display: contents;
   }
@@ -1463,37 +1619,38 @@ kbd {
     display: none !important;
   }
 
-  /* Row 1: Compact Stamina Strip right above court */
+  /* Row 1: Ultra-slim Stamina Strip right above court */
   .stamina-panel {
     grid-column: 1 / -1;
     grid-row: 1;
     flex-direction: row;
     align-items: center;
-    gap: 10px;
-    padding: 5px 9px;
-    border-radius: 10px;
+    gap: 8px;
+    padding: 3px 8px;
+    border-radius: 9px;
     background: var(--bg-panel);
     border: 1px solid var(--border-subtle);
   }
 
   .stamina-row {
     flex: 1;
-    gap: 3px;
+    gap: 2px;
   }
 
   .stamina-meta {
-    font-size: 0.66rem;
+    font-size: 0.58rem;
+    line-height: 1.05;
   }
 
   .stamina-track {
-    height: 7px;
+    height: 5px;
   }
 
   .stamina-status {
     display: none;
   }
 
-  /* Row 2: Court Canvas filling upper portion with EXACT 640x860 ratio via container queries! */
+  /* Row 2: Portrait Court Canvas — scales to max phone width while keeping exact 640x860 ratio & clear baseline! */
   .stage-wrap {
     grid-column: 1 / -1;
     grid-row: 2;
@@ -1512,7 +1669,7 @@ kbd {
     height: min(100cqh, calc(100cqw * 860 / 640));
     max-width: 100%;
     max-height: 100%;
-    border-radius: 12px;
+    border-radius: 10px;
     box-shadow: none;
   }
 
@@ -1524,16 +1681,17 @@ kbd {
     box-shadow: none;
   }
 
-  /* Row 3 Left: Floating Joystick Resting Anchor Zone + Smart Toggles */
+  /* Row 3 Left: Clean Transparent Floating Joystick Resting Zone (toggles moved to Menu/Guide!) */
   .dpad-zone {
     grid-column: 1;
     grid-row: 3;
-    background: var(--bg-panel);
-    border: 1px solid var(--border-subtle);
-    border-radius: 13px;
-    padding: 6px;
-    gap: 5px;
-    justify-content: space-between;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+    pointer-events: none;
   }
 
   .desktop-joystick-wrap {
@@ -1543,30 +1701,19 @@ kbd {
   .joystick-anchor-slot {
     display: flex;
     flex: 1;
-    min-height: 120px;
+    min-height: 132px;
     align-items: center;
     justify-content: center;
     pointer-events: none;
   }
 
-  .move-toggles-row {
-    grid-template-columns: 1fr 1fr;
-    gap: 4px;
-  }
-
-  .auto-chase-btn {
-    font-size: 0.58rem;
-    padding: 5px 3px;
-    border-radius: 8px;
-  }
-
-  /* Row 3 Right: Ergonomic Right-Thumb Arc Layout (iOS frosted-white minimal glass — zero blur!) */
+  /* Row 3 Right: Frequency-Ranked Right-Thumb Skill Arc (iOS minimal frosted-white glass) */
   .skills-panel {
     grid-column: 2;
     grid-row: 3;
     position: relative;
     z-index: 42;
-    height: 194px;
+    height: 168px;
     min-width: 204px;
     padding: 0;
     border: none;
@@ -1684,21 +1831,21 @@ kbd {
     transition: none;
   }
 
-  /* 1. Hero Right-Thumb Button — ĐÁNH THƯỜNG (80px at bottom-right natural thumb rest) */
+  /* 1. #1 Most Used — ĐÁNH THƯỜNG (78px hero circle right at natural right-thumb resting point) */
   .skills-panel .skill-btn.skill-drive {
-    width: 80px;
-    height: 80px;
+    width: 78px;
+    height: 78px;
     right: 6px;
-    bottom: 6px;
-    background: rgba(255, 255, 255, 0.24);
-    border: 2px solid rgba(255, 255, 255, 0.78);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48);
+    bottom: 8px;
+    background: rgba(255, 255, 255, 0.25);
+    border: 2px solid rgba(255, 255, 255, 0.82);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52);
     z-index: 4;
   }
 
   .skills-panel .skill-btn.skill-drive.armed {
-    background: rgba(255, 255, 255, 0.3);
-    border-color: rgba(255, 255, 255, 0.94);
+    background: rgba(255, 255, 255, 0.31);
+    border-color: rgba(255, 255, 255, 0.96);
   }
 
   .skills-panel .skill-btn.skill-drive.pressed,
@@ -1711,13 +1858,13 @@ kbd {
   /* Hide Slide/Dash button on mobile by default (smart gesture slide active; toggleable via .show-mobile-dash) */
   .skills-panel .mobile-dash-btn {
     display: none;
-    width: 46px;
-    height: 46px;
-    right: 150px;
-    bottom: 8px;
+    width: 42px;
+    height: 42px;
+    right: 158px;
+    bottom: 124px;
     background: rgba(255, 255, 255, 0.16);
     border-color: rgba(255, 255, 255, 0.48);
-    z-index: 3;
+    z-index: 2;
   }
 
   .skills-panel.show-mobile-dash .mobile-dash-btn {
@@ -1733,54 +1880,73 @@ kbd {
     opacity: 0.36;
   }
 
-  /* 2. Inner Ergonomic Arc (3 Core Skills around thumb): 🪶 DINK | 🌀 XOÁY | 🔥 SMASH */
-  .skills-panel .skill-btn.skill-dink {
-    width: 52px;
-    height: 52px;
-    right: 102px;
-    bottom: 12px;
-    border-color: rgba(125, 211, 252, 0.62);
-    z-index: 3;
-  }
-
+  /* 2. #2 Most Used — XOÁY (Topspin W): 56px right next to & slightly up-left of ĐÁNH for instant thumb roll */
   .skills-panel .skill-btn.skill-spin {
-    width: 52px;
-    height: 52px;
-    right: 82px;
-    bottom: 78px;
-    border-color: rgba(216, 180, 254, 0.62);
+    width: 56px;
+    height: 56px;
+    right: 92px;
+    bottom: 44px;
+    background: rgba(192, 132, 252, 0.15);
+    border-color: rgba(216, 180, 254, 0.72);
     z-index: 3;
   }
 
+  /* 3. Finishing Shot — SMASH (E): 56px directly above/up-left of ĐÁNH along natural upward thumb reach */
   .skills-panel .skill-btn.skill-smash {
-    width: 54px;
-    height: 54px;
-    right: 14px;
-    bottom: 102px;
-    background: rgba(255, 255, 255, 0.19);
-    border-color: rgba(253, 186, 116, 0.72);
+    width: 56px;
+    height: 56px;
+    right: 26px;
+    bottom: 98px;
+    background: rgba(251, 146, 60, 0.17);
+    border-color: rgba(253, 186, 116, 0.78);
     z-index: 3;
   }
 
-  /* 3. Outer Ergonomic Arc (2 Tactical Skills): 🔪 SLICE | 🌈 LOB */
+  /* 4. Less Frequent / Outer Arc (compact 44px so rapid rallies never mis-tap):
+        - DINK (Q): lower-outer left
+        - SLICE (F): mid-outer left
+        - LOB (R): top-outer arc */
+  .skills-panel .skill-btn.skill-dink {
+    width: 44px;
+    height: 44px;
+    right: 146px;
+    bottom: 6px;
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(125, 211, 252, 0.56);
+    z-index: 2;
+  }
+
   .skills-panel .skill-btn.skill-slice {
-    width: 46px;
-    height: 46px;
-    right: 148px;
-    bottom: 70px;
-    background: rgba(255, 255, 255, 0.13);
-    border-color: rgba(249, 168, 212, 0.56);
+    width: 44px;
+    height: 44px;
+    right: 156px;
+    bottom: 82px;
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(249, 168, 212, 0.54);
     z-index: 2;
   }
 
   .skills-panel .skill-btn.skill-lob {
-    width: 46px;
-    height: 46px;
-    right: 82px;
-    bottom: 144px;
-    background: rgba(255, 255, 255, 0.13);
-    border-color: rgba(110, 231, 183, 0.56);
+    width: 44px;
+    height: 44px;
+    right: 98px;
+    bottom: 118px;
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(110, 231, 183, 0.54);
     z-index: 2;
+  }
+
+  .skills-panel .skill-btn.skill-dink .mb-icon,
+  .skills-panel .skill-btn.skill-slice .mb-icon,
+  .skills-panel .skill-btn.skill-lob .mb-icon {
+    font-size: 0.84rem;
+  }
+
+  .skills-panel .skill-btn.skill-dink .mb-label,
+  .skills-panel .skill-btn.skill-slice .mb-label,
+  .skills-panel .skill-btn.skill-lob .mb-label {
+    font-size: 0.46rem;
+    color: rgba(255, 255, 255, 0.88);
   }
 
   /* Clear subtle ring cues for armed / counter / smash opportunity / low stamina (zero blur/shadow) */
@@ -1911,6 +2077,35 @@ kbd {
   .cust-split {
     grid-template-columns: 1fr;
     gap: 6px;
+  }
+
+  .guide-card {
+    padding: 12px 11px 10px;
+  }
+
+  .guide-card h2 {
+    font-size: 1.06rem;
+    margin-bottom: 7px;
+  }
+
+  .guide-section {
+    padding: 7px 9px;
+    margin-bottom: 6px;
+  }
+
+  .guide-list {
+    font-size: 0.7rem;
+    gap: 4px;
+  }
+
+  .guide-skill-grid {
+    gap: 5px;
+    margin-bottom: 6px;
+  }
+
+  .guide-skill-item {
+    padding: 5px 7px;
+    font-size: 0.65rem;
   }
 
   .online-card {
@@ -2104,9 +2299,38 @@ kbd {
   }
 
   .ping-badge {
-    padding: 3px 6px;
-    font-size: 0.62rem;
+    padding: 2px 5.5px;
+    font-size: 0.58rem;
+    gap: 3.5px;
   }
+
+  .ping-dot {
+    width: 5px;
+    height: 5px;
+  }
+}
+
+/* Short Portrait Phones (e.g. 375x667 iPhone SE) — tighter dock gives +24% larger court! */
+@media (max-width: 768px) and (max-height: 700px) and (orientation: portrait) {
+  .arena-layout {
+    grid-template-columns: minmax(112px, 1fr) 190px;
+  }
+
+  .joystick-anchor-slot {
+    min-height: 100px;
+  }
+
+  .skills-panel {
+    height: 152px;
+    min-width: 190px;
+  }
+
+  .skills-panel .skill-btn.skill-drive { width: 72px; height: 72px; right: 4px; bottom: 6px; }
+  .skills-panel .skill-btn.skill-spin { width: 52px; height: 52px; right: 84px; bottom: 38px; }
+  .skills-panel .skill-btn.skill-smash { width: 52px; height: 52px; right: 22px; bottom: 88px; }
+  .skills-panel .skill-btn.skill-dink { width: 42px; height: 42px; right: 136px; bottom: 4px; }
+  .skills-panel .skill-btn.skill-slice { width: 42px; height: 42px; right: 144px; bottom: 72px; }
+  .skills-panel .skill-btn.skill-lob { width: 42px; height: 42px; right: 88px; bottom: 106px; }
 }
 
 /* =========================================================================
@@ -2340,7 +2564,7 @@ kbd {
    Right Flank: Minimal Action Bar + Ergonomic Right-Thumb Skill Arc
    ========================================================================= */
 @media (orientation: landscape) and (max-height: 540px) and (max-width: 1024px),
-  (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 620px) and (max-width: 1180px) {
+  (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 640px) and (max-width: 1280px) {
   html,
   body {
     height: 100dvh;
@@ -2786,53 +3010,56 @@ kbd {
     opacity: 0.36;
   }
 
-  /* 2. Inner Ergonomic Arc (3 Core Skills): 🪶 DINK | 🌀 XOÁY (Topspin) | 🔥 SMASH */
-  .skills-panel .skill-btn.skill-dink {
-    width: 54px;
-    height: 54px;
-    right: 104px;
-    bottom: 14px;
-    border-color: rgba(125, 211, 252, 0.64);
-    z-index: 3;
-  }
-
+  /* 2. Inner Frequency-Ranked Arc (consistent muscle memory with Portrait!):
+        🌀 XOÁY (W) beside/up-left of ĐÁNH | 🔥 SMASH (E) directly above ĐÁNH */
   .skills-panel .skill-btn.skill-spin {
-    width: 54px;
-    height: 54px;
-    right: 84px;
-    bottom: 82px;
-    border-color: rgba(216, 180, 254, 0.64);
+    width: 56px;
+    height: 56px;
+    right: 96px;
+    bottom: 46px;
+    background: rgba(192, 132, 252, 0.15);
+    border-color: rgba(216, 180, 254, 0.72);
     z-index: 3;
   }
 
   .skills-panel .skill-btn.skill-smash {
     width: 56px;
     height: 56px;
-    right: 14px;
-    bottom: 106px;
-    background: rgba(255, 255, 255, 0.19);
-    border-color: rgba(253, 186, 116, 0.74);
+    right: 26px;
+    bottom: 102px;
+    background: rgba(251, 146, 60, 0.17);
+    border-color: rgba(253, 186, 116, 0.78);
     z-index: 3;
   }
 
-  /* 3. Outer Ergonomic Arc (2 Tactical Skills): 🔪 SLICE | 🌈 LOB */
+  /* 3. Outer Arc (less frequent): 🪶 DINK (lower-outer) | 🔪 SLICE | 🌈 LOB */
+  .skills-panel .skill-btn.skill-dink {
+    width: 44px;
+    height: 44px;
+    right: 150px;
+    bottom: 8px;
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(125, 211, 252, 0.56);
+    z-index: 2;
+  }
+
   .skills-panel .skill-btn.skill-slice {
-    width: 46px;
-    height: 46px;
-    right: 152px;
-    bottom: 72px;
-    background: rgba(255, 255, 255, 0.13);
-    border-color: rgba(249, 168, 212, 0.56);
+    width: 44px;
+    height: 44px;
+    right: 156px;
+    bottom: 84px;
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(249, 168, 212, 0.54);
     z-index: 2;
   }
 
   .skills-panel .skill-btn.skill-lob {
-    width: 46px;
-    height: 46px;
-    right: 84px;
-    bottom: 150px;
-    background: rgba(255, 255, 255, 0.13);
-    border-color: rgba(110, 231, 183, 0.56);
+    width: 44px;
+    height: 44px;
+    right: 98px;
+    bottom: 124px;
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(110, 231, 183, 0.54);
     z-index: 2;
   }
 
@@ -3004,6 +3231,25 @@ kbd {
     gap: 8px;
   }
 
+  .guide-card {
+    max-width: 600px;
+    padding: 10px 14px;
+  }
+
+  .guide-card h2 {
+    font-size: 1.05rem;
+    margin-bottom: 6px;
+  }
+
+  .guide-section {
+    padding: 7px 9px;
+    margin-bottom: 6px;
+  }
+
+  .guide-skill-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
   .online-card {
     max-width: 600px;
     padding: 10px 14px;
@@ -3100,132 +3346,11 @@ kbd {
     bottom: calc(6px + env(safe-area-inset-bottom, 0px));
   }
 
-  .skills-panel .skill-btn.skill-drive { width: 72px; height: 72px; right: 4px; bottom: 4px; }
-  .mobile-dash-btn { width: 42px; height: 42px; right: 136px; bottom: 6px; }
-  .skills-panel .skill-btn.skill-dink { width: 48px; height: 48px; right: 90px; bottom: 12px; }
-  .skills-panel .skill-btn.skill-spin { width: 48px; height: 48px; right: 72px; bottom: 72px; }
-  .skills-panel .skill-btn.skill-smash { width: 50px; height: 50px; right: 12px; bottom: 92px; }
-  .skills-panel .skill-btn.skill-slice { width: 42px; height: 42px; right: 132px; bottom: 64px; }
-  .skills-panel .skill-btn.skill-lob { width: 42px; height: 42px; right: 72px; bottom: 132px; }
-}
-
-/* =========================================================================
-   MOBILE PORTRAIT ROTATE-TO-LANDSCAPE PROMPT OVERLAY
-   Hidden by default on PC & Landscape. Visible ONLY on Mobile/Touch Portrait
-   until user rotates to Landscape or taps "Bỏ qua" / backdrop to dismiss.
-   ========================================================================= */
-.rotate-overlay {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 120;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(7, 14, 24, 0.78);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.rotate-card {
-  width: 100%;
-  max-width: 292px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  padding: 26px 22px 20px;
-  border-radius: 22px;
-  background: rgba(15, 28, 44, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48);
-  text-align: center;
-}
-
-.rotate-phone-stage {
-  position: relative;
-  width: 72px;
-  height: 72px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.rotate-phone-icon {
-  width: 60px;
-  height: 60px;
-  transform-origin: center center;
-  animation: rotatePhoneHint 2.6s cubic-bezier(0.45, 0.05, 0.25, 1) infinite;
-  will-change: transform;
-}
-
-.rotate-arc-hint {
-  position: absolute;
-  inset: 0;
-  width: 72px;
-  height: 72px;
-  opacity: 0.72;
-  pointer-events: none;
-}
-
-@keyframes rotatePhoneHint {
-  0%, 16% {
-    transform: rotate(0deg);
-  }
-  44%, 74% {
-    transform: rotate(-90deg);
-  }
-  92%, 100% {
-    transform: rotate(0deg);
-  }
-}
-
-.rotate-title {
-  font-size: 0.96rem;
-  font-weight: 700;
-  line-height: 1.45;
-  color: var(--text-main);
-  letter-spacing: 0.01em;
-}
-
-.rotate-dismiss-btn {
-  appearance: none;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(226, 237, 248, 0.86);
-  font-size: 0.76rem;
-  font-weight: 700;
-  padding: 7px 18px;
-  border-radius: 999px;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
-}
-
-.rotate-dismiss-btn:hover,
-.rotate-dismiss-btn:active {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.42);
-  color: #ffffff;
-}
-
-.rotate-dismiss-btn:active {
-  transform: scale(0.96);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rotate-phone-icon {
-    animation: none;
-    transform: rotate(-90deg);
-  }
-}
-
-@media (orientation: portrait) and (max-width: 768px),
-  (orientation: portrait) and (hover: none) and (pointer: coarse) {
-  .rotate-overlay:not(.rotate-dismissed) {
-    display: flex;
-  }
+  .skills-panel .skill-btn.skill-drive { width: 70px; height: 70px; right: 4px; bottom: 4px; }
+  .mobile-dash-btn { width: 40px; height: 40px; right: 136px; bottom: 116px; }
+  .skills-panel .skill-btn.skill-spin { width: 50px; height: 50px; right: 82px; bottom: 38px; }
+  .skills-panel .skill-btn.skill-smash { width: 50px; height: 50px; right: 20px; bottom: 86px; }
+  .skills-panel .skill-btn.skill-dink { width: 40px; height: 40px; right: 134px; bottom: 4px; }
+  .skills-panel .skill-btn.skill-slice { width: 40px; height: 40px; right: 138px; bottom: 72px; }
+  .skills-panel .skill-btn.skill-lob { width: 40px; height: 40px; right: 86px; bottom: 108px; }
 }
