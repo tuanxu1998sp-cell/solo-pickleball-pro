@@ -198,6 +198,32 @@
       }
 
       if (isDuelLike()) {
+        // Shared Match Point / Deuce tension callout (win-by-2 Pickleball rules)
+        const targetScore = state.winScore || WIN_SCORE;
+        const pS = state.playerScore;
+        const aS = state.aiScore;
+        const isDeuce = pS >= targetScore - 1 && aS >= targetScore - 1 && pS === aS;
+        const isMatchPoint =
+          !isDeuce && ((pS >= targetScore - 1 && pS > aS) || (aS >= targetScore - 1 && aS > pS));
+        if (isDeuce || isMatchPoint) {
+          const leaderName =
+            pS > aS
+              ? state.gameType === 'online'
+                ? callbacks.getHostDisplayName().toUpperCase()
+                : 'BẠN'
+              : callbacks.getGuestDisplayName().toUpperCase();
+          callbacks.spawnPopup(
+            CENTER_X,
+            NET_Y - 14,
+            isDeuce ? '⚡ DEUCE! HƠN 2 ĐIỂM ĐỂ THẮNG!' : `🔥 MATCH POINT — ${leaderName}!`,
+            isDeuce ? '#facc15' : '#fb923c',
+            1.12,
+            { bouncy: true }
+          );
+          if (sfx.playMatchPointSting) sfx.playMatchPointSting(isDeuce);
+          callbacks.queueNetSfx('matchPoint', [isDeuce]);
+        }
+
         if (state.server === 'player') {
           state.mode = 'serve_ready';
           // Host/Player faces UP: Even score -> Right court (+1), Odd score -> Left court (-1)
@@ -783,6 +809,25 @@
       }
     }
 
+    function cancelSideCharge(side) {
+      const isTop = side === 'ai';
+      if (isTop && !isOnlineHost()) return;
+      if (!isTop && isOnlineGuest()) {
+        const wasCharging = Boolean(state.ai.charging);
+        state.ai.charging = false;
+        state.ai.chargeAmount = 0;
+        state.ai.chargeKeyCode = null;
+        if (wasCharging && state.online.connected) {
+          callbacks.sendNetMessage({ t: 'action', act: 'cancel' });
+        }
+        return;
+      }
+      const char = isTop ? state.ai : state.player;
+      char.charging = false;
+      char.chargeAmount = 0;
+      char.chargeKeyCode = null;
+    }
+
     function requestSideSwing(side, skillOverride, chargePower = 0, worldBias = 0) {
       if (state.mode !== 'playing') return;
       const isTop = side === 'ai';
@@ -1323,11 +1368,14 @@
       ) {
         callbacks.spawnPopup(b.x, b.y + popYOff, `⚠️ QUÁ LỰC (${Math.round(chargeBoost * 100)}%)!`, '#ef4444', 1.06);
       } else {
+        const shotKmh = Math.round(
+          Math.min(108, Math.max(28, Math.hypot(b.vx, b.vy, b.vz * 0.35) * 0.072))
+        );
         if (isPowerSweet) {
           callbacks.spawnPopup(
             b.x,
             b.y + popYOff,
-            `★ SWEET SPOT ${Math.round(chargeBoost * 100)}%!`,
+            `★ SWEET SPOT • ${shotKmh} km/h!`,
             '#facc15',
             1.14
           );
@@ -1335,7 +1383,7 @@
           callbacks.spawnPopup(
             b.x,
             b.y + popYOff,
-            isHighCharge ? `🔥 MAX SMASH${pctTag}!!` : '🔥 SMASH!',
+            isHighCharge ? `🔥 MAX SMASH • ${shotKmh} km/h!!` : `🔥 SMASH • ${shotKmh} km/h!`,
             '#fb923c',
             isHighCharge ? 1.2 : 1.1
           );
@@ -1458,8 +1506,9 @@
 
       callbacks.updateHUD();
 
+      const targetScore = state.winScore || WIN_SCORE;
       const diff = Math.abs(state.playerScore - state.aiScore);
-      if ((state.playerScore >= WIN_SCORE || state.aiScore >= WIN_SCORE) && diff >= 2) {
+      if ((state.playerScore >= targetScore || state.aiScore >= targetScore) && diff >= 2) {
         const wonMatch = state.playerScore > state.aiScore;
         const winnerName = wonMatch ? hostName : guestName;
         state.online.lastMatchOver = {
@@ -1494,6 +1543,7 @@
       launchServeForSide,
       beginSideChargeOrSwing,
       releaseSideChargeOrSwing,
+      cancelSideCharge,
       requestSideSwing,
       executeSideSwing,
       trySwingHitForSide,

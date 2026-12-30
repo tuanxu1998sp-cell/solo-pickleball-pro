@@ -12,7 +12,7 @@
   <title>Solo Pickleball Pro — 2 Characters, Stamina &amp; QWERF</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="style.css?v=pro37" />
+  <link rel="stylesheet" href="style.css?v=pro43" />
 </head>
 <body>
   <div class="app-shell">
@@ -55,6 +55,16 @@
           <span class="ping-dot" aria-hidden="true"></span>
           <span id="onlinePingText">...ms</span>
         </span>
+        <div id="emoteWrap" class="emote-wrap hidden">
+          <button id="emoteToggleBtn" class="icon-btn emote-trigger-btn" type="button" title="Gửi cảm xúc nhanh">
+            💬
+          </button>
+          <div id="emoteMenu" class="emote-menu hidden" role="menu" aria-label="Cảm xúc nhanh Online">
+            <button class="emote-opt" type="button" data-emote="gg">👍 Hay!</button>
+            <button class="emote-opt" type="button" data-emote="fire">🔥 Đỉnh!</button>
+            <button class="emote-opt" type="button" data-emote="phew">😅 Hú hồn</button>
+          </div>
+        </div>
         <button id="modeToggleBtn" class="icon-btn btn-accent" type="button" title="Chuyển chế độ chơi">
           ⚔️ 1v1 vs AI
         </button>
@@ -182,6 +192,24 @@
                 </button>
               </div>
 
+              <div class="menu-difficulty-box" id="menuDifficultyBox">
+                <span class="menu-diff-label">Độ khó AI</span>
+                <div class="diff-pills" role="group" aria-label="Chọn độ khó đối thủ AI">
+                  <button class="diff-btn" type="button" data-diff="easy">Dễ</button>
+                  <button class="diff-btn active" type="button" data-diff="medium">Vừa</button>
+                  <button class="diff-btn" type="button" data-diff="hard">Khó</button>
+                </div>
+              </div>
+
+              <div class="menu-difficulty-box" id="menuWinScoreBox">
+                <span class="menu-diff-label">Điểm thắng</span>
+                <div class="diff-pills" role="group" aria-label="Chọn mốc điểm thắng trận">
+                  <button class="diff-btn winscore-btn" type="button" data-score="7">7đ</button>
+                  <button class="diff-btn winscore-btn active" type="button" data-score="11">11đ</button>
+                  <button class="diff-btn winscore-btn" type="button" data-score="15">15đ</button>
+                </div>
+              </div>
+
               <div class="menu-quick-toggles" role="group" aria-label="Tùy chọn hỗ trợ trước trận">
                 <button id="autoChaseBtn" class="auto-chase-btn" type="button" aria-pressed="false">
                   🧲 Tự di chuyển: TẮT
@@ -222,6 +250,14 @@
                   <span class="guide-auto-label">Hỗ trợ tự chạy đón bóng</span>
                   <button id="guideAutoChaseBtn" class="auto-chase-btn guide-inline-toggle" type="button" aria-pressed="false">
                     🧲 Tự di chuyển: TẮT
+                  </button>
+                </div>
+                <div class="guide-prefs-row" role="group" aria-label="Tùy chọn cảm giác chơi">
+                  <button id="hapticToggleBtn" class="auto-chase-btn active" type="button" aria-pressed="true">
+                    📳 Rung: BẬT
+                  </button>
+                  <button id="gestureDashToggleBtn" class="auto-chase-btn active" type="button" aria-pressed="true">
+                    ⚡ Trượt ẩn: BẬT
                   </button>
                 </div>
               </div>
@@ -280,6 +316,15 @@
                   <span class="name-hint">Tự động lưu trên máy của bạn</span>
                 </div>
               </div>
+
+              <div class="career-strip" id="careerStatsStrip" aria-label="Thành tích sự nghiệp 1v1">
+                <div class="career-item"><span>🏆 Thắng</span><strong id="careerWins">0/0</strong></div>
+                <div class="career-item"><span>📊 Tỉ lệ</span><strong id="careerRate">0%</strong></div>
+                <div class="career-item"><span>🔥 Chuỗi max</span><strong id="careerBestStreak">0</strong></div>
+              </div>
+              <button id="resetCareerBtn" class="career-reset-btn hidden" type="button">
+                ↺ Đặt lại thành tích
+              </button>
 
               <div class="cust-section">
                 <span class="cust-label">MÀU ÁO THI ĐẤU</span>
@@ -388,6 +433,9 @@
               <div class="online-status" id="onlineStatusBox">
                 Tạo phòng gửi mã/link cho bạn bè, hoặc nhập mã phòng để vào đấu ngay!
               </div>
+              <button id="reconnectRoomBtn" class="primary-btn reconnect-room-btn hidden" type="button">
+                🔄 Vào lại phòng cũ
+              </button>
 
               <p class="mirror-note">
                 🔄 <strong>Guest</strong> tự động <strong>lật góc nhìn đối xứng 180°</strong> (luôn thấy mình ở nửa dưới sân &amp; đánh lên trên) và tự đảo chiều phím di chuyển.
@@ -467,6 +515,8 @@
               </div>
 
               <p id="newRecordBanner" class="record-banner hidden">🏆 KỶ LỤC RALLY MỚI!</p>
+              <p id="streakBanner" class="record-banner streak-banner hidden"></p>
+              <p id="rematchNotice" class="rematch-notice hidden"></p>
 
               <div class="gameover-actions">
                 <button id="playAgainBtn" class="primary-btn" type="button">
@@ -592,20 +642,20 @@
   </div>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/constants.js?v=pro37"></script>
-  <script src="js/utils.js?v=pro37"></script>
-  <script src="js/state.js?v=pro37"></script>
-  <script src="js/rules.js?v=pro37"></script>
-  <script src="js/audio.js?v=pro37"></script>
-  <script src="js/court-cache.js?v=pro37"></script>
-  <script src="js/vfx.js?v=pro37"></script>
-  <script src="js/physics.js?v=pro37"></script>
-  <script src="js/shot-logic.js?v=pro37"></script>
-  <script src="js/ai.js?v=pro37"></script>
-  <script src="js/network.js?v=pro37"></script>
-  <script src="js/renderer-entities.js?v=pro37"></script>
-  <script src="js/renderer.js?v=pro37"></script>
-  <script src="js/ui.js?v=pro37"></script>
-  <script src="game.js?v=pro37"></script>
+  <script src="js/constants.js?v=pro43"></script>
+  <script src="js/utils.js?v=pro43"></script>
+  <script src="js/state.js?v=pro43"></script>
+  <script src="js/rules.js?v=pro43"></script>
+  <script src="js/audio.js?v=pro43"></script>
+  <script src="js/court-cache.js?v=pro43"></script>
+  <script src="js/vfx.js?v=pro43"></script>
+  <script src="js/physics.js?v=pro43"></script>
+  <script src="js/shot-logic.js?v=pro43"></script>
+  <script src="js/ai.js?v=pro43"></script>
+  <script src="js/network.js?v=pro43"></script>
+  <script src="js/renderer-entities.js?v=pro43"></script>
+  <script src="js/renderer.js?v=pro43"></script>
+  <script src="js/ui.js?v=pro43"></script>
+  <script src="game.js?v=pro43"></script>
 </body>
 </html>

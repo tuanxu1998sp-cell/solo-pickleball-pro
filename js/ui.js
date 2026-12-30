@@ -27,7 +27,7 @@
       SKILLS,
     } = C;
 
-    const { savePlayerProfile, isLandscapeOrientation, isMobileLandscape, isMobileViewport } = utils;
+    const { savePlayerProfile, isMobileViewport } = utils;
     const {
       isDuelLike,
       isOnlineHost,
@@ -56,6 +56,7 @@
     const matchScoreCard = document.getElementById('matchScoreCard');
     const matchScoreLabelEl = document.getElementById('matchScoreLabel');
     const rallyLabelEl = document.getElementById('rallyLabel');
+    const statRallyCard = document.querySelector('.stat-rally');
     const bouncesLabelEl = document.getElementById('bouncesLabel');
     const playerScoreValueEl = document.getElementById('playerScoreValue');
     const aiScoreValueEl = document.getElementById('aiScoreValue');
@@ -68,6 +69,11 @@
     const pauseBtn = document.getElementById('pauseBtn');
     const onlinePingBadge = document.getElementById('onlinePingBadge');
     const onlinePingTextEl = document.getElementById('onlinePingText');
+    const emoteWrapEl = document.getElementById('emoteWrap');
+    const emoteToggleBtn = document.getElementById('emoteToggleBtn');
+    const emoteMenuEl = document.getElementById('emoteMenu');
+    const emoteButtons = Array.from(document.querySelectorAll('.emote-opt[data-emote]'));
+    const reconnectRoomBtn = document.getElementById('reconnectRoomBtn');
     const startOverlay = document.getElementById('startOverlay');
     const pauseOverlay = document.getElementById('pauseOverlay');
     const resumeBtn = document.getElementById('resumeBtn');
@@ -95,7 +101,10 @@
     const floatingJoystickEl = document.getElementById('floatingJoystick');
     const floatingJoystickKnobEl = document.getElementById('floatingJoystickKnob');
     const difficultyBox = document.getElementById('difficultyBox');
-    const diffButtons = Array.from(document.querySelectorAll('.diff-btn'));
+    const menuDifficultyBox = document.getElementById('menuDifficultyBox');
+    const diffButtons = Array.from(document.querySelectorAll('.diff-btn[data-diff]'));
+    const menuWinScoreBox = document.getElementById('menuWinScoreBox');
+    const winScoreButtons = Array.from(document.querySelectorAll('.winscore-btn[data-score]'));
     const heightZoneBadgeEl = document.getElementById('heightZoneBadge');
 
     // Stamina UI
@@ -115,6 +124,12 @@
     const closeGuideBtn = document.getElementById('closeGuideBtn');
     const guideStartBtn = document.getElementById('guideStartBtn');
     const guideAutoChaseBtn = document.getElementById('guideAutoChaseBtn');
+    const hapticToggleBtn = document.getElementById('hapticToggleBtn');
+    const gestureDashToggleBtn = document.getElementById('gestureDashToggleBtn');
+    const careerWinsEl = document.getElementById('careerWins');
+    const careerRateEl = document.getElementById('careerRate');
+    const careerBestStreakEl = document.getElementById('careerBestStreak');
+    const resetCareerBtn = document.getElementById('resetCareerBtn');
     const customizerView = document.getElementById('customizerView');
     const onlineLobbyView = document.getElementById('onlineLobbyView');
     const createRoomBtn = document.getElementById('createRoomBtn');
@@ -140,8 +155,6 @@
     const skinBtns = Array.from(document.querySelectorAll('#skinSwatches .swatch-btn'));
     const paddleBtns = Array.from(document.querySelectorAll('#paddleSwatches .swatch-btn'));
 
-    const counterHintTextEl = document.getElementById('counterHintText');
-    const armedSkillLabelEl = document.getElementById('armedSkillLabel');
     const powerMeterEl = document.getElementById('powerMeter');
     const powerMeterCoverEl = document.getElementById('powerMeterCover');
     const powerMeterNeedleRailEl = document.getElementById('powerMeterNeedleRail');
@@ -154,6 +167,8 @@
     const finalRallyEl = document.getElementById('finalRally');
     const finalHighScoreEl = document.getElementById('finalHighScore');
     const newRecordBanner = document.getElementById('newRecordBanner');
+    const streakBannerEl = document.getElementById('streakBanner');
+    const rematchNoticeEl = document.getElementById('rematchNotice');
     const statCountersEl = document.getElementById('statCounters');
     const statSmashesEl = document.getElementById('statSmashes');
     const statFaultsEl = document.getElementById('statFaults');
@@ -184,13 +199,13 @@
       aiStam: -1,
       aiTier: '',
       zone: '',
-      recText: '',
       dashDashing: null,
       dashCooldown: null,
       skills: Object.create(null),
       ctrlMoveSig: '',
       ctrlArmedSkill: '',
       ctrlDifficulty: '',
+      ctrlWinScore: 0,
       pmVisible: null,
       pmActive: null,
       pmPct: -1,
@@ -264,13 +279,6 @@
     }
 
     function syncOrientationUI() {
-      const landscape = isLandscapeOrientation();
-      const mobileLandscape = isMobileLandscape();
-      const rootEl = document.documentElement;
-      if (rootEl) {
-        rootEl.classList.toggle('is-landscape', landscape);
-        rootEl.classList.toggle('mobile-landscape', mobileLandscape);
-      }
       positionFloatingJoystickIdle();
     }
 
@@ -304,10 +312,8 @@
       floatingJoystickEl.classList.remove('js-hidden');
       if (joystickPointerId !== null) return;
 
-      let ax = isMobileLandscape() ? 96 : 74;
-      let ay = isMobileLandscape()
-        ? Math.round(window.innerHeight * 0.62)
-        : Math.max(80, window.innerHeight - 98);
+      let ax = 74;
+      let ay = Math.max(80, window.innerHeight - 98);
       if (joystickAnchorSlotEl) {
         const rect = joystickAnchorSlotEl.getBoundingClientRect();
         if (rect.width > 10 && rect.height > 10) {
@@ -340,12 +346,12 @@
       return 'AI';
     }
 
-    // Shared movement input state helper (Arrow keys + D-Pad + 360° analog; KeyA/S/D removed to prevent KeyW skill conflict)
+    // Shared movement input state helper (Arrow keys + 360° analog; KeyA/S/D removed to prevent KeyW skill conflict)
     function getMoveState(analogThreshold = 0.28) {
-      const leftDigital = Boolean(state.virtualMove.left || state.keys['ArrowLeft']);
-      const rightDigital = Boolean(state.virtualMove.right || state.keys['ArrowRight']);
-      const upDigital = Boolean(state.virtualMove.up || state.keys['ArrowUp']);
-      const downDigital = Boolean(state.virtualMove.down || state.keys['ArrowDown']);
+      const leftDigital = Boolean(state.keys['ArrowLeft']);
+      const rightDigital = Boolean(state.keys['ArrowRight']);
+      const upDigital = Boolean(state.keys['ArrowUp']);
+      const downDigital = Boolean(state.keys['ArrowDown']);
       const a = state.analogMove;
       return {
         leftDigital,
@@ -393,10 +399,10 @@
       joyWasInNeutral = true;
       joyPeakMag = 0;
       clearAllSkillPointers(false);
-      state.virtualMove.up = false;
-      state.virtualMove.down = false;
-      state.virtualMove.left = false;
-      state.virtualMove.right = false;
+      if (callbacks.cancelCharge) {
+        const { localChar } = getPerspective();
+        if (localChar && localChar.charging) callbacks.cancelCharge();
+      }
       state.analogMove.active = false;
       state.analogMove.holding = false;
       state.analogMove.dx = 0;
@@ -431,6 +437,42 @@
     // =========================================================================
     // HUD, STAMINA & SKILL RISK UI SYNC
     // =========================================================================
+    const QUICK_EMOTES = {
+      gg: { text: '👍 Hay quá!', color: '#7dd3fc' },
+      fire: { text: '🔥 Đỉnh thật!', color: '#fb923c' },
+      phew: { text: '😅 Hú hồn!', color: '#fde047' },
+    };
+    let lastEmoteSentMs = 0;
+
+    function showEmotePopup(id, fromPeer = false) {
+      const em = QUICK_EMOTES[id];
+      if (!em) return;
+      const { localChar, oppChar } = getPerspective();
+      const speakerChar = fromPeer ? oppChar : localChar;
+      if (!speakerChar) return;
+      const speakerRole = speakerChar === state.ai ? 'ai' : 'player';
+      spawnPopup(speakerChar.x, speakerChar.y - 54, em.text, em.color, 1.08, {
+        bouncy: true,
+        localOnly: true,
+        speaker: speakerRole,
+      });
+      if (fromPeer && sfx.playTargetHit) sfx.playTargetHit();
+    }
+
+    function onGuestDisconnected(code) {
+      if (!code) return;
+      if (joinRoomInput) joinRoomInput.value = code;
+      if (reconnectRoomBtn) {
+        reconnectRoomBtn.dataset.room = code;
+        reconnectRoomBtn.textContent = `🔄 Vào lại phòng ${code}`;
+        reconnectRoomBtn.classList.remove('hidden');
+      }
+    }
+
+    function hideReconnectButton() {
+      if (reconnectRoomBtn) reconnectRoomBtn.classList.add('hidden');
+    }
+
     function updatePingBadge() {
       if (!onlinePingBadge) return;
       const net = state.online;
@@ -490,21 +532,35 @@
           : `Độ trễ mạng Online (${qualityLabel})`;
     }
 
+    function syncToggleBtn(btn, isOn, onText, offText) {
+      if (!btn) return;
+      btn.textContent = isOn ? onText : offText;
+      btn.classList.toggle('active', Boolean(isOn));
+      btn.setAttribute('aria-pressed', String(Boolean(isOn)));
+    }
+
+    const startSubViews = [startMainView, guideView, customizerView, onlineLobbyView];
+    function showStartView(activeView) {
+      for (let i = 0; i < startSubViews.length; i++) {
+        const el = startSubViews[i];
+        if (el) el.classList.toggle('hidden', el !== activeView);
+      }
+    }
+
     function updateHUD() {
       const isDuel = isDuelLike();
       const isOnline = state.gameType === 'online';
       const mirrored = isMirroredView();
       const isMobile = isMobileViewport();
+      const targetScore = state.winScore || C.WIN_SCORE || 11;
 
       if (isOnline) {
         const roleTag = state.online.role === 'guest' ? 'KHÁCH • MIRROR 180°' : 'CHỦ PHÒNG';
         const roomTag = state.online.roomCode ? ` #${state.online.roomCode}` : '';
-        modeSubtitleEl.textContent = `Online 2P (${roleTag}${roomTag}) • ${state.proRules ? 'Luật Chuẩn' : 'Tự Do'}`;
+        modeSubtitleEl.textContent = `Online 2P (${roleTag}${roomTag}) • ${targetScore}đ • ${state.proRules ? 'Luật Chuẩn' : 'Tự Do'}`;
       } else {
         modeSubtitleEl.textContent = isDuel
-          ? state.proRules
-            ? '1v1 Đối Kháng • Luật Chuẩn'
-            : '1v1 Đối Kháng • Tự Do'
+          ? `1v1 Đối Kháng • ${targetScore}đ • ${state.proRules ? 'Luật Chuẩn' : 'Tự Do'}`
           : 'Chế độ Đánh Tường (Wall Drill)';
       }
 
@@ -571,29 +627,26 @@
 
       updatePingBadge();
 
-      const autoChaseLabel = state.autoChase
-        ? '🧲 Tự di chuyển: BẬT'
-        : '🧲 Tự di chuyển: TẮT';
-      if (autoChaseBtn) {
-        autoChaseBtn.textContent = autoChaseLabel;
-        autoChaseBtn.classList.toggle('active', state.autoChase);
-        autoChaseBtn.setAttribute('aria-pressed', String(state.autoChase));
+      if (emoteWrapEl) {
+        const showEmote = state.gameType === 'online' && state.online.connected && state.mode !== 'start';
+        emoteWrapEl.classList.toggle('hidden', !showEmote);
+        if (!showEmote && emoteMenuEl) emoteMenuEl.classList.add('hidden');
       }
-      if (guideAutoChaseBtn) {
-        guideAutoChaseBtn.textContent = autoChaseLabel;
-        guideAutoChaseBtn.classList.toggle('active', state.autoChase);
-        guideAutoChaseBtn.setAttribute('aria-pressed', String(state.autoChase));
-      }
-      if (moveGuideBtn) {
-        moveGuideBtn.textContent = state.showMovementGuide
-          ? '💡 Chỉ dẫn sân: BẬT'
-          : '💡 Chỉ dẫn sân: TẮT';
-        moveGuideBtn.classList.toggle('active', state.showMovementGuide);
-        moveGuideBtn.setAttribute('aria-pressed', String(state.showMovementGuide));
+
+      syncToggleBtn(autoChaseBtn, state.autoChase, '🧲 Tự di chuyển: BẬT', '🧲 Tự di chuyển: TẮT');
+      syncToggleBtn(guideAutoChaseBtn, state.autoChase, '🧲 Tự di chuyển: BẬT', '🧲 Tự di chuyển: TẮT');
+      syncToggleBtn(moveGuideBtn, state.showMovementGuide, '💡 Chỉ dẫn sân: BẬT', '💡 Chỉ dẫn sân: TẮT');
+      syncToggleBtn(hapticToggleBtn, state.hapticEnabled, '📳 Rung: BẬT', '📳 Rung: TẮT');
+      syncToggleBtn(gestureDashToggleBtn, state.autoGestureDash, '⚡ Trượt ẩn: BẬT', '⚡ Trượt ẩn: TẮT');
+      if (soundToggleBtn) {
+        soundToggleBtn.textContent = sfx.enabled ? '🔊' : '🔇';
+        soundToggleBtn.setAttribute('aria-pressed', String(Boolean(sfx.enabled)));
       }
 
       matchScoreCard.classList.toggle('hidden', !isDuel);
       difficultyBox.classList.toggle('hidden', state.gameType !== 'duel');
+      if (menuDifficultyBox) menuDifficultyBox.classList.toggle('hidden', state.gameType !== 'duel');
+      if (menuWinScoreBox) menuWinScoreBox.classList.toggle('hidden', !isDuel);
       if (aiStaminaRowEl) aiStaminaRowEl.classList.toggle('hidden', !isDuel);
 
       pickDuelBtn.classList.toggle('active', state.gameType === 'duel');
@@ -604,6 +657,7 @@
       playerScoreValueEl.textContent = String(mirrored ? state.aiScore : state.playerScore);
       aiScoreValueEl.textContent = String(mirrored ? state.playerScore : state.aiScore);
       rallyValueEl.textContent = String(state.rally);
+      if (statRallyCard) statRallyCard.classList.toggle('rally-hot', state.rally >= 8);
       highScoreValueEl.textContent = String(state.highScore);
 
       const b = state.ball.bounces;
@@ -689,11 +743,6 @@
 
       const rec = getRecommendedCounterForPlayer();
       state.recommendedCounter = rec;
-      const recText = rec ? rec.text : 'Chờ giao bóng...';
-      if (recText !== uiCache.recText) {
-        uiCache.recText = recText;
-        if (counterHintTextEl) counterHintTextEl.textContent = recText;
-      }
 
       const ballViewY = viewY(b.y);
       const smashOpp =
@@ -817,17 +866,20 @@
           const btn = skillButtons[id];
           if (btn) btn.classList.toggle('armed', state.armedSkill === id);
         }
-        if (armedSkillLabelEl) {
-          const activeSkill = SKILLS[state.armedSkill] || SKILLS.drive;
-          armedSkillLabelEl.textContent = `${activeSkill.label} (${activeSkill.keyLabel})`;
-          armedSkillLabelEl.style.color = activeSkill.color;
-        }
       }
 
       if (state.difficulty !== uiCache.ctrlDifficulty) {
         uiCache.ctrlDifficulty = state.difficulty;
         diffButtons.forEach((btn) => {
           btn.classList.toggle('active', btn.dataset.diff === state.difficulty);
+        });
+      }
+
+      const targetScore = state.winScore || C.WIN_SCORE || 11;
+      if (targetScore !== uiCache.ctrlWinScore) {
+        uiCache.ctrlWinScore = targetScore;
+        winScoreButtons.forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.score) === targetScore);
         });
       }
     }
@@ -930,17 +982,13 @@
     function openGuide() {
       if (!startOverlay || !guideView) return;
       startOverlay.classList.add('visible');
-      if (startMainView) startMainView.classList.add('hidden');
-      if (customizerView) customizerView.classList.add('hidden');
-      if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
-      guideView.classList.remove('hidden');
+      showStartView(guideView);
       updateHUD();
     }
 
     function closeGuide() {
       markGuideSeen();
-      if (guideView) guideView.classList.add('hidden');
-      if (startMainView) startMainView.classList.remove('hidden');
+      showStartView(startMainView);
       if (startOverlay && state.mode === 'start') startOverlay.classList.add('visible');
     }
 
@@ -956,6 +1004,7 @@
     }
 
     function onMatchConnected(role) {
+      hideReconnectButton();
       if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
       if (guideView) guideView.classList.add('hidden');
       if (role === 'guest') {
@@ -979,20 +1028,16 @@
       state.mode = 'start';
       startOverlay.classList.add('visible');
       gameOverOverlay.classList.remove('visible');
-      if (startMainView) startMainView.classList.add('hidden');
-      if (guideView) guideView.classList.add('hidden');
-      if (customizerView) customizerView.classList.add('hidden');
-      onlineLobbyView.classList.remove('hidden');
+      showStartView(onlineLobbyView);
       updateHUD();
     }
 
     function closeOnlineLobby() {
+      hideReconnectButton();
       callbacks.cleanupOnlineNetwork();
       state.gameType = 'duel';
       state.mode = 'start';
-      if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
-      if (guideView) guideView.classList.add('hidden');
-      if (startMainView) startMainView.classList.remove('hidden');
+      showStartView(startMainView);
       startOverlay.classList.add('visible');
       updateHUD();
     }
@@ -1006,27 +1051,32 @@
       headgearBtns.forEach((b) => b.classList.toggle('active', b.dataset.headgear === prof.headgear));
       skinBtns.forEach((b) => b.classList.toggle('active', b.dataset.skin === prof.skin));
       paddleBtns.forEach((b) => b.classList.toggle('active', b.dataset.paddle === prof.paddle));
+      const cStats = state.careerStats || { wins: 0, losses: 0, streak: 0, bestStreak: 0 };
+      const totalMatches = cStats.wins + cStats.losses;
+      const winRate = totalMatches > 0 ? Math.round((cStats.wins / totalMatches) * 100) : 0;
+      if (careerWinsEl) careerWinsEl.textContent = `${cStats.wins}/${totalMatches}`;
+      if (careerRateEl) careerRateEl.textContent = `${winRate}%`;
+      if (careerBestStreakEl) careerBestStreakEl.textContent = String(cStats.bestStreak || 0);
+      if (resetCareerBtn) {
+        resetCareerBtn.classList.toggle('hidden', totalMatches === 0);
+      }
       updateHUD();
       callbacks.renderPreviewCharacter();
     }
 
     function openCustomizer() {
       if (!startMainView || !customizerView) return;
-      startMainView.classList.add('hidden');
-      if (guideView) guideView.classList.add('hidden');
-      if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
-      customizerView.classList.remove('hidden');
+      showStartView(customizerView);
       syncCustomizerUI();
     }
 
     function closeCustomizer() {
       if (!startMainView || !customizerView) return;
-      customizerView.classList.add('hidden');
       if (state.online.returnToLobbyFromCustomizer && onlineLobbyView) {
         state.online.returnToLobbyFromCustomizer = false;
-        onlineLobbyView.classList.remove('hidden');
+        showStartView(onlineLobbyView);
       } else {
-        startMainView.classList.remove('hidden');
+        showStartView(startMainView);
       }
       if (state.online.connected) {
         callbacks.sendNetMessage({ t: 'profile', profile: state.playerProfile });
@@ -1041,13 +1091,37 @@
     function showMainMenuOverlays() {
       if (pauseOverlay) pauseOverlay.classList.remove('visible');
       if (gameOverOverlay) gameOverOverlay.classList.remove('visible');
-      if (guideView) guideView.classList.add('hidden');
-      if (customizerView) customizerView.classList.add('hidden');
-      if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
-      if (guideView) guideView.classList.add('hidden');
-      if (customizerView) customizerView.classList.add('hidden');
-      if (startMainView) startMainView.classList.remove('hidden');
+      showStartView(startMainView);
       if (startOverlay) startOverlay.classList.add('visible');
+    }
+
+    function updateRematchUI() {
+      if (!playAgainBtn) return;
+      const isOnlineOver = state.gameType === 'online' && state.online.connected && state.mode === 'gameover';
+      if (!isOnlineOver) {
+        playAgainBtn.textContent = '↻ Chơi lại';
+        playAgainBtn.disabled = false;
+        if (rematchNoticeEl) rematchNoticeEl.classList.add('hidden');
+        return;
+      }
+      const localReady = Boolean(state.online.localRematchReady);
+      const peerReady = Boolean(state.online.peerRematchReady);
+      if (localReady && !peerReady) {
+        playAgainBtn.textContent = '⏳ Đang chờ đối thủ...';
+        if (rematchNoticeEl) {
+          rematchNoticeEl.textContent = '✅ Bạn đã sẵn sàng tái đấu! Đang chờ đối thủ xác nhận...';
+          rematchNoticeEl.classList.remove('hidden');
+        }
+      } else if (peerReady && !localReady) {
+        playAgainBtn.textContent = '🔥 Đồng ý tái đấu ngay!';
+        if (rematchNoticeEl) {
+          rematchNoticeEl.textContent = '🔥 Đối thủ muốn tái đấu! Bấm nút bên dưới để bắt đầu ngay!';
+          rematchNoticeEl.classList.remove('hidden');
+        }
+      } else {
+        playAgainBtn.textContent = '↻ Tái đấu Online';
+        if (rematchNoticeEl) rematchNoticeEl.classList.add('hidden');
+      }
     }
 
     function hideMatchStartOverlays() {
@@ -1085,6 +1159,17 @@
         newRecordBanner.classList.add('hidden');
       }
 
+      if (streakBannerEl) {
+        const streak = (state.careerStats && state.careerStats.streak) || 0;
+        if (isWin && isDuelLike() && streak >= 2) {
+          streakBannerEl.textContent = `🔥 CHUỖI ${streak} TRẬN THẮNG LIÊN TIẾP!`;
+          streakBannerEl.classList.remove('hidden');
+        } else {
+          streakBannerEl.classList.add('hidden');
+        }
+      }
+
+      updateRematchUI();
       if (pauseOverlay) pauseOverlay.classList.remove('visible');
       gameOverOverlay.classList.add('visible');
     }
@@ -1149,6 +1234,13 @@
           ? { dx: overrideDx || 0, dy: overrideDy || 0 }
           : getLocalMoveInput();
       if (isOnlineGuest()) {
+        if (
+          (state.ai.dashTimer || 0) > 0 ||
+          (state.ai.dashCooldown || 0) > 0 ||
+          state.ai.stamina < DASH_MIN_STAMINA
+        ) {
+          return;
+        }
         const inv = getInvertedGuestVector(raw.dx, raw.dy);
         callbacks.sendNetMessage({ t: 'dash', dx: inv.dx, dy: inv.dy });
         sfx.playSwingWhoosh('dink');
@@ -1168,10 +1260,7 @@
         updateHUD();
         return;
       }
-      if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
-      if (guideView) guideView.classList.add('hidden');
-      if (customizerView) customizerView.classList.add('hidden');
-      if (startMainView) startMainView.classList.remove('hidden');
+      showStartView(startMainView);
       updateHUD();
       if (state.mode !== 'start') {
         callbacks.startGame();
@@ -1179,9 +1268,34 @@
     }
 
     function restartMatchOrRematch() {
-      if (isOnlineGuest()) {
-        callbacks.sendNetMessage({ t: 'rematch' });
-        return;
+      if (state.gameType === 'online' && state.online.connected) {
+        if (state.mode === 'gameover') {
+          if (!state.online.localRematchReady) {
+            state.online.localRematchReady = true;
+            callbacks.sendNetMessage({ t: 'rematch_ready' });
+          }
+          if (isOnlineHost() && state.online.peerRematchReady) {
+            state.online.localRematchReady = false;
+            state.online.peerRematchReady = false;
+            callbacks.startGame();
+            callbacks.broadcastHostState(true);
+          } else {
+            updateRematchUI();
+          }
+          return;
+        }
+        if (isOnlineGuest()) {
+          const { localChar } = getPerspective();
+          spawnPopup(
+            localChar.x,
+            localChar.y - 48,
+            'Chỉ Chủ phòng có thể khởi động lại giữa trận!',
+            '#fbbf24',
+            0.9,
+            { localOnly: true }
+          );
+          return;
+        }
       }
       callbacks.startGame();
       if (isOnlineHost()) callbacks.broadcastHostState(true);
@@ -1287,9 +1401,7 @@
         // so reversing direction immediately crosses center without lag (kept inside left zone!)
         if (rawDist > followThreshold && floatingJoystickEl) {
           const pull = rawDist - followThreshold;
-          const maxOriginX = isMobileLandscape()
-            ? Math.min(window.innerWidth * 0.36, 260)
-            : window.innerWidth * 0.44;
+          const maxOriginX = window.innerWidth * 0.44;
           const nextOriginX = Math.max(44, Math.min(maxOriginX, joystickOriginX + (ox / rawDist) * pull));
           const nextOriginY = Math.max(
             52,
@@ -1360,7 +1472,7 @@
             target &&
             target.closest &&
             target.closest(
-              'button, input, textarea, select, a, .hud, .overlay.visible, .skills-panel, .move-toggles-row, #desktopJoystick'
+              'button, input, textarea, select, a, .hud, .overlay.visible, .skills-panel, #desktopJoystick'
             )
           ) {
             return;
@@ -1404,9 +1516,6 @@
         { passive: false }
       );
 
-      window.addEventListener('pointerup', endFloatingJoystick);
-      window.addEventListener('pointercancel', endFloatingJoystick);
-
       // 2. Optional mouse/touch tap on canvas triggers hold-to-charge Drive (Left) or Dink (Right)
       let canvasMousePointerId = null;
       canvas.addEventListener('pointerdown', (e) => {
@@ -1440,8 +1549,22 @@
         }
       };
 
-      window.addEventListener('pointerup', endCanvasMousePointer);
-      window.addEventListener('pointercancel', endCanvasMousePointer);
+      // Unified window-level pointer release guard (joystick + canvas + multi-touch skills)
+      const finishSkillPointer = (pointerId) => {
+        const entry = activeSkillPointers.get(pointerId);
+        if (!entry) return;
+        activeSkillPointers.delete(pointerId);
+        entry.btn.classList.remove('pressed');
+        callbacks.releaseChargeOrSwing(entry.btnKey);
+      };
+
+      const onWindowPointerEnd = (e) => {
+        endFloatingJoystick(e);
+        endCanvasMousePointer(e);
+        finishSkillPointer(e.pointerId);
+      };
+      window.addEventListener('pointerup', onWindowPointerEnd);
+      window.addEventListener('pointercancel', onWindowPointerEnd);
 
       canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -1558,24 +1681,25 @@
           updateHUD();
         });
       }
+      if (hapticToggleBtn) {
+        hapticToggleBtn.addEventListener('click', () => {
+          sfx.ensureContext();
+          state.hapticEnabled = !state.hapticEnabled;
+          if (utils.savePrefs) utils.savePrefs({ hapticEnabled: state.hapticEnabled });
+          if (state.hapticEnabled && utils.triggerHaptic) utils.triggerHaptic(14);
+          updateHUD();
+        });
+      }
+      if (gestureDashToggleBtn) {
+        gestureDashToggleBtn.addEventListener('click', () => {
+          sfx.ensureContext();
+          state.autoGestureDash = !state.autoGestureDash;
+          if (utils.savePrefs) utils.savePrefs({ autoGestureDash: state.autoGestureDash });
+          updateHUD();
+        });
+      }
 
-      // 4. Right-Hand Multi-Touch Skill Buttons (Isolated pointerId + window-level release guard!)
-      // Guarantees zero stuck buttons on iOS/Android & instant switching between Drive / Skills
-      const finishSkillPointer = (pointerId) => {
-        const entry = activeSkillPointers.get(pointerId);
-        if (!entry) return;
-        activeSkillPointers.delete(pointerId);
-        entry.btn.classList.remove('pressed');
-        callbacks.releaseChargeOrSwing(entry.btnKey);
-      };
-
-      window.addEventListener('pointerup', (e) => {
-        finishSkillPointer(e.pointerId);
-      });
-      window.addEventListener('pointercancel', (e) => {
-        finishSkillPointer(e.pointerId);
-      });
-
+      // 4. Right-Hand Multi-Touch Skill Buttons (Isolated pointerId + unified window release guard!)
       for (const [skillId, btn] of Object.entries(skillButtons)) {
         if (!btn) continue;
         const btnKey = `btn-${skillId}`;
@@ -1617,7 +1741,20 @@
           const diff = btn.dataset.diff;
           if (AI_PRESETS[diff]) {
             state.difficulty = diff;
+            if (utils.savePrefs) utils.savePrefs({ difficulty: diff });
             updateControlsUI();
+          }
+        });
+      });
+
+      winScoreButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const score = Number(btn.dataset.score);
+          if (score === 7 || score === 11 || score === 15) {
+            state.winScore = score;
+            if (utils.savePrefs) utils.savePrefs({ winScore: score });
+            updateControlsUI();
+            updateHUD();
           }
         });
       });
@@ -1814,7 +1951,7 @@
       if (pauseMenuBtn) pauseMenuBtn.addEventListener('click', callbacks.returnToMenu);
 
       startBtn.addEventListener('click', () => {
-        if (isMobileViewport() && !isLandscapeOrientation()) {
+        if (isMobileViewport()) {
           tryLockPortraitOrientation();
         }
         if (state.gameType === 'online') {
@@ -1830,7 +1967,41 @@
       if (createRoomBtn) createRoomBtn.addEventListener('click', callbacks.hostCreateRoom);
       if (joinRoomBtn) {
         joinRoomBtn.addEventListener('click', () => {
+          hideReconnectButton();
           callbacks.guestJoinRoom(joinRoomInput ? joinRoomInput.value : '');
+        });
+      }
+      if (reconnectRoomBtn) {
+        reconnectRoomBtn.addEventListener('click', () => {
+          const code = reconnectRoomBtn.dataset.room || (joinRoomInput ? joinRoomInput.value : '');
+          hideReconnectButton();
+          if (code) callbacks.guestJoinRoom(code);
+        });
+      }
+      if (emoteToggleBtn && emoteMenuEl) {
+        emoteToggleBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          sfx.ensureContext();
+          emoteMenuEl.classList.toggle('hidden');
+        });
+        emoteButtons.forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const id = btn.dataset.emote;
+            emoteMenuEl.classList.add('hidden');
+            const nowMs = performance.now();
+            if (!QUICK_EMOTES[id] || nowMs - lastEmoteSentMs < 1500) return;
+            lastEmoteSentMs = nowMs;
+            showEmotePopup(id, false);
+            if (state.online.connected) {
+              callbacks.sendNetMessage({ t: 'emote', id });
+            }
+          });
+        });
+        document.addEventListener('pointerdown', (e) => {
+          if (!emoteMenuEl.classList.contains('hidden') && emoteWrapEl && !emoteWrapEl.contains(e.target)) {
+            emoteMenuEl.classList.add('hidden');
+          }
         });
       }
       if (joinRoomInput) {
@@ -1917,7 +2088,7 @@
       if (guideStartBtn) {
         guideStartBtn.addEventListener('click', () => {
           closeGuide();
-          if (isMobileViewport() && !isLandscapeOrientation()) {
+          if (isMobileViewport()) {
             tryLockPortraitOrientation();
           }
           if (state.gameType === 'online') {
@@ -1934,8 +2105,18 @@
       if (closeCustomizerBtn) closeCustomizerBtn.addEventListener('click', closeCustomizer);
       if (customizerStartBtn) {
         customizerStartBtn.addEventListener('click', () => {
-          if (isMobileViewport() && !isLandscapeOrientation()) {
+          if (isMobileViewport()) {
             tryLockPortraitOrientation();
+          }
+          if (state.gameType === 'online') {
+            if (!state.online.connected) {
+              state.online.returnToLobbyFromCustomizer = true;
+              closeCustomizer();
+              openOnlineLobby();
+            } else {
+              closeCustomizer();
+            }
+            return;
           }
           closeCustomizer();
           callbacks.startGame();
@@ -1996,8 +2177,37 @@
         });
       });
 
+      if (resetCareerBtn) {
+        let resetConfirmUntil = 0;
+        let resetConfirmTimer = null;
+        resetCareerBtn.addEventListener('click', () => {
+          const nowMs = performance.now();
+          if (nowMs <= resetConfirmUntil) {
+            resetConfirmUntil = 0;
+            if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
+            state.careerStats = utils.resetCareerStats
+              ? utils.resetCareerStats()
+              : { wins: 0, losses: 0, streak: 0, bestStreak: 0 };
+            resetCareerBtn.textContent = '↺ Đặt lại thành tích';
+            resetCareerBtn.classList.remove('confirming');
+            syncCustomizerUI();
+            return;
+          }
+          resetConfirmUntil = nowMs + 2500;
+          resetCareerBtn.textContent = '⚠️ Bấm lần nữa để xóa';
+          resetCareerBtn.classList.add('confirming');
+          if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
+          resetConfirmTimer = setTimeout(() => {
+            resetConfirmUntil = 0;
+            resetCareerBtn.textContent = '↺ Đặt lại thành tích';
+            resetCareerBtn.classList.remove('confirming');
+          }, 2600);
+        });
+      }
+
       soundToggleBtn.addEventListener('click', () => {
         sfx.enabled = !sfx.enabled;
+        if (utils.savePrefs) utils.savePrefs({ soundEnabled: sfx.enabled });
         if (sfx.enabled) {
           sfx.ensureContext();
         }
@@ -2078,6 +2288,7 @@
       tryLockPortraitOrientation,
       updateHUD,
       updatePingBadge,
+      updateRematchUI,
       updateStaminaAndLiveUI,
       updateControlsUI,
       setOnlineStatus,
@@ -2085,6 +2296,8 @@
       onHostRoomHidden,
       onMatchConnected,
       onGuestOverlaysReset,
+      onGuestDisconnected,
+      showEmotePopup,
       prefillJoinCode,
       openGuide,
       closeGuide,

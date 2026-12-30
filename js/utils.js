@@ -18,44 +18,103 @@
     };
   }
 
-  // Responsive mobile viewport & orientation helpers (1-to-1 parity with style.css @media queries)
+  // Responsive mobile viewport helpers (Portrait-first; mobile Landscape removed)
   function isLandscapeOrientation() {
-    const w =
-      window.innerWidth ||
-      (document.documentElement && document.documentElement.clientWidth) ||
-      0;
-    const h =
-      window.innerHeight ||
-      (document.documentElement && document.documentElement.clientHeight) ||
-      0;
-    if (w > 0 && h > 0 && w > h) return true;
-    const mqlLand = Boolean(
-      window.matchMedia && window.matchMedia('(orientation: landscape)').matches
-    );
-    if (mqlLand && w >= h) return true;
-    const scrType =
-      window.screen && window.screen.orientation && window.screen.orientation.type;
-    if (typeof scrType === 'string' && scrType.startsWith('landscape') && w >= h) return true;
     return false;
   }
 
   function isMobileLandscape() {
-    if (!isLandscapeOrientation()) return false;
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    if (h <= 540 && w <= 1024) return true;
-    const isCoarse = Boolean(
-      window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches
-    );
-    return isCoarse && h <= 640 && w <= 1280;
+    return false;
   }
 
   function isMobileViewport() {
-    return window.innerWidth <= 768 || isMobileLandscape();
+    return window.innerWidth <= 768;
   }
 
-  // Safe haptic vibration helper for mobile game feel (never throws on unsupported browsers)
+  // Unified safe localStorage JSON helpers (zero duplicated try/catch boilerplate)
+  const PREFS_KEY = 'solo_pickleball_prefs_v1';
+  const CAREER_KEY = 'solo_pickleball_career_v1';
+  const VALID_WIN_SCORES = [7, 11, 15];
+
+  function readStoredJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function writeStoredJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // ignore private browsing / quota errors
+    }
+  }
+
+  let _cachedPrefs = null;
+  function loadPrefs() {
+    if (_cachedPrefs) return { ..._cachedPrefs };
+    const saved = readStoredJson(PREFS_KEY, {});
+    const winScore = VALID_WIN_SCORES.includes(Number(saved.winScore)) ? Number(saved.winScore) : 11;
+    const difficulty =
+      saved.difficulty === 'easy' || saved.difficulty === 'medium' || saved.difficulty === 'hard'
+        ? saved.difficulty
+        : 'medium';
+    _cachedPrefs = {
+      winScore,
+      difficulty,
+      hapticEnabled: saved.hapticEnabled !== false,
+      autoGestureDash: saved.autoGestureDash !== false,
+      soundEnabled: saved.soundEnabled !== false,
+    };
+    return { ..._cachedPrefs };
+  }
+
+  function savePrefs(patch) {
+    const next = { ...loadPrefs(), ...patch };
+    if (!VALID_WIN_SCORES.includes(Number(next.winScore))) next.winScore = 11;
+    _cachedPrefs = next;
+    writeStoredJson(PREFS_KEY, next);
+    return { ...next };
+  }
+
+  function loadCareerStats() {
+    const s = readStoredJson(CAREER_KEY, {});
+    return {
+      wins: Math.max(0, Number(s.wins) || 0),
+      losses: Math.max(0, Number(s.losses) || 0),
+      streak: Math.max(0, Number(s.streak) || 0),
+      bestStreak: Math.max(0, Number(s.bestStreak) || 0),
+    };
+  }
+
+  function recordCareerResult(won) {
+    const cur = loadCareerStats();
+    if (won) {
+      cur.wins += 1;
+      cur.streak += 1;
+      if (cur.streak > cur.bestStreak) cur.bestStreak = cur.streak;
+    } else {
+      cur.losses += 1;
+      cur.streak = 0;
+    }
+    writeStoredJson(CAREER_KEY, cur);
+    return cur;
+  }
+
+  function resetCareerStats() {
+    const empty = { wins: 0, losses: 0, streak: 0, bestStreak: 0 };
+    writeStoredJson(CAREER_KEY, empty);
+    return empty;
+  }
+
+  // Safe haptic vibration helper for mobile game feel (auto-respects user hapticEnabled preference)
   function triggerHaptic(pattern) {
+    if (!loadPrefs().hapticEnabled) return;
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate(pattern);
@@ -71,6 +130,13 @@
     isLandscapeOrientation,
     isMobileLandscape,
     isMobileViewport,
+    readStoredJson,
+    writeStoredJson,
+    loadPrefs,
+    savePrefs,
+    loadCareerStats,
+    recordCareerResult,
+    resetCareerStats,
     triggerHaptic,
   });
 

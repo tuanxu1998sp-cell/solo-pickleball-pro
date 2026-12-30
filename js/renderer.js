@@ -380,6 +380,29 @@
     function drawWallCourt() {
       ctx.drawImage(courtCache.getWallCanvas(getCurrentDpr()), 0, 0, LOGICAL_W, LOGICAL_H);
 
+      // Glowing Bonus Target Band on the rebound wall (zero per-frame gradient allocations)
+      const wt = state.wallTarget;
+      if (wt) {
+        const isHot = (wt.streak || 0) >= 3;
+        const pulse = 0.22 + Math.sin(state.time * (isHot ? 7.5 : 5.2)) * 0.08 + wt.hitFlash * 0.4;
+        const tx = wt.x - wt.width * 0.5;
+        const ty = WALL_TOP + 10;
+        const th = Math.max(24, WALL_BOTTOM - WALL_TOP - 16);
+        const rgb = isHot ? '251, 146, 60' : '250, 204, 21';
+        ctx.save();
+        ctx.fillStyle = wt.hitFlash > 0.15 ? `rgba(${rgb}, 0.52)` : `rgba(${rgb}, ${pulse.toFixed(2)})`;
+        ctx.fillRect(tx, ty, wt.width, th);
+        ctx.strokeStyle = isHot ? '#fb923c' : '#facc15';
+        ctx.lineWidth = wt.hitFlash > 0.15 || isHot ? 3 : 2;
+        ctx.strokeRect(tx, ty, wt.width, th);
+        ctx.fillStyle = isHot ? '#ffedd5' : '#fef08a';
+        ctx.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(isHot ? `🔥 x${wt.streak} +2` : '🎯 +1 BONUS', wt.x, ty + th * 0.5);
+        ctx.restore();
+      }
+
       if (state.wallFlash.alpha > 0) {
         const fx = state.wallFlash.x;
         ctx.save();

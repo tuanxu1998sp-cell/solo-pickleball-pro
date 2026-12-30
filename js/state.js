@@ -97,13 +97,25 @@
     }
 
     function createInitialState({ autoChase = false } = {}) {
+      const prefs = utils.loadPrefs ? utils.loadPrefs() : {};
       return {
         gameType: 'duel', // 'duel' | 'wall' | 'online'
         proRules: true,
+        winScore: prefs.winScore || C.WIN_SCORE || 11,
+        hapticEnabled: prefs.hapticEnabled !== false,
         showPowerBarUI: Boolean(C.SHOW_POWER_BAR_UI), // false = background power physics only; set true for debug/training bar
         showMobileDashButton: Boolean(C.SHOW_MOBILE_DASH_BUTTON), // false = hidden on mobile; slide/dash runs via smart joystick gesture
-        autoGestureDash: C.AUTO_GESTURE_DASH_ENABLED !== false,
-        difficulty: 'medium',
+        autoGestureDash:
+          prefs.autoGestureDash !== undefined
+            ? Boolean(prefs.autoGestureDash)
+            : C.AUTO_GESTURE_DASH_ENABLED !== false,
+        difficulty:
+          prefs.difficulty && C.AI_PRESETS && C.AI_PRESETS[prefs.difficulty]
+            ? prefs.difficulty
+            : 'medium',
+        careerStats: utils.loadCareerStats
+          ? utils.loadCareerStats()
+          : { wins: 0, losses: 0, streak: 0, bestStreak: 0 },
         mode: 'start', // 'start' | 'serve_ready' | 'playing' | 'point_pause' | 'gameover'
         paused: false,
         stats: createEmptyStats(),
@@ -139,10 +151,10 @@
         netCordFlash: { alpha: 0, x: C.CENTER_X },
         kitchenFaultFlash: 0,
         wallFlash: { alpha: 0, x: C.CENTER_X, color: '#e5ff5c' },
+        wallTarget: { x: C.CENTER_X, width: 92, hitFlash: 0, hits: 0, streak: 0 },
 
-        // Input (4 Arrow movement + 360° Slide D-Pad + Quick Dash + QWERF + Space + Mobile Auto-Chase)
+        // Input (4 Arrow movement + 360° Floating Joystick + Quick Dash + QWERF + Space + Mobile Auto-Chase)
         keys: Object.create(null),
-        virtualMove: { up: false, down: false, left: false, right: false },
         analogMove: { active: false, holding: false, dx: 0, dy: 0 },
         lastMoveTap: { code: null, timeMs: 0 },
         autoChase: Boolean(autoChase),
@@ -157,6 +169,7 @@
         online: {
           role: null, // 'host' | 'guest' | null
           roomCode: '',
+          lastRoomCode: '',
           connected: false,
           transport: null, // 'bc' | 'peer' | null
           peer: null,
@@ -171,6 +184,8 @@
           lastSentDx: 0,
           lastSentDy: 0,
           matchOverSent: false,
+          localRematchReady: false,
+          peerRematchReady: false,
           guestProfile: {
             name: 'Khách',
             jersey: 'crimson',

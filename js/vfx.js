@@ -7,6 +7,8 @@
   // MODULAR VFX SYSTEM (Capped 60FPS Mobile Budget: Particles, Ripples, Auras)
   // =========================================================================
   PB.createVFX = function createVFX(state, C, isDuelLike) {
+    let particleEvictIdx = 0;
+
     function pushRipple(r) {
       if (state.ripples.length >= C.MAX_RIPPLES) {
         const nonScorchIdx = state.ripples.findIndex((item) => item.kind !== 'scorch');
@@ -16,10 +18,14 @@
     }
 
     function pushParticle(pt) {
-      if (state.particles.length >= C.MAX_PARTICLES) {
-        state.particles.shift();
+      const arr = state.particles;
+      if (arr.length >= C.MAX_PARTICLES) {
+        particleEvictIdx %= arr.length;
+        arr[particleEvictIdx] = pt;
+        particleEvictIdx += 1;
+        return;
       }
-      state.particles.push(pt);
+      arr.push(pt);
     }
 
     function spawnRipple(x, y, color, label, opts = {}) {

@@ -650,24 +650,51 @@
       noise.start(now);
     }
 
-    playPointSound(playerWon) {
+    // Shared lightweight multi-note synth scheduler (zero duplication across stings & chimes)
+    playNotes(notes, { step = 0.09, dur = 0.13, gain = 0.15, type = 'triangle' } = {}) {
       const c = this.ensureContext();
-      if (!c) return;
+      if (!c || !Array.isArray(notes) || notes.length === 0) return;
       const out = this.outputNode || c.destination;
       const now = c.currentTime;
-      const notes = playerWon ? [440, 587, 740] : [310, 235, 175];
-      notes.forEach((freq, idx) => {
+      for (let idx = 0; idx < notes.length; idx++) {
         const osc = c.createOscillator();
-        const gain = c.createGain();
-        osc.type = 'triangle';
-        const t = now + idx * 0.095;
-        osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.16, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
-        osc.connect(gain);
-        gain.connect(out);
+        const g = c.createGain();
+        osc.type = type;
+        const t = now + idx * step;
+        osc.frequency.setValueAtTime(notes[idx], t);
+        g.gain.setValueAtTime(gain, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(g);
+        g.connect(out);
         osc.start(t);
-        osc.stop(t + 0.14);
+        osc.stop(t + dur + 0.015);
+      }
+    }
+
+    playPointSound(playerWon) {
+      this.playNotes(playerWon ? [440, 587, 740] : [310, 235, 175], {
+        step: 0.095,
+        dur: 0.13,
+        gain: 0.16,
+        type: 'triangle',
+      });
+    }
+
+    playMatchPointSting(isDeuce = false) {
+      this.playNotes(isDeuce ? [523.25, 659.25, 587.33] : [493.88, 739.99], {
+        step: 0.085,
+        dur: 0.19,
+        gain: 0.14,
+        type: 'triangle',
+      });
+    }
+
+    playTargetHit() {
+      this.playNotes([783.99, 1046.5, 1318.5], {
+        step: 0.045,
+        dur: 0.11,
+        gain: 0.14,
+        type: 'sine',
       });
     }
   }

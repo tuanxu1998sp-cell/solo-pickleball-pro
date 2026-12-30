@@ -77,6 +77,8 @@
       net.lastSentDx = 0;
       net.lastSentDy = 0;
       net.matchOverSent = false;
+      net.localRematchReady = false;
+      net.peerRematchReady = false;
       net.guestInput = { dx: 0, dy: 0, bias: 0, autoChase: false, manualHold: false };
       net.pendingSfx = [];
       net.pendingFx = [];
@@ -148,16 +150,23 @@
       }
     }
 
+    const SFX_DISPATCH = {
+      paddle: (a) => sfx.playPaddleHit(...a),
+      bounce: (a) => sfx.playCourtBounce(...a),
+      net: (a) => sfx.playNetSound(...a),
+      point: (a) => sfx.playPointSound(...a),
+      counter: () => sfx.playCounterChime(),
+      whoosh: (a) => sfx.playSwingWhoosh(...a),
+      trollSfx: (a) => sfx.playTrollSound(...a),
+      matchPoint: (a) => sfx.playMatchPointSting && sfx.playMatchPointSting(...a),
+    };
+
     function applyNetSfxList(sfxList) {
       if (!Array.isArray(sfxList)) return;
-      for (const ev of sfxList) {
-        if (ev.k === 'paddle') sfx.playPaddleHit(...ev.a);
-        else if (ev.k === 'bounce') sfx.playCourtBounce(...ev.a);
-        else if (ev.k === 'net') sfx.playNetSound(...ev.a);
-        else if (ev.k === 'point') sfx.playPointSound(...ev.a);
-        else if (ev.k === 'counter') sfx.playCounterChime();
-        else if (ev.k === 'whoosh') sfx.playSwingWhoosh(...ev.a);
-        else if (ev.k === 'trollSfx') sfx.playTrollSound(...ev.a);
+      for (let i = 0; i < sfxList.length; i++) {
+        const ev = sfxList[i];
+        const fn = ev && SFX_DISPATCH[ev.k];
+        if (fn) fn(ev.a || []);
       }
     }
 
@@ -265,6 +274,8 @@
       net.lastSentDx = 0;
       net.lastSentDy = 0;
       net.matchOverSent = false;
+      net.localRematchReady = false;
+      net.peerRematchReady = false;
       net.pingMs = null;
       net.lastPingSentMs = 0;
       net.lastPongMs = performance.now();
@@ -319,6 +330,29 @@
       };
     }
 
+    function handlePeerDisconnect(expectedRole, statusMsg) {
+      const net = state.online;
+      if (state.gameType !== 'online' || net.role !== expectedRole) return;
+      const prevCode = net.roomCode || net.lastRoomCode || '';
+      net.connected = false;
+      net.conn = null;
+      if (net.stateConn) {
+        safeCall(() => net.stateConn.close());
+        net.stateConn = null;
+      }
+      net.pingMs = null;
+      net.pingStale = false;
+      net.localRematchReady = false;
+      net.peerRematchReady = false;
+      state.mode = 'start';
+      if (callbacks.updatePingBadge) callbacks.updatePingBadge();
+      callbacks.openOnlineLobby();
+      if (expectedRole === 'guest' && prevCode && callbacks.onGuestDisconnected) {
+        callbacks.onGuestDisconnected(prevCode);
+      }
+      callbacks.setOnlineStatus(statusMsg, 'err');
+    }
+
     function openHostPeer(code, retryCount = 0) {
       const net = state.online;
       if (typeof Peer === 'undefined') return;
@@ -366,19 +400,10 @@
             handleNetMessage(msg);
           });
           conn.on('close', () => {
-            if (state.gameType === 'online' && net.role === 'host') {
-              net.connected = false;
-              if (net.stateConn) {
-                safeCall(() => net.stateConn.close());
-                net.stateConn = null;
-              }
-              state.mode = 'start';
-              callbacks.openOnlineLobby();
-              callbacks.setOnlineStatus(
-                '⚠️ Khách (Guest) đã thoát phòng. Tạo phòng mới hoặc chờ kết nối lại!',
-                'err'
-              );
-            }
+            handlePeerDisconnect(
+              'host',
+              '⚠️ Khách (Guest) đã thoát phòng. Tạo phòng mới hoặc chờ kết nối lại!'
+            );
           });
         });
         peer.on('error', (err) => {
@@ -454,6 +479,7 @@
       const net = state.online;
       net.role = 'guest';
       net.roomCode = code;
+      net.lastRoomCode = code;
       callbacks.setOnlineStatus(`🔗 Đang kết nối vào phòng ${code} với góc nhìn Lật Đối Xứng 180°...`);
 
       let connectedLocally = false;
@@ -532,16 +558,10 @@
               handleNetMessage(msg);
             });
             conn.on('close', () => {
-              if (state.gameType === 'online' && net.role === 'guest') {
-                net.connected = false;
-                if (net.stateConn) {
-                  safeCall(() => net.stateConn.close());
-                  net.stateConn = null;
-                }
-                state.mode = 'start';
-                callbacks.openOnlineLobby();
-                callbacks.setOnlineStatus('⚠️ Chủ phòng đã đóng kết nối.', 'err');
-              }
+              handlePeerDisconnect(
+                'guest',
+                `⚠️ Mất kết nối phòng ${code}. Bấm "Vào lại phòng" để kết nối lại nhanh!`
+              );
             });
             conn.on('error', () => {
               callbacks.setOnlineStatus(
@@ -613,6 +633,22 @@
         callbacks.updateHUD();
         return;
       }
+      if (msg.t === 'rematch_ready') {
+        net.peerRematchReady = true;
+        if (net.role === 'host' && net.localRematchReady && state.mode === 'gameover') {
+          net.localRematchReady = false;
+          net.peerRematchReady = false;
+          callbacks.startGame();
+          broadcastHostState(true);
+        } else if (callbacks.updateRematchUI) {
+          callbacks.updateRematchUI();
+        }
+        return;
+      }
+      if (msg.t === 'emote' && msg.id && callbacks.onPeerEmote) {
+        callbacks.onPeerEmote(msg.id);
+        return;
+      }
 
       if (net.role === 'host') {
         if (msg.t === 'input') {
@@ -632,12 +668,22 @@
             callbacks.beginGuestChargeOrSwing(msg.skill, msg.key || 'Space', Number(msg.bias) || 0);
           } else if (msg.act === 'release') {
             callbacks.releaseGuestChargeOrSwing(msg.key || 'Space', Number(msg.bias) || 0);
+          } else if (msg.act === 'cancel') {
+            if (callbacks.cancelGuestCharge) callbacks.cancelGuestCharge();
           }
         } else if (msg.t === 'dash') {
           callbacks.triggerCharDash(state.ai, Number(msg.dx) || 0, Number(msg.dy) || 0, true);
         } else if (msg.t === 'rematch') {
-          callbacks.startGame();
-          broadcastHostState(true);
+          // Backwards-compatible fallback: treat Guest rematch as ready handshake on gameover
+          net.peerRematchReady = true;
+          if (net.localRematchReady || state.mode !== 'gameover') {
+            net.localRematchReady = false;
+            net.peerRematchReady = false;
+            callbacks.startGame();
+            broadcastHostState(true);
+          } else if (callbacks.updateRematchUI) {
+            callbacks.updateRematchUI();
+          }
         }
         return;
       }
@@ -924,6 +970,7 @@
         seq: ++net.sendSeq,
         mode: state.mode,
         proRules: state.proRules,
+        winScore: state.winScore || C.WIN_SCORE || 11,
         playerScore: state.playerScore,
         aiScore: state.aiScore,
         server: state.server,
@@ -1023,6 +1070,9 @@
       const prevMode = state.mode;
       state.mode = snap.mode;
       state.proRules = Boolean(snap.proRules);
+      if (typeof snap.winScore === 'number' && snap.winScore > 0) {
+        state.winScore = snap.winScore;
+      }
       state.playerScore = snap.playerScore;
       state.aiScore = snap.aiScore;
       state.server = snap.server;

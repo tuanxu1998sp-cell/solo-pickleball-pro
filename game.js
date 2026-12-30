@@ -12,6 +12,9 @@
 
   // 1. Core Audio, State, Perspective, Rules, Court Cache & VFX
   const sfx = new PB.SoundFX(SKILLS);
+  if (PB.utils && PB.utils.loadPrefs) {
+    sfx.enabled = PB.utils.loadPrefs().soundEnabled !== false;
+  }
   const stateMod = PB.createStateModule({ C, utils: PB.utils });
   const { createEmptyStats, resetAthlete } = stateMod;
   const state = stateMod.createInitialState({ autoChase: PB.utils.isMobileViewport() });
@@ -51,12 +54,12 @@
       setupNextServe: () => shotLogic.setupNextServe(),
       beginChargeOrSwing: (sk, key) => shotLogic.beginSideChargeOrSwing('player', sk, key, 0),
       releaseChargeOrSwing: (key) => shotLogic.releaseSideChargeOrSwing('player', key, 0),
+      cancelCharge: () => shotLogic.cancelSideCharge('player'),
       renderPreviewCharacter: () => rendererEntities.renderPreviewCharacter(),
       startGame: () => startGame(),
       returnToMenu: () => returnToMenu(),
       setPaused: (v) => setPaused(v),
       togglePause: () => togglePause(),
-      onOrientationChange: () => handleViewportChange(),
     },
   });
 
@@ -64,6 +67,7 @@
   physics = PB.createPhysics({
     state,
     C,
+    utils: PB.utils,
     perspective,
     rules,
     sfx,
@@ -134,6 +138,8 @@
       onHostRoomHidden: () => ui.onHostRoomHidden(),
       onMatchConnected: (role) => ui.onMatchConnected(role),
       onGuestOverlaysReset: () => ui.onGuestOverlaysReset(),
+      onGuestDisconnected: (code) => ui.onGuestDisconnected(code),
+      onPeerEmote: (id) => ui.showEmotePopup(id, true),
       openOnlineLobby: () => ui.openOnlineLobby(),
       spawnPopup: (...a) => ui.spawnPopup(...a),
       getHostDisplayName: () => ui.getHostDisplayName(),
@@ -142,11 +148,13 @@
       getDirectionBias: () => ui.getDirectionBias(),
       beginGuestChargeOrSwing: (sk, key, b) => shotLogic.beginSideChargeOrSwing('ai', sk, key, b),
       releaseGuestChargeOrSwing: (key, b) => shotLogic.releaseSideChargeOrSwing('ai', key, b),
+      cancelGuestCharge: () => shotLogic.cancelSideCharge('ai'),
       triggerCharDash: (...a) => physics.triggerCharDash(...a),
       startGame: () => startGame(),
       triggerMatchOver: (...a) => triggerMatchOver(...a),
       updateHUD: () => ui.updateHUD(),
       updatePingBadge: () => ui.updatePingBadge(),
+      updateRematchUI: () => ui.updateRematchUI(),
       updateStaminaAndLiveUI: () => ui.updateStaminaAndLiveUI(),
     },
   });
@@ -201,56 +209,20 @@
 
   function setupCanvasResolution() {
     currentDpr = getTargetDpr();
-    const landscape = PB.utils.isMobileLandscape();
-    const frameEl = ui.canvas.parentElement;
+    camera.isLandscape = false;
+    camera.viewW = LOGICAL_W;
+    camera.viewH = LOGICAL_H;
+    camera.scale = 1;
+    camera.offsetX = 0;
+    camera.offsetY = 0;
 
-    if (landscape) {
-      const rect = frameEl ? frameEl.getBoundingClientRect() : null;
-      const cssW = Math.max(320, Math.round((rect && rect.width) || window.innerWidth));
-      const cssH = Math.max(200, Math.round((rect && rect.height) || window.innerHeight));
-      const padY = 4;
-      const availH = Math.max(180, cssH - padY * 2);
-      const scale = Math.min(availH / LOGICAL_H, cssW / LOGICAL_W);
-      const offsetX = (cssW - LOGICAL_W * scale) * 0.5;
-      const offsetY = (cssH - LOGICAL_H * scale) * 0.5;
-
-      camera.isLandscape = true;
-      camera.viewW = cssW;
-      camera.viewH = cssH;
-      camera.scale = scale;
-      camera.offsetX = offsetX;
-      camera.offsetY = offsetY;
-
-      ui.canvas.width = Math.round(cssW * currentDpr);
-      ui.canvas.height = Math.round(cssH * currentDpr);
-      ui.ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
-
-      if (frameEl) {
-        const pmLeft = Math.round(offsetX + C.COURT_RIGHT * scale + 10);
-        frameEl.style.setProperty('--landscape-pm-left', `${pmLeft}px`);
-      }
-    } else {
-      camera.isLandscape = false;
-      camera.viewW = LOGICAL_W;
-      camera.viewH = LOGICAL_H;
-      camera.scale = 1;
-      camera.offsetX = 0;
-      camera.offsetY = 0;
-
-      ui.canvas.width = Math.round(LOGICAL_W * currentDpr);
-      ui.canvas.height = Math.round(LOGICAL_H * currentDpr);
-      ui.ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
-
-      if (frameEl) {
-        frameEl.style.removeProperty('--landscape-pm-left');
-      }
-    }
-
+    ui.canvas.width = Math.round(LOGICAL_W * currentDpr);
+    ui.canvas.height = Math.round(LOGICAL_H * currentDpr);
+    ui.ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
     courtCache.ensure(currentDpr);
   }
 
-  let orientationSettleTimer1 = null;
-  let orientationSettleTimer2 = null;
+  let viewportRafId = 0;
 
   function handleViewportChange() {
     setupCanvasResolution();
@@ -258,40 +230,19 @@
     ui.updateHUD();
   }
 
-  function scheduleOrientationSync() {
-    handleViewportChange();
-    requestAnimationFrame(handleViewportChange);
-    if (orientationSettleTimer1) clearTimeout(orientationSettleTimer1);
-    if (orientationSettleTimer2) clearTimeout(orientationSettleTimer2);
-    orientationSettleTimer1 = setTimeout(handleViewportChange, 120);
-    orientationSettleTimer2 = setTimeout(handleViewportChange, 320);
+  function scheduleViewportSync() {
+    if (viewportRafId) return;
+    viewportRafId = requestAnimationFrame(() => {
+      viewportRafId = 0;
+      handleViewportChange();
+    });
   }
 
   handleViewportChange();
-  window.addEventListener('resize', handleViewportChange);
-  window.addEventListener('orientationchange', scheduleOrientationSync);
-
-  if (window.matchMedia) {
-    const landscapeMql = window.matchMedia('(orientation: landscape)');
-    if (typeof landscapeMql.addEventListener === 'function') {
-      landscapeMql.addEventListener('change', scheduleOrientationSync);
-    } else if (typeof landscapeMql.addListener === 'function') {
-      landscapeMql.addListener(scheduleOrientationSync);
-    }
-  }
-  try {
-    if (
-      window.screen &&
-      window.screen.orientation &&
-      typeof window.screen.orientation.addEventListener === 'function'
-    ) {
-      window.screen.orientation.addEventListener('change', scheduleOrientationSync);
-    }
-  } catch {
-    // Ignore unsupported screen.orientation listeners
-  }
+  window.addEventListener('resize', scheduleViewportSync);
+  window.addEventListener('orientationchange', scheduleViewportSync);
   if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
-    window.visualViewport.addEventListener('resize', handleViewportChange);
+    window.visualViewport.addEventListener('resize', scheduleViewportSync);
   }
 
   // =========================================================================
@@ -341,12 +292,21 @@
     state.counterFlash = 0;
     state.netShake = 0;
     state.kitchenFaultFlash = 0;
+    if (state.wallTarget) {
+      state.wallTarget.x = CENTER_X;
+      state.wallTarget.width = 92;
+      state.wallTarget.hitFlash = 0;
+      state.wallTarget.hits = 0;
+      state.wallTarget.streak = 0;
+    }
     state.ripples = [];
     state.particles = [];
     state.popups = [];
     state.ball.trail = [];
     state.online.lastMatchOver = null;
     state.online.matchOverSent = false;
+    state.online.localRematchReady = false;
+    state.online.peerRematchReady = false;
     state.online.ballHistory = [];
 
     resetAthlete(state.player, { resetVelocity: true });
@@ -379,6 +339,13 @@
     state.ballFxTimer = 0;
     state.netShake = 0;
     state.kitchenFaultFlash = 0;
+    if (state.wallTarget) {
+      state.wallTarget.x = CENTER_X;
+      state.wallTarget.width = 92;
+      state.wallTarget.hitFlash = 0;
+      state.wallTarget.hits = 0;
+      state.wallTarget.streak = 0;
+    }
     state.ripples = [];
     state.particles = [];
     state.popups = [];
@@ -389,6 +356,8 @@
     accumulator = 0;
     state.online.lastMatchOver = null;
     state.online.matchOverSent = false;
+    state.online.localRematchReady = false;
+    state.online.peerRematchReady = false;
     state.online.ballHistory = [];
 
     ui.clearAllMovementInputs();
@@ -399,8 +368,14 @@
   }
 
   function triggerMatchOver(badgeText, titleText, detailText, isWin = false) {
+    const wasGameOver = state.mode === 'gameover';
     state.mode = 'gameover';
     state.gameOverTime = state.time;
+    state.online.localRematchReady = false;
+    state.online.peerRematchReady = false;
+    if (!wasGameOver && isDuelLike() && PB.utils.recordCareerResult) {
+      state.careerStats = PB.utils.recordCareerResult(Boolean(isWin));
+    }
     state.player.charging = false;
     state.player.chargeAmount = 0;
     state.ai.charging = false;

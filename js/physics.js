@@ -10,6 +10,7 @@
   PB.createPhysics = function createPhysics({
     state,
     C,
+    utils,
     perspective,
     rules,
     sfx,
@@ -596,8 +597,49 @@
         state.wallFlash.x = b.x;
         state.wallFlash.color = flashColor;
         state.screenShake = Math.max(state.screenShake, b.shotType === 'smash' ? 6.5 : 4);
-        sfx.playWallBounce();
-        spawnParticles(b.x, WALL_BOTTOM + 4, flashColor, 13, 0.9);
+
+        // Wall Drill Bonus Target Zone: consecutive bullseyes build a streak (3+ -> narrower target & +2 bonus!)
+        const wt = state.wallTarget;
+        if (wt && Math.abs(b.x - wt.x) <= wt.width * 0.5 + BALL_RADIUS) {
+          wt.hits += 1;
+          wt.streak = (wt.streak || 0) + 1;
+          const isHotStreak = wt.streak >= 3;
+          const bonusPts = isHotStreak ? 2 : 1;
+          state.rally += bonusPts;
+          if (state.rally > state.bestRallyThisMatch) state.bestRallyThisMatch = state.rally;
+          if (state.rally > state.highScore) {
+            state.highScore = state.rally;
+            state.newRecordThisRun = true;
+            if (utils && utils.saveHighScore) utils.saveHighScore(state.highScore);
+          }
+          wt.width = isHotStreak ? 74 : 92;
+          wt.hitFlash = 1;
+          const minTx = WALL_COURT_LEFT + 54;
+          const maxTx = WALL_COURT_RIGHT - 54;
+          let nextTx = minTx + Math.random() * (maxTx - minTx);
+          if (Math.abs(nextTx - wt.x) < 95) {
+            nextTx = wt.x >= CENTER_X ? minTx + Math.random() * 110 : maxTx - Math.random() * 110;
+          }
+          wt.x = Math.max(minTx, Math.min(maxTx, Math.round(nextTx)));
+          if (sfx.playTargetHit) sfx.playTargetHit();
+          if (utils && utils.triggerHaptic) utils.triggerHaptic(isHotStreak ? [14, 16, 20] : 16);
+          spawnParticles(b.x, WALL_BOTTOM + 4, isHotStreak ? '#fb923c' : '#facc15', isHotStreak ? 20 : 16, 1.08);
+          callbacks.spawnPopup(
+            b.x,
+            WALL_BOTTOM + 28,
+            isHotStreak ? `🔥 CHUỖI x${wt.streak}! +2 BONUS!` : '🎯 TRÚNG BIA! +1 BONUS!',
+            isHotStreak ? '#fb923c' : '#facc15',
+            isHotStreak ? 1.16 : 1.12,
+            { bouncy: true }
+          );
+        } else {
+          if (wt && wt.streak > 0) {
+            wt.streak = 0;
+            wt.width = 92;
+          }
+          sfx.playWallBounce();
+          spawnParticles(b.x, WALL_BOTTOM + 4, flashColor, 13, 0.9);
+        }
         callbacks.updateHUD();
       }
 
@@ -750,13 +792,20 @@
       // 5. Out of Canvas Bounds
       if (isDuelLike()) {
         if (b.y > LOGICAL_H + 26) {
-          callbacks.awardDuelPoint('ai', 'Chạy đỡ không kịp');
+          const bounced = b.bounces >= 1;
+          const winner = bounced ? 'ai' : b.phase === 'to_player' ? 'player' : 'ai';
+          callbacks.awardDuelPoint(
+            winner,
+            bounced ? 'Chạy đỡ không kịp' : `${callbacks.getGuestDisplayName()} đánh quá sâu`
+          );
           return;
         }
         if (b.y < -26) {
+          const bounced = b.bounces >= 1;
+          const winner = bounced ? 'player' : b.phase === 'to_opponent' ? 'ai' : 'player';
           callbacks.awardDuelPoint(
-            b.bounces >= 1 ? 'player' : 'ai',
-            b.bounces >= 1 ? `${callbacks.getGuestDisplayName()} đỡ không kịp` : 'Đánh quá sâu'
+            winner,
+            bounced ? `${callbacks.getGuestDisplayName()} đỡ không kịp` : 'Đánh quá sâu'
           );
           return;
         }
@@ -789,6 +838,12 @@
       }
     }
 
+    function swapRemoveAt(arr, idx) {
+      const last = arr.length - 1;
+      if (idx !== last) arr[idx] = arr[last];
+      arr.pop();
+    }
+
     function updateEffects(dt) {
       if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 28);
       if (state.counterFlash > 0) state.counterFlash = Math.max(0, state.counterFlash - dt * 1.45);
@@ -796,23 +851,28 @@
       if (state.netCordFlash.alpha > 0) state.netCordFlash.alpha = Math.max(0, state.netCordFlash.alpha - dt * 3.5);
       if (state.kitchenFaultFlash > 0) state.kitchenFaultFlash = Math.max(0, state.kitchenFaultFlash - dt * 2.4);
       if (state.wallFlash.alpha > 0) state.wallFlash.alpha = Math.max(0, state.wallFlash.alpha - dt * 3.8);
+      if (state.wallTarget && state.wallTarget.hitFlash > 0) {
+        state.wallTarget.hitFlash = Math.max(0, state.wallTarget.hitFlash - dt * 3.2);
+      }
       if (state.lastSmartTarget.alpha > 0) {
         state.lastSmartTarget.alpha = Math.max(0, state.lastSmartTarget.alpha - dt * 1.4);
       }
 
-      for (let i = state.ripples.length - 1; i >= 0; i--) {
-        const r = state.ripples[i];
+      const ripples = state.ripples;
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const r = ripples[i];
         if (r.delay > 0) {
           r.delay = Math.max(0, r.delay - dt);
           continue;
         }
         r.radius += dt * (r.growSpeed !== undefined ? r.growSpeed : 105);
         r.alpha -= dt * (r.fadeSpeed !== undefined ? r.fadeSpeed : 1.45);
-        if (r.alpha <= 0) state.ripples.splice(i, 1);
+        if (r.alpha <= 0) swapRemoveAt(ripples, i);
       }
 
-      for (let i = state.particles.length - 1; i >= 0; i--) {
-        const pt = state.particles[i];
+      const particles = state.particles;
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
         pt.x += pt.vx * dt;
         pt.y += pt.vy * dt;
         if (pt.gravityY) pt.vy += pt.gravityY * dt;
@@ -820,7 +880,7 @@
         pt.vx *= dragPow;
         pt.vy *= dragPow;
         pt.life -= dt;
-        if (pt.life <= 0) state.particles.splice(i, 1);
+        if (pt.life <= 0) swapRemoveAt(particles, i);
       }
 
       for (let i = state.popups.length - 1; i >= 0; i--) {
