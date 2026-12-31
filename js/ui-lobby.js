@@ -268,8 +268,9 @@
       const submitJoinRoom = () => {
         hideReconnectButton();
         const cleanCode = normalizeRoomInput(dom.joinRoomInput ? dom.joinRoomInput.value : '');
-        if (dom.joinRoomInput && cleanCode) {
-          dom.joinRoomInput.value = cleanCode;
+        if (dom.joinRoomInput) {
+          if (cleanCode) dom.joinRoomInput.value = cleanCode;
+          if (typeof dom.joinRoomInput.blur === 'function') dom.joinRoomInput.blur();
         }
         callbacks.guestJoinRoom(cleanCode);
       };

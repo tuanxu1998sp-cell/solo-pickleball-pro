@@ -56,8 +56,11 @@
     const PING_INTERVAL_MS = 1600;
     const PING_STALE_MS = 4800;
     const ICE_RECONNECT_GRACE_MS = 8000;
+    const HANDSHAKE_TIMEOUT_MS = 12000;
 
     let iceReconnectTimer = null;
+    let handshakeTimer = null;
+    let helloRetryTimer = null;
     let monitoredIcePc = null;
     let monitoredIceHandler = null;
 
@@ -66,6 +69,27 @@
         fn();
       } catch {
         // ignore cleanup/transport errors
+      }
+    }
+
+    function clearHandshakeTimers() {
+      if (handshakeTimer) {
+        clearTimeout(handshakeTimer);
+        handshakeTimer = null;
+      }
+      if (helloRetryTimer) {
+        clearTimeout(helloRetryTimer);
+        helloRetryTimer = null;
+      }
+    }
+
+    function getConnIceState(conn) {
+      if (!conn) return 'none';
+      try {
+        const pc = conn.peerConnection;
+        return pc && pc.iceConnectionState ? pc.iceConnectionState : 'init';
+      } catch {
+        return 'unknown';
       }
     }
 
@@ -102,6 +126,7 @@
 
       let hasIceConnected = Boolean(
         state.online.connected ||
+          conn.open ||
           pc.iceConnectionState === 'connected' ||
           pc.iceConnectionState === 'completed'
       );
@@ -196,6 +221,7 @@
 
     function cleanupOnlineNetwork() {
       const net = state.online;
+      clearHandshakeTimers();
       clearIceReconnectTimer();
       detachIceGraceMonitor();
       if (net.peerFallbackTimer) {
@@ -469,6 +495,8 @@
 
     function onOnlineMatchConnected(peerProfile) {
       const net = state.online;
+      clearHandshakeTimers();
+      if (net.connected) return;
       net.connected = true;
       net.sendSeq = 0;
       net.lastSeq = 0;
@@ -496,7 +524,7 @@
       } else if (net.role === 'guest') {
         if (peerProfile) net.hostProfile = { ...peerProfile };
         callbacks.setOnlineStatus(
-          `✅ Đã kết nối với Chủ phòng ${callbacks.getHostDisplayName()}! Kích hoạt Camera Mirror 180°...`,
+          `✅ [4/4] Đã kết nối với Chủ phòng ${callbacks.getHostDisplayName()}! Kích hoạt Camera Mirror 180°...`,
           'ok'
         );
         if (callbacks.onMatchConnected) callbacks.onMatchConnected('guest');
@@ -541,6 +569,7 @@
 
     function handlePeerDisconnect(expectedRole, statusMsg) {
       const net = state.online;
+      clearHandshakeTimers();
       clearIceReconnectTimer();
       detachIceGraceMonitor();
       if (state.gameType !== 'online' || net.role !== expectedRole) return;
@@ -575,18 +604,52 @@
 
     function openHostPeer(code, retryCount = 0) {
       const net = state.online;
-      if (typeof Peer === 'undefined') return;
+      if (typeof Peer === 'undefined') {
+        callbacks.setOnlineStatus(
+          `⚠️ Không tải được thư viện PeerJS. Phòng ${code} chỉ chạy cục bộ (2 tab cùng máy).`,
+          'err'
+        );
+        return;
+      }
       safeCall(() => {
+        callbacks.setOnlineStatus(
+          `⏳ [1/3] Phòng ${code}: Đang kết nối máy chủ P2P...`,
+          'info'
+        );
         const peer = new Peer(`sppro-v1-${code}`, RTC_CONFIG);
         net.peer = peer;
+
+        clearHandshakeTimers();
+        handshakeTimer = setTimeout(() => {
+          handshakeTimer = null;
+          if (net.peer !== peer || net.connected || net.role !== 'host' || net.roomCode !== code) {
+            return;
+          }
+          if (!peer.open) {
+            callbacks.setOnlineStatus(
+              `❌ Hết thời gian kết nối máy chủ P2P (12s) cho phòng ${code}. Kiểm tra mạng hoặc bấm Tạo Phòng lại!`,
+              'err'
+            );
+          }
+        }, HANDSHAKE_TIMEOUT_MS);
+
         peer.on('open', () => {
           if (net.peer !== peer) return;
+          clearHandshakeTimers();
           if (!net.connected && net.roomCode === code) {
             callbacks.setOnlineStatus(
-              `🟢 Phòng ${code} đã sẵn sàng Online! Chờ Khách (Guest) tham gia...`,
+              `🟢 [2/3] Phòng ${code} đã sẵn sàng Online! Gửi mã hoặc Link cho Khách tham gia...`,
               'ok'
             );
           }
+        });
+        peer.on('disconnected', () => {
+          if (net.peer !== peer || peer.destroyed || net.connected) return;
+          callbacks.setOnlineStatus(
+            `🔄 Tín hiệu máy chủ P2P chập chờn, đang tự kết nối lại phòng ${code}...`,
+            'info'
+          );
+          safeCall(() => peer.reconnect());
         });
         peer.on('connection', (conn) => {
           if (net.peer !== peer) {
@@ -616,32 +679,63 @@
             safeCall(() => conn.close());
             return;
           }
+          if (net.conn && net.conn !== conn) {
+            const staleConn = net.conn;
+            net.conn = null;
+            safeCall(() => staleConn.close());
+          }
           const hostDisconnectMsg =
             '⚠️ Khách (Guest) đã thoát phòng. Tạo phòng mới hoặc chờ kết nối lại!';
           net.conn = conn;
           net.transport = 'peer';
           let welcomeSent = false;
-          const sendWelcomeIfReady = () => {
+          const sendWelcomeNow = () => {
             if (welcomeSent || net.transport !== 'peer' || net.conn !== conn) return;
-            if (isConnReady(conn)) {
-              welcomeSent = true;
-              safeCall(() => conn.send({ t: 'welcome', profile: state.playerProfile }));
-            }
+            welcomeSent = true;
+            safeCall(() => conn.send({ t: 'welcome', profile: state.playerProfile }));
           };
+
+          callbacks.setOnlineStatus(
+            `🔗 [3/3] Khách đang vào phòng ${code}, đang mở kênh P2P...`,
+            'info'
+          );
           attachIceGraceMonitor(conn, 'host', hostDisconnectMsg);
+
+          clearHandshakeTimers();
+          handshakeTimer = setTimeout(() => {
+            handshakeTimer = null;
+            if (net.transport !== 'peer' || net.conn !== conn || net.connected) return;
+            const iceSt = getConnIceState(conn);
+            callbacks.setOnlineStatus(
+              `❌ Khách vào phòng ${code} bị treo quá 12s (ICE: ${iceSt}). Thử vào lại phòng hoặc kiểm tra Wi-Fi/NAT!`,
+              'err'
+            );
+            net.conn = null;
+            detachIceGraceMonitor();
+            safeCall(() => conn.close());
+          }, HANDSHAKE_TIMEOUT_MS);
+
           if (conn.open) {
-            sendWelcomeIfReady();
+            callbacks.setOnlineStatus(
+              `🤝 [3/3] Kênh P2P đã mở, đang bắt tay với Khách...`,
+              'info'
+            );
+            sendWelcomeNow();
           }
           conn.on('open', () => {
             if (net.transport !== 'peer' || net.conn !== conn) return;
             attachIceGraceMonitor(conn, 'host', hostDisconnectMsg);
-            sendWelcomeIfReady();
+            callbacks.setOnlineStatus(
+              `🤝 [3/3] Kênh P2P đã mở, đang bắt tay (welcome/hello)...`,
+              'info'
+            );
+            sendWelcomeNow();
           });
           conn.on('data', (msg) => {
             if (net.transport !== 'peer' || net.conn !== conn) return;
             if (msg && msg.t === 'hello') {
               attachIceGraceMonitor(conn, 'host', hostDisconnectMsg);
-              sendWelcomeIfReady();
+              sendWelcomeNow();
               onOnlineMatchConnected(msg.profile);
               return;
             }
@@ -649,25 +743,50 @@
           });
           conn.on('close', () => {
             if (net.transport !== 'peer' || net.conn !== conn) return;
-            handlePeerDisconnect('host', hostDisconnectMsg);
+            if (net.connected) {
+              handlePeerDisconnect('host', hostDisconnectMsg);
+            } else {
+              clearHandshakeTimers();
+              clearIceReconnectTimer();
+              detachIceGraceMonitor();
+              net.conn = null;
+              callbacks.setOnlineStatus(
+                `⚠️ Kênh kết nối với Khách bị đóng trước khi vào trận. Phòng ${code} vẫn đang mở, Khách có thể bấm Vào lại!`,
+                'err'
+              );
+            }
           });
-          conn.on('error', () => {
+          conn.on('error', (err) => {
             if (net.transport !== 'peer' || net.conn !== conn) return;
-            handlePeerDisconnect(
-              'host',
-              '⚠️ Lỗi kết nối với Khách (Guest). Tạo phòng mới hoặc chờ kết nối lại!'
-            );
+            const detail = err && (err.type || err.message) ? ` (${err.type || err.message})` : '';
+            if (net.connected) {
+              handlePeerDisconnect(
+                'host',
+                `⚠️ Lỗi kết nối với Khách (Guest)${detail}. Tạo phòng mới hoặc chờ kết nối lại!`
+              );
+            } else {
+              clearHandshakeTimers();
+              clearIceReconnectTimer();
+              detachIceGraceMonitor();
+              net.conn = null;
+              callbacks.setOnlineStatus(
+                `⚠️ Lỗi mở kênh với Khách${detail}. Phòng ${code} vẫn đang mở!`,
+                'err'
+              );
+            }
           });
         });
         peer.on('error', (err) => {
           if (net.peer !== peer) return;
           const errType = err && err.type ? err.type : '';
+          const detail = errType || (err && err.message) || 'unknown';
           if (
             errType === 'unavailable-id' &&
             !net.connected &&
             net.role === 'host' &&
             retryCount < MAX_UNAVAILABLE_ID_RETRIES
           ) {
+            clearHandshakeTimers();
             safeCall(() => peer.destroy());
             if (net.peer === peer) net.peer = null;
             const nextCode = generateRoomCode();
@@ -682,17 +801,18 @@
             callbacks.updateHUD();
             return;
           }
+          clearHandshakeTimers();
           if (errType === 'network' || errType === 'disconnected' || errType === 'server-error') {
             callbacks.setOnlineStatus(
-              '⚠️ Mất kết nối máy chủ P2P. Kiểm tra mạng Internet hoặc bấm Tạo Phòng Mới!',
+              `⚠️ Mất kết nối máy chủ P2P (${detail}). Kiểm tra mạng Internet hoặc bấm Tạo Phòng Mới!`,
               'err'
             );
             return;
           }
           if (!net.connected) {
             callbacks.setOnlineStatus(
-              `📡 Phòng ${net.roomCode} sẵn sàng (chế độ cục bộ / chờ mạng P2P). Chia sẻ mã ${net.roomCode} để vào!`,
-              'info'
+              `⚠️ Lỗi máy chủ P2P (${detail}). Phòng ${net.roomCode} hiện chỉ dùng được 2 tab cùng máy.`,
+              'err'
             );
           }
         });
@@ -734,7 +854,7 @@
       net.role = 'guest';
       net.roomCode = code;
       net.lastRoomCode = code;
-      callbacks.setOnlineStatus(`🔗 Đang kết nối vào phòng ${code} với góc nhìn Lật Đối Xứng 180°...`);
+      callbacks.setOnlineStatus(`⏳ [1/4] Đang tìm phòng ${code} (cục bộ / P2P)...`);
 
       let connectedLocally = false;
 
@@ -750,6 +870,7 @@
           if (!msg) return;
           if (msg.t === 'bc_welcome') {
             connectedLocally = true;
+            clearHandshakeTimers();
             clearIceReconnectTimer();
             detachIceGraceMonitor();
             net.conn = null;
@@ -772,35 +893,65 @@
         bc.postMessage({ from: 'guest', payload: { t: 'bc_hello', profile: state.playerProfile } });
       }
 
-      // 2. If not found in same browser after 220ms, connect across the internet via PeerJS dual channels!
+      // 2. If not found in same browser after 220ms, connect across the internet via PeerJS!
+      // Primary reliable channel opens and completes hello/welcome FIRST; secondary unreliable stateConn
+      // opens lazily AFTER primary handshake succeeds so it NEVER collides with or blocks room entry!
       net.peerFallbackTimer = setTimeout(() => {
         if (connectedLocally || net.role !== 'guest' || net.roomCode !== code) return;
         if (typeof Peer === 'undefined') {
-          callbacks.setOnlineStatus(`❌ Không tìm thấy phòng ${code}. Hãy kiểm tra lại mã phòng!`, 'err');
+          callbacks.setOnlineStatus(
+            `❌ Không tải được thư viện PeerJS để vào phòng ${code}. Hãy kiểm tra mạng Internet!`,
+            'err'
+          );
+          if (callbacks.onGuestDisconnected) callbacks.onGuestDisconnected(code);
           return;
         }
         try {
+          let handshakeStage = 'open_peer';
+          callbacks.setOnlineStatus(`⏳ [1/4] Đang kết nối máy chủ P2P cho phòng ${code}...`);
           const peer = new Peer(undefined, RTC_CONFIG);
           net.peer = peer;
-          peer.on('open', () => {
-            if (net.peer !== peer || connectedLocally || net.role !== 'guest' || net.roomCode !== code) {
+
+          clearHandshakeTimers();
+          handshakeTimer = setTimeout(() => {
+            handshakeTimer = null;
+            if (net.peer !== peer || net.connected || connectedLocally || net.role !== 'guest') {
               return;
             }
-            // Reliable channel for control, handshake, input, actions, FX events, ping & matchOver
-            const guestDisconnectMsg = `⚠️ Mất kết nối phòng ${code}. Bấm "Vào lại phòng" để kết nối lại nhanh!`;
-            const conn = peer.connect(`sppro-v1-${code}`, {
-              reliable: true,
-              metadata: { channel: 'reliable' },
-            });
-            net.conn = conn;
-            net.transport = 'peer';
-            attachIceGraceMonitor(conn, 'guest', guestDisconnectMsg);
+            const iceSt = getConnIceState(net.conn);
+            const stageText =
+              handshakeStage === 'open_peer'
+                ? '1/4 Mở kết nối máy chủ P2P'
+                : handshakeStage === 'connecting'
+                  ? '2/4 Mở kênh WebRTC tới Chủ phòng'
+                  : '3/4 Bắt tay hello/welcome';
+            clearIceReconnectTimer();
+            detachIceGraceMonitor();
+            if (net.conn) {
+              const timedOutConn = net.conn;
+              net.conn = null;
+              safeCall(() => timedOutConn.close());
+            }
+            callbacks.setOnlineStatus(
+              `❌ Hết thời gian kết nối (12s) tại bước [${stageText}] (ICE: ${iceSt}). Thử bấm "Vào lại phòng" hoặc kiểm tra Wi-Fi/NAT!`,
+              'err'
+            );
+            if (callbacks.onGuestDisconnected) callbacks.onGuestDisconnected(code);
+          }, HANDSHAKE_TIMEOUT_MS);
 
-            // Dedicated Unreliable / Unordered channel for low-latency state snapshots!
+          const openSecondaryStateChannel = () => {
+            if (
+              net.peer !== peer ||
+              net.transport !== 'peer' ||
+              !net.connected ||
+              net.stateConn ||
+              peer.destroyed
+            ) {
+              return;
+            }
             safeCall(() => {
               const stateConn = peer.connect(`sppro-v1-${code}`, {
                 reliable: false,
-                ordered: false,
                 metadata: { channel: 'state' },
               });
               net.stateConn = stateConn;
@@ -815,19 +966,60 @@
                 if (net.stateConn === stateConn) net.stateConn = null;
               });
             });
+          };
 
-            conn.on('open', () => {
-              if (net.transport !== 'peer' || net.conn !== conn) return;
-              attachIceGraceMonitor(conn, 'guest', guestDisconnectMsg);
-              if (isConnReady(conn)) {
-                safeCall(() => conn.send({ t: 'hello', profile: state.playerProfile }));
-              }
+          peer.on('open', () => {
+            if (net.peer !== peer || connectedLocally || net.role !== 'guest' || net.roomCode !== code) {
+              return;
+            }
+            handshakeStage = 'connecting';
+            callbacks.setOnlineStatus(
+              `🔗 [2/4] Đã vào máy chủ P2P, đang gọi phòng ${code}...`
+            );
+            // Primary Reliable channel opens FIRST for rock-solid cross-device handshake!
+            const guestDisconnectMsg = `⚠️ Mất kết nối phòng ${code}. Bấm "Vào lại phòng" để kết nối lại nhanh!`;
+            const conn = peer.connect(`sppro-v1-${code}`, {
+              reliable: true,
+              metadata: { channel: 'reliable' },
             });
+            net.conn = conn;
+            net.transport = 'peer';
+            attachIceGraceMonitor(conn, 'guest', guestDisconnectMsg);
+
+            const sendHelloAndArmRetry = () => {
+              if (net.transport !== 'peer' || net.conn !== conn || net.connected) return;
+              safeCall(() => conn.send({ t: 'hello', profile: state.playerProfile }));
+              if (helloRetryTimer) clearTimeout(helloRetryTimer);
+              helloRetryTimer = setTimeout(() => {
+                helloRetryTimer = null;
+                if (net.transport !== 'peer' || net.conn !== conn || net.connected) return;
+                if (conn.open) {
+                  safeCall(() => conn.send({ t: 'hello', profile: state.playerProfile }));
+                }
+              }, 1800);
+            };
+
+            const onPrimaryOpen = () => {
+              if (net.transport !== 'peer' || net.conn !== conn) return;
+              handshakeStage = 'handshake';
+              attachIceGraceMonitor(conn, 'guest', guestDisconnectMsg);
+              callbacks.setOnlineStatus(
+                `🤝 [3/4] Đã mở kênh P2P phòng ${code}, đang bắt tay (hello/welcome)...`
+              );
+              sendHelloAndArmRetry();
+            };
+
+            if (conn.open) {
+              onPrimaryOpen();
+            }
+            conn.on('open', onPrimaryOpen);
             conn.on('data', (msg) => {
               if (net.transport !== 'peer' || net.conn !== conn) return;
               if (msg && msg.t === 'welcome') {
                 attachIceGraceMonitor(conn, 'guest', guestDisconnectMsg);
                 onOnlineMatchConnected(msg.profile);
+                // Lazily open secondary unreliable state channel AFTER primary match is already live!
+                setTimeout(openSecondaryStateChannel, 250);
                 return;
               }
               handleNetMessage(msg);
@@ -837,55 +1029,68 @@
               if (net.connected) {
                 handlePeerDisconnect('guest', guestDisconnectMsg);
               } else {
+                clearHandshakeTimers();
                 clearIceReconnectTimer();
                 detachIceGraceMonitor();
                 net.conn = null;
                 callbacks.setOnlineStatus(
-                  `❌ Không thể kết nối vào phòng ${code}. Kiểm tra lại mã phòng!`,
+                  `❌ Kênh vào phòng ${code} bị đóng trước khi bắt tay xong. Bấm "Vào lại phòng" để thử lại!`,
                   'err'
                 );
+                if (callbacks.onGuestDisconnected) callbacks.onGuestDisconnected(code);
               }
             });
-            conn.on('error', () => {
+            conn.on('error', (err) => {
               if (net.transport !== 'peer' || net.conn !== conn) return;
+              const detail = err && (err.type || err.message) ? ` (${err.type || err.message})` : '';
               if (net.connected) {
-                handlePeerDisconnect('guest', guestDisconnectMsg);
+                handlePeerDisconnect('guest', `${guestDisconnectMsg}${detail}`);
               } else {
+                clearHandshakeTimers();
                 clearIceReconnectTimer();
                 detachIceGraceMonitor();
                 callbacks.setOnlineStatus(
-                  `❌ Không thể kết nối vào phòng ${code}. Kiểm tra lại mã phòng!`,
+                  `❌ Lỗi kênh kết nối vào phòng ${code}${detail}. Kiểm tra lại mã phòng hoặc thử lại!`,
                   'err'
                 );
+                if (callbacks.onGuestDisconnected) callbacks.onGuestDisconnected(code);
               }
             });
           });
           peer.on('error', (err) => {
             if (net.peer !== peer) return;
+            clearHandshakeTimers();
             const errType = err && err.type ? err.type : '';
+            const detail = errType || (err && err.message) || 'unknown';
             if (errType === 'peer-unavailable') {
               callbacks.setOnlineStatus(
                 `❌ Sai mã phòng ${code} hoặc Chủ phòng đã đóng phòng!`,
                 'err'
               );
+              if (callbacks.onGuestDisconnected) callbacks.onGuestDisconnected(code);
               return;
             }
             if (errType === 'network' || errType === 'disconnected' || errType === 'server-error') {
               callbacks.setOnlineStatus(
-                '⚠️ Lỗi mạng P2P. Hãy kiểm tra kết nối Internet hoặc thử vào lại phòng!',
+                `⚠️ Lỗi mạng P2P (${detail}). Kiểm tra kết nối Internet hoặc bấm "Vào lại phòng"!`,
                 'err'
               );
+              if (callbacks.onGuestDisconnected) callbacks.onGuestDisconnected(code);
               return;
             }
             if (!net.connected) {
               callbacks.setOnlineStatus(
-                `❌ Không tìm thấy phòng ${code}. Hãy chắc chắn Chủ phòng đã tạo phòng!`,
+                `❌ Không thể vào phòng ${code} (${detail}). Đảm bảo Chủ phòng đã tạo phòng và bấm thử lại!`,
                 'err'
               );
+              if (callbacks.onGuestDisconnected) callbacks.onGuestDisconnected(code);
             }
           });
-        } catch {
-          callbacks.setOnlineStatus(`❌ Lỗi khởi tạo kết nối tới phòng ${code}.`, 'err');
+        } catch (err) {
+          clearHandshakeTimers();
+          const detail = err && err.message ? ` (${err.message})` : '';
+          callbacks.setOnlineStatus(`❌ Lỗi khởi tạo kết nối tới phòng ${code}${detail}.`, 'err');
+          if (callbacks.onGuestDisconnected) callbacks.onGuestDisconnected(code);
         }
       }, 220);
 
