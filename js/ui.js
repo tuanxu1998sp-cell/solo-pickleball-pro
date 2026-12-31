@@ -572,6 +572,20 @@
       }
     }
 
+    function isAnyOverlayVisible() {
+      return Boolean(
+        (startOverlay && startOverlay.classList.contains('visible')) ||
+          (pauseOverlay && pauseOverlay.classList.contains('visible')) ||
+          (gameOverOverlay && gameOverOverlay.classList.contains('visible'))
+      );
+    }
+
+    function syncOverlayBodyClass() {
+      if (document.body) {
+        document.body.classList.toggle('overlay-open', isAnyOverlayVisible());
+      }
+    }
+
     function updateHUD() {
       const isDuel = isDuelLike();
       const isOnline = state.gameType === 'online';
@@ -707,6 +721,7 @@
         skillsPanelEl.classList.toggle('show-mobile-dash', Boolean(state.showMobileDashButton));
       }
 
+      syncOverlayBodyClass();
       positionFloatingJoystickIdle();
     }
 
@@ -959,6 +974,7 @@
       if (!startOverlay || !guideView) return;
       startOverlay.classList.add('visible');
       showStartView(guideView);
+      syncOverlayBodyClass();
       updateHUD();
     }
 
@@ -966,6 +982,7 @@
       markGuideSeen();
       showStartView(startMainView);
       if (startOverlay && state.mode === 'start') startOverlay.classList.add('visible');
+      syncOverlayBodyClass();
     }
 
     function maybeShowFirstTimeGuide() {
@@ -987,11 +1004,13 @@
         if (startOverlay) startOverlay.classList.remove('visible');
         if (gameOverOverlay) gameOverOverlay.classList.remove('visible');
       }
+      syncOverlayBodyClass();
     }
 
     function onGuestOverlaysReset() {
       if (gameOverOverlay) gameOverOverlay.classList.remove('visible');
       if (startOverlay) startOverlay.classList.remove('visible');
+      syncOverlayBodyClass();
     }
 
     function prefillJoinCode(code) {
@@ -1065,6 +1084,7 @@
 
     function showPauseOverlay(visible) {
       if (pauseOverlay) pauseOverlay.classList.toggle('visible', Boolean(visible));
+      syncOverlayBodyClass();
     }
 
     function showMainMenuOverlays() {
@@ -1072,6 +1092,7 @@
       if (gameOverOverlay) gameOverOverlay.classList.remove('visible');
       showStartView(startMainView);
       if (startOverlay) startOverlay.classList.add('visible');
+      syncOverlayBodyClass();
     }
 
     function updateRematchUI() {
@@ -1108,6 +1129,7 @@
       if (startOverlay) startOverlay.classList.remove('visible');
       if (pauseOverlay) pauseOverlay.classList.remove('visible');
       if (gameOverOverlay) gameOverOverlay.classList.remove('visible');
+      syncOverlayBodyClass();
     }
 
     function showGameOverUI({ badgeText, titleText, detailText, isWin, stats }) {
@@ -1164,6 +1186,7 @@
       updateRematchUI();
       if (pauseOverlay) pauseOverlay.classList.remove('visible');
       if (gameOverOverlay) gameOverOverlay.classList.add('visible');
+      syncOverlayBodyClass();
     }
 
     function spawnPopup(x, y, text, color = '#ffffff', scale = 1, options = {}) {
@@ -1451,6 +1474,7 @@
         'pointerdown',
         (e) => {
           if (!floatingJoystickEl || !floatingJoystickKnobEl) return;
+          if (isAnyOverlayVisible()) return;
           if (joystickPointerId !== null || desktopJoyPointerId !== null) return;
           if (activeSkillPointers.has(e.pointerId)) return;
           if (!isFloatingJoystickMode(e)) return;
@@ -1463,12 +1487,18 @@
           if (e.pointerType === 'mouse' && e.button !== 0) return;
           if (e.clientX >= window.innerWidth * 0.5) return;
 
-          const target = e.target;
+          const rawTarget = e.target;
+          const targetEl =
+            rawTarget && rawTarget.nodeType === 1
+              ? rawTarget
+              : rawTarget && rawTarget.parentElement
+                ? rawTarget.parentElement
+                : null;
           if (
-            target &&
-            target.closest &&
-            target.closest(
-              'button, input, textarea, select, a, .hud, .overlay.visible, .skills-panel, #desktopJoystick'
+            targetEl &&
+            targetEl.closest &&
+            targetEl.closest(
+              'button, input, textarea, select, a, label, .hud, .overlay, .overlay-card, .skills-panel, #desktopJoystick'
             )
           ) {
             return;
@@ -2261,13 +2291,31 @@
         });
       }
 
-      // Strict Mobile Anti-Zoom Guard (blocks iOS Safari pinch/double-tap zoom while allowing 1-finger scroll & taps in modals!)
-      const isInsideScrollableModal = (target) =>
-        Boolean(
-          target &&
-            target.closest &&
-            target.closest('.overlay.visible, .overlay-card, .guide-card, .customizer-card, .online-card')
+      // Strict Mobile Anti-Zoom Guard (blocks iOS Safari pinch/double-tap zoom while NEVER blocking menu taps, clicks, or modal scroll!)
+      const asElement = (target) =>
+        target && target.nodeType === 1
+          ? target
+          : target && target.parentElement
+            ? target.parentElement
+            : null;
+
+      const isInsideScrollableModal = (target) => {
+        const el = asElement(target);
+        return Boolean(
+          el &&
+            el.closest &&
+            el.closest('.overlay, .overlay-card, .guide-card, .customizer-card, .online-card')
         );
+      };
+
+      const isInteractiveTarget = (target) => {
+        const el = asElement(target);
+        return Boolean(
+          el &&
+            el.closest &&
+            el.closest('button, input, textarea, select, label, a, .hud, .overlay, .overlay-card')
+        );
+      };
 
       const preventGestureZoom = (e) => {
         e.preventDefault();
@@ -2276,16 +2324,13 @@
       document.addEventListener('gesturechange', preventGestureZoom, { passive: false });
       document.addEventListener('gestureend', preventGestureZoom, { passive: false });
 
-      // Block 2+ finger touchmove pinch-zoom everywhere & prevent page drag outside modals while allowing 1-finger modal scroll
+      // Block 2+ finger pinch-zoom everywhere; NEVER preventDefault on 1-finger touchmove so button taps & modal scroll never freeze!
       document.addEventListener(
         'touchmove',
         (e) => {
           if (e.touches && e.touches.length > 1) {
             e.preventDefault();
-            return;
           }
-          if (isInsideScrollableModal(e.target) || isTypingInInput()) return;
-          e.preventDefault();
         },
         { passive: false }
       );
@@ -2296,11 +2341,7 @@
         'touchend',
         (e) => {
           if (!e.touches || e.touches.length > 0) return;
-          const target = e.target;
-          if (
-            isInsideScrollableModal(target) ||
-            (target && target.closest && target.closest('button, input, textarea, select, label, a'))
-          ) {
+          if (isAnyOverlayVisible() || isInteractiveTarget(e.target)) {
             lastGameplayTouchEndMs = 0;
             return;
           }
@@ -2316,7 +2357,7 @@
       document.addEventListener(
         'dblclick',
         (e) => {
-          if (!isTypingInInput() && !isInsideScrollableModal(e.target)) {
+          if (!isAnyOverlayVisible() && !isTypingInInput() && !isInteractiveTarget(e.target)) {
             e.preventDefault();
           }
         },
