@@ -79,6 +79,15 @@
     const pauseRestartBtn = document.getElementById('pauseRestartBtn');
     const pauseMenuBtn = document.getElementById('pauseMenuBtn');
     const gameOverOverlay = document.getElementById('gameOverOverlay');
+
+    // Portal modal overlays directly to <body> so mobile .stage-wrap container-type: size NEVER traps position: fixed or corrupts Game Over hit-testing!
+    if (document.body) {
+      for (const ov of [startOverlay, pauseOverlay, gameOverOverlay]) {
+        if (ov && ov.parentElement !== document.body) {
+          document.body.appendChild(ov);
+        }
+      }
+    }
     const startBtn = document.getElementById('startBtn');
     const playAgainBtn = document.getElementById('playAgainBtn');
     const gameOverMenuBtn = document.getElementById('gameOverMenuBtn');
@@ -419,6 +428,20 @@
         state.keys[k] = false;
       }
       const hadSkillOrCanvas = activeSkillPointers.size > 0 || canvasMousePointerId !== null;
+      if (desktopJoyPointerId !== null && desktopJoystickEl && desktopJoystickEl.releasePointerCapture) {
+        try {
+          desktopJoystickEl.releasePointerCapture(desktopJoyPointerId);
+        } catch {
+          // ignore if not captured
+        }
+      }
+      if (dashPointerId !== null && mobileDashBtn && mobileDashBtn.releasePointerCapture) {
+        try {
+          mobileDashBtn.releasePointerCapture(dashPointerId);
+        } catch {
+          // ignore if not captured
+        }
+      }
       joystickPointerId = null;
       lastJoystickEventMs = 0;
       desktopJoyPointerId = null;
@@ -578,11 +601,18 @@
       }
     }
 
+    function isOverlayShown(el) {
+      if (!el) return false;
+      if (el.classList.contains('visible')) return true;
+      const d = el.style && el.style.display;
+      return Boolean(d && d !== 'none' && !el.classList.contains('hidden'));
+    }
+
     function isAnyOverlayVisible() {
       return Boolean(
-        (startOverlay && startOverlay.classList.contains('visible')) ||
-          (pauseOverlay && pauseOverlay.classList.contains('visible')) ||
-          (gameOverOverlay && gameOverOverlay.classList.contains('visible'))
+        isOverlayShown(startOverlay) ||
+          isOverlayShown(pauseOverlay) ||
+          isOverlayShown(gameOverOverlay)
       );
     }
 
@@ -1205,8 +1235,10 @@
       }
 
       updateRematchUI();
+      if (startOverlay) startOverlay.classList.remove('visible');
       if (pauseOverlay) pauseOverlay.classList.remove('visible');
       if (gameOverOverlay) gameOverOverlay.classList.add('visible');
+      clearAllMovementInputs();
       syncOverlayBodyClass();
     }
 

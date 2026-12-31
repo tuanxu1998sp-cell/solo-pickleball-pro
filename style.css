@@ -732,11 +732,11 @@ button {
   touch-action: none;
 }
 
-/* Overlays */
+/* Overlays (portaled to <body> so position: fixed ALWAYS sits above .stage-wrap, HUD, skills & joystick) */
 .overlay {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: 2000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -751,6 +751,11 @@ button {
   transition: opacity 0.22s ease, visibility 0.22s ease;
 }
 
+.overlay:not(.visible),
+.overlay:not(.visible) * {
+  pointer-events: none !important;
+}
+
 .overlay.visible {
   opacity: 1;
   visibility: visible;
@@ -759,7 +764,7 @@ button {
 
 .overlay-card {
   position: relative;
-  z-index: 1001;
+  z-index: 2001;
   width: 100%;
   max-width: 425px;
   max-height: calc(100% - 8px);
@@ -776,12 +781,25 @@ button {
   overscroll-behavior: contain;
 }
 
-.overlay-card button,
-.overlay-card input,
-.overlay-card a,
-.overlay-card .guide-section {
+.overlay.visible .overlay-card button,
+.overlay.visible .overlay-card input,
+.overlay.visible .overlay-card a {
+  touch-action: manipulation;
+  pointer-events: auto;
+}
+
+.overlay.visible .overlay-card .guide-section {
   touch-action: pan-y;
   pointer-events: auto;
+}
+
+body.overlay-open .skills-panel,
+body.overlay-open .skills-panel .skill-btn,
+body.overlay-open .mobile-dash-btn,
+body.overlay-open .floating-joystick,
+body.overlay-open #desktopJoystick,
+body.overlay-open #gameCanvas {
+  pointer-events: none !important;
 }
 
 .badge {
@@ -2027,20 +2045,7 @@ kbd {
     opacity: 0.36;
   }
 
-  /* When any menu/modal overlay is open on mobile, lift .stage-wrap out of size containment so fixed overlays cover the full viewport cleanly above HUD, skills & joystick */
-  body.overlay-open .stage-wrap {
-    container-type: normal;
-    position: relative;
-    z-index: 1000;
-  }
-
-  body.overlay-open .skills-panel,
-  body.overlay-open .skills-panel .skill-btn,
-  body.overlay-open .mobile-dash-btn,
-  body.overlay-open .floating-joystick,
-  body.overlay-open #gameCanvas {
-    pointer-events: none !important;
-  }
+  /* Overlays are portaled directly to <body>; keep .stage-wrap container-type untouched to avoid WebKit hit-test corruption */
 
   /* 2. DINK (Q): hero secondary 56x56 at inner arc center (~9.3px gap to ĐÁNH) */
   .skills-panel .skill-btn.skill-dink {
@@ -2167,7 +2172,7 @@ kbd {
   .overlay {
     position: fixed;
     inset: 0;
-    z-index: 1000;
+    z-index: 2000;
     padding: calc(10px + env(safe-area-inset-top, 0px)) 10px calc(12px + env(safe-area-inset-bottom, 0px));
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
