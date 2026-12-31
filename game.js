@@ -501,10 +501,14 @@
   }
 
   function loop(timestamp) {
+    if (!Number.isFinite(timestamp)) {
+      requestAnimationFrame(loop);
+      return;
+    }
     if (!lastTimestamp) lastTimestamp = timestamp;
     const rawDt = Math.max(0, (timestamp - lastTimestamp) / 1000);
     lastTimestamp = timestamp;
-    const dt = Math.min(rawDt, 0.05);
+    const dt = Number.isFinite(rawDt) ? Math.min(rawDt, 0.05) : FIXED_DT;
 
     if (state.paused && state.gameType !== 'online') {
       accumulator = 0;

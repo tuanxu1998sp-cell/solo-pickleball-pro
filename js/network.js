@@ -129,14 +129,18 @@
       if (state.online.pendingFx.length > 20) state.online.pendingFx.shift();
     }
 
+    function isConnReady(c) {
+      return Boolean(c && c.open && (!c.dataChannel || c.dataChannel.readyState === 'open'));
+    }
+
     function sendNetMessage(msg, { unreliable = false } = {}) {
       const net = state.online;
       if (net.transport === 'bc' && net.bc) {
         safeCall(() => net.bc.postMessage({ from: net.role, payload: msg }));
       } else if (net.transport === 'peer') {
-        const useStateChan = Boolean(unreliable && net.stateConn && net.stateConn.open);
+        const useStateChan = Boolean(unreliable && isConnReady(net.stateConn));
         const targetConn = useStateChan ? net.stateConn : net.conn;
-        if (targetConn && targetConn.open) {
+        if (isConnReady(targetConn)) {
           // Backpressure guard on unreliable channel: drop single state/input frame instead of queuing stale lag!
           if (
             unreliable &&
@@ -344,6 +348,14 @@
       net.pingStale = false;
       net.localRematchReady = false;
       net.peerRematchReady = false;
+      net.guestInput = { dx: 0, dy: 0, bias: 0, autoChase: false, manualHold: false };
+      net.interp.active = false;
+      state.player.charging = false;
+      state.player.chargeAmount = 0;
+      state.player.chargeKeyCode = null;
+      state.ai.charging = false;
+      state.ai.chargeAmount = 0;
+      state.ai.chargeKeyCode = null;
       state.mode = 'start';
       if (callbacks.updatePingBadge) callbacks.updatePingBadge();
       callbacks.openOnlineLobby();
@@ -380,6 +392,9 @@
             conn.on('close', () => {
               if (net.stateConn === conn) net.stateConn = null;
             });
+            conn.on('error', () => {
+              if (net.stateConn === conn) net.stateConn = null;
+            });
             return;
           }
 
@@ -390,7 +405,9 @@
           net.conn = conn;
           net.transport = 'peer';
           conn.on('open', () => {
-            conn.send({ t: 'welcome', profile: state.playerProfile });
+            if (isConnReady(conn)) {
+              safeCall(() => conn.send({ t: 'welcome', profile: state.playerProfile }));
+            }
           });
           conn.on('data', (msg) => {
             if (msg && msg.t === 'hello') {
@@ -403,6 +420,12 @@
             handlePeerDisconnect(
               'host',
               '⚠️ Khách (Guest) đã thoát phòng. Tạo phòng mới hoặc chờ kết nối lại!'
+            );
+          });
+          conn.on('error', () => {
+            handlePeerDisconnect(
+              'host',
+              '⚠️ Lỗi kết nối với Khách (Guest). Tạo phòng mới hoặc chờ kết nối lại!'
             );
           });
         });
@@ -545,10 +568,15 @@
               stateConn.on('close', () => {
                 if (net.stateConn === stateConn) net.stateConn = null;
               });
+              stateConn.on('error', () => {
+                if (net.stateConn === stateConn) net.stateConn = null;
+              });
             });
 
             conn.on('open', () => {
-              conn.send({ t: 'hello', profile: state.playerProfile });
+              if (isConnReady(conn)) {
+                safeCall(() => conn.send({ t: 'hello', profile: state.playerProfile }));
+              }
             });
             conn.on('data', (msg) => {
               if (msg && msg.t === 'welcome') {
@@ -564,10 +592,17 @@
               );
             });
             conn.on('error', () => {
-              callbacks.setOnlineStatus(
-                `❌ Không thể kết nối vào phòng ${code}. Kiểm tra lại mã phòng!`,
-                'err'
-              );
+              if (net.connected) {
+                handlePeerDisconnect(
+                  'guest',
+                  `⚠️ Mất kết nối phòng ${code}. Bấm "Vào lại phòng" để kết nối lại nhanh!`
+                );
+              } else {
+                callbacks.setOnlineStatus(
+                  `❌ Không thể kết nối vào phòng ${code}. Kiểm tra lại mã phòng!`,
+                  'err'
+                );
+              }
             });
           });
           peer.on('error', (err) => {
@@ -722,6 +757,7 @@
     }
 
     function stepGuestInterpolation(dt) {
+      if (!Number.isFinite(dt) || dt <= 0) return;
       const interp = state.online.interp;
       if (!interp || !interp.active) return;
 
@@ -882,7 +918,7 @@
     }
 
     function quantizeAxis(v) {
-      if (Math.abs(v) < 0.03) return 0;
+      if (!Number.isFinite(v) || Math.abs(v) < 0.03) return 0;
       if (Math.abs(v) >= 0.96) return Math.sign(v);
       return Math.round(v * 20) / 20;
     }
@@ -1074,71 +1110,80 @@
       }
 
       const prevMode = state.mode;
-      state.mode = snap.mode;
+      if (typeof snap.mode === 'string') state.mode = snap.mode;
       state.proRules = Boolean(snap.proRules);
-      if (typeof snap.winScore === 'number' && snap.winScore > 0) {
+      if (typeof snap.winScore === 'number' && Number.isFinite(snap.winScore) && snap.winScore > 0) {
         state.winScore = snap.winScore;
       }
-      state.playerScore = snap.playerScore;
-      state.aiScore = snap.aiScore;
-      state.server = snap.server;
-      state.serveSide = snap.serveSide;
+      if (Number.isFinite(snap.playerScore)) state.playerScore = snap.playerScore;
+      if (Number.isFinite(snap.aiScore)) state.aiScore = snap.aiScore;
+      if (snap.server === 'player' || snap.server === 'ai') state.server = snap.server;
+      if (snap.serveSide === 1 || snap.serveSide === -1) state.serveSide = snap.serveSide;
       if (snap.serveTargetBox) state.serveTargetBox = snap.serveTargetBox;
-      state.rally = snap.rally;
-      state.rallyShots = snap.rallyShots;
-      state.bestRallyThisMatch = snap.bestRally || 0;
+      if (Number.isFinite(snap.rally)) state.rally = snap.rally;
+      if (Number.isFinite(snap.rallyShots)) state.rallyShots = snap.rallyShots;
+      state.bestRallyThisMatch = Number.isFinite(snap.bestRally) ? snap.bestRally : 0;
       if (snap.hostProfile) state.online.hostProfile = snap.hostProfile;
       state.online.guestStrikeRange = Boolean(snap.guestStrikeRange);
 
       const interp = state.online.interp;
-      const shouldLerp = interp.active && prevMode === 'playing' && snap.mode === 'playing';
+      const shouldLerpBall = interp.active && prevMode === 'playing' && snap.mode === 'playing';
+      const shouldLerpChars =
+        interp.active &&
+        ((prevMode === 'playing' && snap.mode === 'playing') ||
+          (prevMode === 'serve_ready' && snap.mode === 'serve_ready'));
       interp.extrapTime = 0;
 
-      if (snap.player) {
+      if (snap.player && Number.isFinite(snap.player.x) && Number.isFinite(snap.player.y)) {
         const { x, y, ...restP } = snap.player;
         Object.assign(state.player, restP);
         interp.playerX = x;
         interp.playerY = y;
-        interp.playerVx = restP.vx || 0;
-        interp.playerVy = restP.vy || 0;
-        if (!shouldLerp) {
+        interp.playerVx = Number.isFinite(restP.vx) ? restP.vx : 0;
+        interp.playerVy = Number.isFinite(restP.vy) ? restP.vy : 0;
+        if (!shouldLerpChars) {
           state.player.x = x;
           state.player.y = y;
         }
       }
-      if (snap.ai) {
+      if (snap.ai && Number.isFinite(snap.ai.x) && Number.isFinite(snap.ai.y)) {
         const { x, y, ...restA } = snap.ai;
         Object.assign(state.ai, restA);
         interp.aiX = x;
         interp.aiY = y;
-        interp.aiVx = restA.vx || 0;
-        interp.aiVy = restA.vy || 0;
-        if (!shouldLerp) {
+        interp.aiVx = Number.isFinite(restA.vx) ? restA.vx : 0;
+        interp.aiVy = Number.isFinite(restA.vy) ? restA.vy : 0;
+        if (!shouldLerpChars) {
           state.ai.x = x;
           state.ai.y = y;
         }
       }
 
-      if (snap.ball) {
+      if (
+        snap.ball &&
+        Number.isFinite(snap.ball.x) &&
+        Number.isFinite(snap.ball.y) &&
+        Number.isFinite(snap.ball.z)
+      ) {
         const b = state.ball;
         const prevPhase = b.phase;
         interp.ballX = snap.ball.x;
         interp.ballY = snap.ball.y;
         interp.ballZ = snap.ball.z;
-        interp.ballVx = snap.ball.vx || 0;
-        interp.ballVy = snap.ball.vy || 0;
-        interp.ballVz = snap.ball.vz || 0;
-        interp.ballCurveX = snap.ball.curveAccelX || 0;
-        if (!shouldLerp) {
+        interp.ballVx = Number.isFinite(snap.ball.vx) ? snap.ball.vx : 0;
+        interp.ballVy = Number.isFinite(snap.ball.vy) ? snap.ball.vy : 0;
+        interp.ballVz = Number.isFinite(snap.ball.vz) ? snap.ball.vz : 0;
+        interp.ballCurveX = Number.isFinite(snap.ball.curveAccelX) ? snap.ball.curveAccelX : 0;
+        if (!shouldLerpBall) {
           b.x = snap.ball.x;
           b.y = snap.ball.y;
           b.z = snap.ball.z;
           b.trail.length = 0;
         }
-        b.vx = snap.ball.vx;
-        b.vy = snap.ball.vy;
-        b.vz = snap.ball.vz;
-        b.curveAccelX = snap.ball.curveAccelX;
+        b.vx = interp.ballVx;
+        b.vy = interp.ballVy;
+        b.vz = interp.ballVz;
+        b.curveAccelX = interp.ballCurveX;
         b.sliceSpin = snap.ball.sliceSpin;
         b.isServeBall = snap.ball.isServeBall;
         b.shotType = snap.ball.shotType;

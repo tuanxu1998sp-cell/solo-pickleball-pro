@@ -56,6 +56,7 @@
         swingHitApplied: false,
         swingBufferTimer: 0,
         swingBufferSkill: 'drive',
+        swingBufferCharge: 0,
         hitFlash: 0,
         counterAuraTimer: 0,
         dashTimer: 0,
@@ -91,6 +92,7 @@
       char.swingSide = 'forehand';
       char.swingHitApplied = false;
       char.swingBufferTimer = 0;
+      char.swingBufferCharge = 0;
       char.hitFlash = 0;
       char.counterAuraTimer = 0;
       char.dashTimer = 0;

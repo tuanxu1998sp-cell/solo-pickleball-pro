@@ -142,6 +142,10 @@
       const expectedPhase = isTopSide ? 'to_opponent' : 'to_player';
       if (b.phase !== expectedPhase) return false;
       if (b.z > 168) return false;
+      // Prevent reaching across the net plane to strike before the ball enters striker's half
+      if (perspective.isDuelLike()) {
+        if (isTopSide ? b.y > C.NET_Y - 4 : b.y < C.NET_Y + 4) return false;
+      }
 
       const dx = b.x - char.x;
       const dy = b.y - char.y;

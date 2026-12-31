@@ -442,7 +442,12 @@
         vz = ((aiPowerEval.netTargetZ || 44) - b.z + 0.5 * GRAVITY * tNet * tNet) / tNet;
       }
 
-      b.vz = Math.max(155, Math.min(610, vz));
+      if (!Number.isFinite(vz)) vz = 240;
+      const minAiVz =
+        !isPopUp && (aiPowerEval.forceNetClip || aiSkillId === 'smash' || b.z >= HEIGHT_SMASH_Z)
+          ? -220
+          : 120;
+      b.vz = Math.max(minAiVz, Math.min(610, vz));
       b.shotType = isPopUp ? 'lob' : aiSkillId;
       b.shotPower = Math.min(1, forwardSpeed / 650);
       b.sliceSpin = aiSkillId === 'slice' && !isPopUp;

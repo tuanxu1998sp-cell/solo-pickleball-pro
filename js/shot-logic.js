@@ -192,9 +192,19 @@
       p.counterAuraTimer = 0;
       p.dashTimer = 0;
       p.dashCooldown = 0;
+      p.swingTimer = 0;
+      p.swingCooldown = 0;
+      p.swingBufferTimer = 0;
+      p.swingBufferCharge = 0;
+      p.swingHitApplied = false;
       ai.counterAuraTimer = 0;
       ai.dashTimer = 0;
       ai.dashCooldown = 0;
+      ai.swingTimer = 0;
+      ai.swingCooldown = 0;
+      ai.swingBufferTimer = 0;
+      ai.swingBufferCharge = 0;
+      ai.swingHitApplied = false;
       b.trail = [];
       b.bounces = 0;
       b.deadRollTimer = 0;
@@ -843,7 +853,10 @@
         state.ai.charging = false;
         state.ai.chargeAmount = 0;
         state.ai.chargeKeyCode = null;
-        if (wasCharging && state.online.connected) {
+        if (
+          state.online.connected &&
+          (wasCharging || state.mode === 'playing' || state.mode === 'serve_ready')
+        ) {
           callbacks.sendNetMessage({ t: 'action', act: 'cancel' });
         }
         return;
@@ -863,13 +876,14 @@
       if (char.swingCooldown > 0.05) {
         char.swingBufferTimer = 0.13;
         char.swingBufferSkill = chosenSkill;
-        char.swingCharge = chargePower;
+        char.swingBufferCharge = chargePower;
         return;
       }
       executeSideSwing(side, chosenSkill, chargePower, worldBias);
     }
 
     function executeSideSwing(side, skillId = 'drive', chargePower = 0, worldBias = 0) {
+      if (state.mode !== 'playing') return;
       const isTop = side === 'ai';
       const char = isTop ? state.ai : state.player;
       const b = state.ball;
@@ -1197,11 +1211,12 @@
           vz = ((powerEval.netTargetZ || 48) - b.z + 0.5 * GRAVITY * tNet * tNet) / tNet;
         } else {
           vz = (0 - b.z + 0.5 * GRAVITY * flightTime * flightTime) / Math.max(0.24, flightTime);
-          const tNet = distToNet / forwardSpeed;
+          const rawTNet = Math.max(0.14, distToNet / forwardSpeed);
+          const tNet = rawTNet / Math.pow(AIR_DRAG, rawTNet * 30);
           const zAtNet = b.z + vz * tNet - 0.5 * GRAVITY * tNet * tNet;
           const minNetZ = isMegaSmash ? 44 : powerEval.netTargetZ || 50;
           if (zAtNet < minNetZ) {
-            vz = (minNetZ - b.z + 0.5 * GRAVITY * tNet * tNet) / Math.max(0.14, tNet);
+            vz = (minNetZ - b.z + 0.5 * GRAVITY * tNet * tNet) / tNet;
           }
         }
       } else {
@@ -1212,9 +1227,17 @@
         vz = (wallZ - b.z + 0.5 * GRAVITY * flightTime * flightTime) / Math.max(0.22, flightTime);
       }
 
+      if (!Number.isFinite(vx)) vx = 0;
+      if (!Number.isFinite(vz)) vz = 240;
+      const minVz =
+        forceLowNet || (isPowerWeak && powerEval.forceNetClip)
+          ? -260
+          : skillId === 'smash' || b.z >= C.HEIGHT_SMASH_Z
+            ? -300
+            : 80;
       b.vx = vx;
       b.vy = isTop ? forwardSpeed : -forwardSpeed;
-      b.vz = Math.max(90, Math.min(720, vz));
+      b.vz = Math.max(minVz, Math.min(720, vz));
       b.curveAccelX = curveAccelX;
       b.shotType = forcePopUp ? 'lob' : skillId;
       b.shotPower = Math.min(1, forwardSpeed / 780);
@@ -1389,10 +1412,7 @@
         }
       } else if (isPowerWeak && powerEval.forceNetClip) {
         callbacks.spawnPopup(b.x, b.y + popYOff, `⚠️ QUÁ NHẸ (${Math.round(chargeBoost * 100)}%)!`, '#f87171', 1.0);
-      } else if (
-        isPowerOver &&
-        powerEval.overshootPx >= (skillId === 'spin' ? 32 : skillId === 'smash' ? 24 : 18)
-      ) {
+      } else if (isPowerOver && powerEval.overshootPx > 18) {
         callbacks.spawnPopup(b.x, b.y + popYOff, `⚠️ QUÁ LỰC (${Math.round(chargeBoost * 100)}%)!`, '#ef4444', 1.06);
       } else {
         const shotKmh = calcShotKmh(b.vx, b.vy, b.vz);

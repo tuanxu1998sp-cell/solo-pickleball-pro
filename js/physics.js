@@ -204,6 +204,9 @@
     }
 
     function applyCharacterMotion(char, moveX, moveY, isAutoChasing, isRecoveryJog, dt) {
+      if (!Number.isFinite(dt) || dt <= 0) return;
+      if (!Number.isFinite(moveX)) moveX = 0;
+      if (!Number.isFinite(moveY)) moveY = 0;
       if (char.dashCooldown > 0) char.dashCooldown = Math.max(0, char.dashCooldown - dt);
 
       const speedMult = getSpeedMultForStamina(char.stamina);
@@ -217,16 +220,18 @@
         char.vy = char.dashDirY * dashSpd;
       } else if (moveX !== 0 || moveY !== 0) {
         const len = Math.hypot(moveX, moveY);
-        const clampLen = Math.min(1, len);
-        const targetVx = (moveX / len) * maxSpeed * clampLen;
-        const targetVy = (moveY / len) * maxSpeed * clampLen;
+        if (len > 1e-6) {
+          const clampLen = Math.min(1, len);
+          const targetVx = (moveX / len) * maxSpeed * clampLen;
+          const targetVy = (moveY / len) * maxSpeed * clampLen;
 
-        const stepX = (char.vx * targetVx < -20 ? MOVE_REVERSE_ACCEL : MOVE_ACCEL) * dt;
-        const stepY = (char.vy * targetVy < -20 ? MOVE_REVERSE_ACCEL : MOVE_ACCEL) * dt;
-        const diffX = targetVx - char.vx;
-        const diffY = targetVy - char.vy;
-        char.vx += Math.abs(diffX) <= stepX ? diffX : Math.sign(diffX) * stepX;
-        char.vy += Math.abs(diffY) <= stepY ? diffY : Math.sign(diffY) * stepY;
+          const stepX = (char.vx * targetVx < -20 ? MOVE_REVERSE_ACCEL : MOVE_ACCEL) * dt;
+          const stepY = (char.vy * targetVy < -20 ? MOVE_REVERSE_ACCEL : MOVE_ACCEL) * dt;
+          const diffX = targetVx - char.vx;
+          const diffY = targetVy - char.vy;
+          char.vx += Math.abs(diffX) <= stepX ? diffX : Math.sign(diffX) * stepX;
+          char.vy += Math.abs(diffY) <= stepY ? diffY : Math.sign(diffY) * stepY;
+        }
       } else {
         const curSpd = Math.hypot(char.vx, char.vy);
         if (curSpd > 0) {
@@ -354,8 +359,10 @@
       if (char.swingCooldown > 0) char.swingCooldown = Math.max(0, char.swingCooldown - dt);
       if (char.swingBufferTimer > 0) {
         char.swingBufferTimer = Math.max(0, char.swingBufferTimer - dt);
-        if (char.swingCooldown <= 0.02 && onBufferedSwing) {
-          onBufferedSwing(char.swingBufferSkill || fallbackSkill, char.swingCharge || 0, input.bias || 0);
+        if (state.mode === 'playing' && char.swingCooldown <= 0.02 && onBufferedSwing) {
+          const bufCharge =
+            char.swingBufferCharge !== undefined ? char.swingBufferCharge : char.swingCharge || 0;
+          onBufferedSwing(char.swingBufferSkill || fallbackSkill, bufCharge, input.bias || 0);
         }
       }
     }
@@ -411,6 +418,7 @@
     }
 
     function updateBall(dt) {
+      if (!Number.isFinite(dt) || dt <= 0) return;
       const b = state.ball;
 
       b.prevY = b.y;
@@ -726,6 +734,24 @@
                   return;
                 }
               } else {
+                const bouncedOwnSide =
+                  (b.phase === 'to_opponent' && b.y >= NET_Y) ||
+                  (b.phase === 'to_player' && b.y <= NET_Y);
+                if (bouncedOwnSide) {
+                  spawnRipple(b.x, b.y, '#f87171', 'CHƯA QUA LƯỚI!');
+                  if (callbacks.queueNetFx) {
+                    callbacks.queueNetFx({
+                      t: 'ripple',
+                      x: Math.round(b.x),
+                      y: Math.round(b.y),
+                      c: '#f87171',
+                      lb: 'CHƯA QUA LƯỚI!',
+                    });
+                  }
+                  const winner = b.phase === 'to_opponent' ? 'ai' : 'player';
+                  callbacks.awardDuelPoint(winner, 'Bóng chưa qua lưới');
+                  return;
+                }
                 const outSide = b.x < COURT_LEFT - 18 || b.x > COURT_RIGHT + 18;
                 const outTop = b.y < COURT_TOP - 18;
                 const outBot = b.y > COURT_BOTTOM + 18;

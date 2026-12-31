@@ -49,7 +49,7 @@
     // DOM REFERENCES
     // =========================================================================
     const canvas = document.getElementById('gameCanvas');
-    const ctx = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d');
+    const ctx = canvas ? canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d') : null;
 
     const modeSubtitleEl = document.getElementById('modeSubtitle');
     const matchScoreCard = document.getElementById('matchScoreCard');
@@ -143,6 +143,7 @@
     const onlineStatusBox = document.getElementById('onlineStatusBox');
     const closeOnlineLobbyBtn = document.getElementById('closeOnlineLobbyBtn');
     const onlineCustomizerBtn = document.getElementById('onlineCustomizerBtn');
+    const openCustomizerBtn = document.getElementById('openCustomizerBtn');
     const customizerBtnNameEl = document.getElementById('customizerBtnName');
     const closeCustomizerBtn = document.getElementById('closeCustomizerBtn');
     const customizerStartBtn = document.getElementById('customizerStartBtn');
@@ -206,8 +207,12 @@
       pingSig: '',
     };
 
-    // Floating Joystick multi-touch pointer tracking (independent pointerId!)
+    // Floating Joystick, Desktop Joystick, Canvas & Dash multi-touch pointer tracking (independent pointerIds!)
     let joystickPointerId = null;
+    let desktopJoyPointerId = null;
+    let canvasMousePointerId = null;
+    let dashPointerId = null;
+    let listenersBound = false;
     let joystickOriginX = 72;
     let joystickOriginY = 0;
 
@@ -251,6 +256,9 @@
         12,
         JOYSTICK_MAX_RADIUS || (JOYSTICK_BASE_RADIUS - JOYSTICK_KNOB_RADIUS) || 36
       );
+      if (!Number.isFinite(ox) || !Number.isFinite(oy)) {
+        return { active: false, dx: 0, dy: 0, knobX: 0, knobY: 0, dist: 0, maxDist };
+      }
       const deadzone = JOYSTICK_DEADZONE || 0.08;
       const saturate = Math.max(deadzone + 0.1, JOYSTICK_SATURATE_RATIO || 0.88);
       const responseExp = JOYSTICK_RESPONSE_EXP || 0.82;
@@ -405,7 +413,11 @@
       for (const k of Object.keys(state.keys)) {
         state.keys[k] = false;
       }
+      const hadSkillOrCanvas = activeSkillPointers.size > 0 || canvasMousePointerId !== null;
       joystickPointerId = null;
+      desktopJoyPointerId = null;
+      canvasMousePointerId = null;
+      dashPointerId = null;
       lastIdleJoyPosKey = '';
       joyFlickDashFired = false;
       joyWasInNeutral = true;
@@ -413,7 +425,7 @@
       clearAllSkillPointers(false);
       if (callbacks.cancelCharge) {
         const { localChar } = getPerspective();
-        if (localChar && localChar.charging) callbacks.cancelCharge();
+        if (hadSkillOrCanvas || (localChar && localChar.charging)) callbacks.cancelCharge();
       }
       state.analogMove.active = false;
       state.analogMove.holding = false;
@@ -421,6 +433,7 @@
       state.analogMove.dy = 0;
       if (desktopJoystickEl) desktopJoystickEl.classList.remove('active');
       if (desktopJoystickKnobEl) desktopJoystickKnobEl.style.transform = 'translate3d(0px, 0px, 0)';
+      if (mobileDashBtn) mobileDashBtn.classList.remove('pressed');
       if (floatingJoystickEl) floatingJoystickEl.classList.remove('active');
       positionFloatingJoystickIdle();
       if (isOnlineGuest()) callbacks.sendGuestInput(true);
@@ -566,37 +579,43 @@
       const isMobile = isMobileViewport();
       const targetScore = state.winScore || C.WIN_SCORE || 11;
 
-      if (isOnline) {
-        const roleTag = state.online.role === 'guest' ? 'KHÁCH • MIRROR 180°' : 'CHỦ PHÒNG';
-        const roomTag = state.online.roomCode ? ` #${state.online.roomCode}` : '';
-        modeSubtitleEl.textContent = `Online 2P (${roleTag}${roomTag}) • ${targetScore}đ • ${state.proRules ? 'Luật Chuẩn' : 'Tự Do'}`;
-      } else {
-        modeSubtitleEl.textContent = isDuel
-          ? `1v1 Đối Kháng • ${targetScore}đ • ${state.proRules ? 'Luật Chuẩn' : 'Tự Do'}`
-          : 'Chế độ Đánh Tường (Wall Drill)';
+      if (modeSubtitleEl) {
+        if (isOnline) {
+          const roleTag = state.online.role === 'guest' ? 'KHÁCH • MIRROR 180°' : 'CHỦ PHÒNG';
+          const roomTag = state.online.roomCode ? ` #${state.online.roomCode}` : '';
+          modeSubtitleEl.textContent = `Online 2P (${roleTag}${roomTag}) • ${targetScore}đ • ${state.proRules ? 'Luật Chuẩn' : 'Tự Do'}`;
+        } else {
+          modeSubtitleEl.textContent = isDuel
+            ? `1v1 Đối Kháng • ${targetScore}đ • ${state.proRules ? 'Luật Chuẩn' : 'Tự Do'}`
+            : 'Chế độ Đánh Tường (Wall Drill)';
+        }
       }
 
-      modeToggleBtn.textContent = isMobile
-        ? isOnline
-          ? '🌐 2P'
-          : isDuel
-            ? '⚔️ 1v1'
-            : '🧱 Tường'
-        : isOnline
-          ? `🌐 Online (${state.online.role === 'guest' ? 'Guest' : 'Host'})`
-          : isDuel
-            ? '⚔️ 1v1 vs AI'
-            : '🧱 Đánh Tường';
+      if (modeToggleBtn) {
+        modeToggleBtn.textContent = isMobile
+          ? isOnline
+            ? '🌐 2P'
+            : isDuel
+              ? '⚔️ 1v1'
+              : '🧱 Tường'
+          : isOnline
+            ? `🌐 Online (${state.online.role === 'guest' ? 'Guest' : 'Host'})`
+            : isDuel
+              ? '⚔️ 1v1 vs AI'
+              : '🧱 Đánh Tường';
+      }
 
-      rulesToggleBtn.textContent = isMobile
-        ? state.proRules
-          ? '⚖️ Chuẩn'
-          : '⚖️ Tự do'
-        : state.proRules
-          ? '⚖️ Luật Chuẩn: BẬT'
-          : '⚖️ Luật Chuẩn: TẮT';
+      if (rulesToggleBtn) {
+        rulesToggleBtn.textContent = isMobile
+          ? state.proRules
+            ? '⚖️ Chuẩn'
+            : '⚖️ Tự do'
+          : state.proRules
+            ? '⚖️ Luật Chuẩn: BẬT'
+            : '⚖️ Luật Chuẩn: TẮT';
+      }
 
-      restartTopBtn.textContent = isMobile ? '↻' : '↻ Chơi lại';
+      if (restartTopBtn) restartTopBtn.textContent = isMobile ? '↻' : '↻ Chơi lại';
       if (menuTopBtn) menuTopBtn.textContent = isMobile ? '🏠' : '🏠 Menu';
 
       const localName = (state.playerProfile.name || 'Bạn').trim() || 'Bạn';
@@ -625,9 +644,11 @@
       if (rallyLabelEl) rallyLabelEl.textContent = isMobile ? 'RALLY' : 'RALLY / COMBO';
       if (bouncesLabelEl) bouncesLabelEl.textContent = isMobile ? 'NẢY' : 'LẦN NẢY';
 
-      rulesToggleBtn.classList.toggle('active', state.proRules);
-      rulesToggleBtn.setAttribute('aria-pressed', String(state.proRules));
-      rulesToggleBtn.classList.toggle('hidden', !isDuel);
+      if (rulesToggleBtn) {
+        rulesToggleBtn.classList.toggle('active', state.proRules);
+        rulesToggleBtn.setAttribute('aria-pressed', String(state.proRules));
+        rulesToggleBtn.classList.toggle('hidden', !isDuel);
+      }
 
       if (pauseBtn) {
         const canPause =
@@ -655,22 +676,22 @@
         soundToggleBtn.setAttribute('aria-pressed', String(Boolean(sfx.enabled)));
       }
 
-      matchScoreCard.classList.toggle('hidden', !isDuel);
-      difficultyBox.classList.toggle('hidden', state.gameType !== 'duel');
+      if (matchScoreCard) matchScoreCard.classList.toggle('hidden', !isDuel);
+      if (difficultyBox) difficultyBox.classList.toggle('hidden', state.gameType !== 'duel');
       if (menuDifficultyBox) menuDifficultyBox.classList.toggle('hidden', state.gameType !== 'duel');
       if (menuWinScoreBox) menuWinScoreBox.classList.toggle('hidden', !isDuel);
       if (aiStaminaRowEl) aiStaminaRowEl.classList.toggle('hidden', !isDuel);
 
-      pickDuelBtn.classList.toggle('active', state.gameType === 'duel');
+      if (pickDuelBtn) pickDuelBtn.classList.toggle('active', state.gameType === 'duel');
       if (pickOnlineBtn) pickOnlineBtn.classList.toggle('active', state.gameType === 'online');
-      pickWallBtn.classList.toggle('active', state.gameType === 'wall');
+      if (pickWallBtn) pickWallBtn.classList.toggle('active', state.gameType === 'wall');
 
       // Always display YOUR score on the left and OPPONENT score on the right!
-      playerScoreValueEl.textContent = String(mirrored ? state.aiScore : state.playerScore);
-      aiScoreValueEl.textContent = String(mirrored ? state.playerScore : state.aiScore);
-      rallyValueEl.textContent = String(state.rally);
+      if (playerScoreValueEl) playerScoreValueEl.textContent = String(mirrored ? state.aiScore : state.playerScore);
+      if (aiScoreValueEl) aiScoreValueEl.textContent = String(mirrored ? state.playerScore : state.aiScore);
+      if (rallyValueEl) rallyValueEl.textContent = String(state.rally);
       if (statRallyCard) statRallyCard.classList.toggle('rally-hot', state.rally >= 8);
-      highScoreValueEl.textContent = String(state.highScore);
+      if (highScoreValueEl) highScoreValueEl.textContent = String(state.highScore);
 
       const b = state.ball.bounces;
       bounceDotEls.forEach((dot, idx) => {
@@ -963,14 +984,14 @@
       if (onlineLobbyView) onlineLobbyView.classList.add('hidden');
       if (guideView) guideView.classList.add('hidden');
       if (role === 'guest') {
-        startOverlay.classList.remove('visible');
-        gameOverOverlay.classList.remove('visible');
+        if (startOverlay) startOverlay.classList.remove('visible');
+        if (gameOverOverlay) gameOverOverlay.classList.remove('visible');
       }
     }
 
     function onGuestOverlaysReset() {
-      gameOverOverlay.classList.remove('visible');
-      startOverlay.classList.remove('visible');
+      if (gameOverOverlay) gameOverOverlay.classList.remove('visible');
+      if (startOverlay) startOverlay.classList.remove('visible');
     }
 
     function prefillJoinCode(code) {
@@ -982,7 +1003,7 @@
       state.gameType = 'online';
       state.mode = 'start';
       startOverlay.classList.add('visible');
-      gameOverOverlay.classList.remove('visible');
+      if (gameOverOverlay) gameOverOverlay.classList.remove('visible');
       showStartView(onlineLobbyView);
       updateHUD();
     }
@@ -993,7 +1014,7 @@
       state.gameType = 'duel';
       state.mode = 'start';
       showStartView(startMainView);
-      startOverlay.classList.add('visible');
+      if (startOverlay) startOverlay.classList.add('visible');
       updateHUD();
     }
 
@@ -1084,21 +1105,23 @@
 
     function hideMatchStartOverlays() {
       if (guideView) guideView.classList.add('hidden');
-      startOverlay.classList.remove('visible');
+      if (startOverlay) startOverlay.classList.remove('visible');
       if (pauseOverlay) pauseOverlay.classList.remove('visible');
-      gameOverOverlay.classList.remove('visible');
+      if (gameOverOverlay) gameOverOverlay.classList.remove('visible');
     }
 
     function showGameOverUI({ badgeText, titleText, detailText, isWin, stats }) {
-      missReasonBadge.textContent = badgeText;
-      missReasonBadge.classList.toggle('badge-win', isWin);
-      missReasonBadge.classList.toggle('badge-danger', !isWin);
-      gameOverTitle.textContent = titleText;
-      missReasonText.textContent = detailText;
+      if (missReasonBadge) {
+        missReasonBadge.textContent = badgeText;
+        missReasonBadge.classList.toggle('badge-win', isWin);
+        missReasonBadge.classList.toggle('badge-danger', !isWin);
+      }
+      if (gameOverTitle) gameOverTitle.textContent = titleText;
+      if (missReasonText) missReasonText.textContent = detailText;
 
-      finalPrimaryLabel.textContent = isDuelLike() ? 'Rally dài nhất trận' : 'Combo đạt được';
-      finalRallyEl.textContent = String(isDuelLike() ? state.bestRallyThisMatch : state.rally);
-      finalHighScoreEl.textContent = String(state.highScore);
+      if (finalPrimaryLabel) finalPrimaryLabel.textContent = isDuelLike() ? 'Rally dài nhất trận' : 'Combo đạt được';
+      if (finalRallyEl) finalRallyEl.textContent = String(isDuelLike() ? state.bestRallyThisMatch : state.rally);
+      if (finalHighScoreEl) finalHighScoreEl.textContent = String(state.highScore);
 
       const localSideStats =
         (isMirroredView() ? stats.ai : stats.player) || stats;
@@ -1120,10 +1143,12 @@
         }
       }
 
-      if (state.newRecordThisRun && state.highScore > 0) {
-        newRecordBanner.classList.remove('hidden');
-      } else {
-        newRecordBanner.classList.add('hidden');
+      if (newRecordBanner) {
+        if (state.newRecordThisRun && state.highScore > 0) {
+          newRecordBanner.classList.remove('hidden');
+        } else {
+          newRecordBanner.classList.add('hidden');
+        }
       }
 
       if (streakBannerEl) {
@@ -1138,7 +1163,7 @@
 
       updateRematchUI();
       if (pauseOverlay) pauseOverlay.classList.remove('visible');
-      gameOverOverlay.classList.add('visible');
+      if (gameOverOverlay) gameOverOverlay.classList.add('visible');
     }
 
     function spawnPopup(x, y, text, color = '#ffffff', scale = 1, options = {}) {
@@ -1274,6 +1299,9 @@
     let onlineEscConfirmUntilMs = 0;
 
     function bindInputListeners() {
+      if (listenersBound) return;
+      listenersBound = true;
+
       // Hidden Mobile Slide/Dash Gesture Detector on #floatingJoystick:
       // 1) Smart Flick-to-Save: fast full-rim flick toward a far incoming ball triggers a short slide-save!
       // 2) Quick Double-Flick: double-tap/flick in the same direction within 280ms triggers on-demand slide!
@@ -1423,7 +1451,7 @@
         'pointerdown',
         (e) => {
           if (!floatingJoystickEl || !floatingJoystickKnobEl) return;
-          if (joystickPointerId !== null) return;
+          if (joystickPointerId !== null || desktopJoyPointerId !== null) return;
           if (activeSkillPointers.has(e.pointerId)) return;
           if (!isFloatingJoystickMode(e)) return;
           if (
@@ -1478,6 +1506,10 @@
         'pointermove',
         (e) => {
           if (joystickPointerId === null || e.pointerId !== joystickPointerId) return;
+          if (e.pointerType === 'mouse' && e.buttons === 0) {
+            endFloatingJoystick(e);
+            return;
+          }
           e.preventDefault();
           updateFloatingJoystickFromPointer(e, false);
         },
@@ -1485,31 +1517,39 @@
       );
 
       // 2. Optional mouse/touch tap on canvas triggers hold-to-charge Drive (Left) or Dink (Right)
-      let canvasMousePointerId = null;
-      canvas.addEventListener('pointerdown', (e) => {
-        if (joystickPointerId !== null && e.pointerId === joystickPointerId) return;
-        if (activeSkillPointers.size > 0) return;
-        if (isFloatingJoystickMode(e) && e.clientX < window.innerWidth * 0.5) return;
-        sfx.ensureContext();
-        // Prevent accidental palm / second-finger tap on canvas from overwriting an active Skill charge!
-        const { localChar } = getPerspective();
-        if (localChar.charging || localChar.chargeKeyCode) return;
-        if (e.button === 0) {
-          canvasMousePointerId = e.pointerId;
-          callbacks.beginChargeOrSwing(state.armedSkill, 'mouse-left');
-        } else if (e.button === 2) {
-          e.preventDefault();
-          canvasMousePointerId = e.pointerId;
-          callbacks.beginChargeOrSwing('dink', 'mouse-right');
-        }
-      });
+      if (canvas) {
+        canvas.addEventListener('pointerdown', (e) => {
+          if (state.paused) return;
+          if (state.mode !== 'playing' && state.mode !== 'serve_ready') return;
+          if (canvasMousePointerId !== null) return;
+          if (joystickPointerId !== null && e.pointerId === joystickPointerId) return;
+          if (desktopJoyPointerId !== null && e.pointerId === desktopJoyPointerId) return;
+          if (activeSkillPointers.size > 0) return;
+          if (isFloatingJoystickMode(e) && e.clientX < window.innerWidth * 0.5) return;
+          sfx.ensureContext();
+          // Prevent accidental palm / second-finger tap on canvas from overwriting an active Skill charge!
+          const { localChar } = getPerspective();
+          if (localChar.charging || localChar.chargeKeyCode) return;
+          if (e.button === 0) {
+            canvasMousePointerId = e.pointerId;
+            callbacks.beginChargeOrSwing(state.armedSkill, 'mouse-left');
+          } else if (e.button === 2) {
+            e.preventDefault();
+            canvasMousePointerId = e.pointerId;
+            callbacks.beginChargeOrSwing('dink', 'mouse-right');
+          }
+        });
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+      }
 
       const endCanvasMousePointer = (e) => {
-        if (canvasMousePointerId === null || e.pointerId !== canvasMousePointerId) return;
+        if (canvasMousePointerId === null || (e && e.pointerId !== undefined && e.pointerId !== canvasMousePointerId)) {
+          return;
+        }
         canvasMousePointerId = null;
-        if (e.button === 2) {
+        if (e && e.button === 2) {
           callbacks.releaseChargeOrSwing('mouse-right');
-        } else if (e.button === 0) {
+        } else if (e && e.button === 0) {
           callbacks.releaseChargeOrSwing('mouse-left');
         } else {
           callbacks.releaseChargeOrSwing('mouse-left');
@@ -1517,7 +1557,28 @@
         }
       };
 
-      // Unified window-level pointer release guard (joystick + canvas + multi-touch skills)
+      const endDesktopJoystick = (e) => {
+        if (desktopJoyPointerId === null) return;
+        if (e && e.pointerId !== undefined && e.pointerId !== desktopJoyPointerId) return;
+        desktopJoyPointerId = null;
+        state.analogMove.holding = false;
+        state.analogMove.active = false;
+        state.analogMove.dx = 0;
+        state.analogMove.dy = 0;
+        if (desktopJoystickEl) desktopJoystickEl.classList.remove('active');
+        if (desktopJoystickKnobEl) desktopJoystickKnobEl.style.transform = 'translate3d(0px, 0px, 0)';
+        if (isOnlineGuest()) callbacks.sendGuestInput(true);
+        updateControlsUI();
+      };
+
+      const finishDashPress = (e) => {
+        if (dashPointerId === null) return;
+        if (e && e.pointerId !== undefined && e.pointerId !== dashPointerId) return;
+        dashPointerId = null;
+        if (mobileDashBtn) mobileDashBtn.classList.remove('pressed');
+      };
+
+      // Unified window-level pointer release guard (floating + desktop joystick + canvas + dash + multi-touch skills)
       const finishSkillPointer = (pointerId) => {
         const entry = activeSkillPointers.get(pointerId);
         if (!entry) return;
@@ -1528,18 +1589,21 @@
 
       const onWindowPointerEnd = (e) => {
         endFloatingJoystick(e);
+        endDesktopJoystick(e);
         endCanvasMousePointer(e);
+        finishDashPress(e);
         finishSkillPointer(e.pointerId);
       };
       window.addEventListener('pointerup', onWindowPointerEnd);
       window.addEventListener('pointercancel', onWindowPointerEnd);
-
-      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+      document.documentElement.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'mouse' && e.buttons === 0) {
+          onWindowPointerEnd(e);
+        }
+      });
 
       // 3. Desktop Left-Panel 2-Circle Virtual Joystick (mouse drag 360° with identical R - r clamp)
       if (desktopJoystickEl && desktopJoystickKnobEl) {
-        let desktopJoyPointerId = null;
-
         const updateDesktopJoystick = (e, forceSend = false) => {
           const rect = desktopJoystickEl.getBoundingClientRect();
           const cx = rect.left + rect.width / 2;
@@ -1553,6 +1617,9 @@
         };
 
         desktopJoystickEl.addEventListener('pointerdown', (e) => {
+          if (state.paused) return;
+          if (joystickPointerId !== null || desktopJoyPointerId !== null) return;
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
           e.preventDefault();
           sfx.ensureContext();
           desktopJoyPointerId = e.pointerId;
@@ -1568,29 +1635,13 @@
 
         desktopJoystickEl.addEventListener('pointermove', (e) => {
           if (desktopJoyPointerId === null || e.pointerId !== desktopJoyPointerId) return;
+          if (e.pointerType === 'mouse' && e.buttons === 0) {
+            endDesktopJoystick(e);
+            return;
+          }
           e.preventDefault();
           updateDesktopJoystick(e, false);
         });
-
-        const endDesktopJoystick = (e) => {
-          if (
-            desktopJoyPointerId !== null &&
-            e &&
-            e.pointerId !== undefined &&
-            e.pointerId !== desktopJoyPointerId
-          ) {
-            return;
-          }
-          desktopJoyPointerId = null;
-          state.analogMove.holding = false;
-          state.analogMove.active = false;
-          state.analogMove.dx = 0;
-          state.analogMove.dy = 0;
-          desktopJoystickEl.classList.remove('active');
-          desktopJoystickKnobEl.style.transform = 'translate3d(0px, 0px, 0)';
-          if (isOnlineGuest()) callbacks.sendGuestInput(true);
-          updateControlsUI();
-        };
 
         desktopJoystickEl.addEventListener('pointerup', endDesktopJoystick);
         desktopJoystickEl.addEventListener('pointercancel', endDesktopJoystick);
@@ -1599,6 +1650,7 @@
 
       if (dashBtn) {
         dashBtn.addEventListener('pointerdown', (e) => {
+          if (state.paused) return;
           e.preventDefault();
           e.stopPropagation();
           sfx.ensureContext();
@@ -1606,9 +1658,10 @@
         });
       }
       if (mobileDashBtn) {
-        let dashPointerId = null;
         mobileDashBtn.addEventListener('contextmenu', (e) => e.preventDefault());
         mobileDashBtn.addEventListener('pointerdown', (e) => {
+          if (state.paused) return;
+          if (joystickPointerId !== null && e.pointerId === joystickPointerId) return;
           e.preventDefault();
           e.stopPropagation();
           if (dashPointerId !== null) return;
@@ -1622,13 +1675,6 @@
           sfx.ensureContext();
           triggerPlayerDash();
         });
-        const finishDashPress = (e) => {
-          if (dashPointerId !== null && e && e.pointerId !== undefined && e.pointerId !== dashPointerId) {
-            return;
-          }
-          dashPointerId = null;
-          mobileDashBtn.classList.remove('pressed');
-        };
         mobileDashBtn.addEventListener('pointerup', finishDashPress);
         mobileDashBtn.addEventListener('pointercancel', finishDashPress);
         mobileDashBtn.addEventListener('lostpointercapture', finishDashPress);
@@ -1673,11 +1719,19 @@
         const btnKey = `btn-${skillId}`;
         btn.addEventListener('contextmenu', (e) => e.preventDefault());
         btn.addEventListener('pointerdown', (e) => {
+          if (state.paused) return;
           if (joystickPointerId !== null && e.pointerId === joystickPointerId) return;
+          if (desktopJoyPointerId !== null && e.pointerId === desktopJoyPointerId) return;
           if (e.pointerType === 'mouse' && e.button !== 0) return;
           e.preventDefault();
           e.stopPropagation();
           sfx.ensureContext();
+
+          // If this skill is blocked on serve while another valid skill is already charging, warn without breaking the active hold!
+          if (isSkillBlockedForServe(skillId) && activeSkillPointers.size > 0) {
+            callbacks.beginChargeOrSwing(skillId, btnKey);
+            return;
+          }
 
           // Cleanly release any lingering right-hand visual press so switching Drive <-> Skill fires on frame 0!
           if (activeSkillPointers.size > 0) {
@@ -1727,29 +1781,33 @@
         });
       });
 
-      pickDuelBtn.addEventListener('click', () => setGameType('duel'));
+      if (pickDuelBtn) pickDuelBtn.addEventListener('click', () => setGameType('duel'));
       if (pickOnlineBtn) pickOnlineBtn.addEventListener('click', () => setGameType('online'));
-      pickWallBtn.addEventListener('click', () => setGameType('wall'));
-      modeToggleBtn.addEventListener('click', () => {
-        if (state.gameType === 'duel') {
-          setGameType('online');
-        } else if (state.gameType === 'online') {
-          setGameType('wall');
-        } else {
-          setGameType('duel');
-        }
-      });
+      if (pickWallBtn) pickWallBtn.addEventListener('click', () => setGameType('wall'));
+      if (modeToggleBtn) {
+        modeToggleBtn.addEventListener('click', () => {
+          if (state.gameType === 'duel') {
+            setGameType('online');
+          } else if (state.gameType === 'online') {
+            setGameType('wall');
+          } else {
+            setGameType('duel');
+          }
+        });
+      }
 
-      rulesToggleBtn.addEventListener('click', () => {
-        if (isOnlineGuest()) return; // Host controls rules in Online 2P
-        state.proRules = !state.proRules;
-        updateHUD();
-        updateStaminaAndLiveUI();
-        if (state.mode === 'serve_ready' && !state.proRules && state.gameType === 'duel') {
-          callbacks.setupNextServe();
-        }
-        if (isOnlineHost()) callbacks.broadcastHostState(true);
-      });
+      if (rulesToggleBtn) {
+        rulesToggleBtn.addEventListener('click', () => {
+          if (isOnlineGuest()) return; // Host controls rules in Online 2P
+          state.proRules = !state.proRules;
+          updateHUD();
+          updateStaminaAndLiveUI();
+          if (state.mode === 'serve_ready' && !state.proRules && state.gameType === 'duel') {
+            callbacks.setupNextServe();
+          }
+          if (isOnlineHost()) callbacks.broadcastHostState(true);
+        });
+      }
 
       window.addEventListener('keydown', (e) => {
         if (isTypingInInput()) return;
@@ -1771,7 +1829,7 @@
           const sub = isSubViewOpen();
 
           if (code === 'ShiftLeft' || code === 'ShiftRight') {
-            if (state.mode === 'playing' || state.mode === 'serve_ready') {
+            if (!state.paused && (state.mode === 'playing' || state.mode === 'serve_ready')) {
               triggerPlayerDash();
             }
           } else if (
@@ -1782,6 +1840,7 @@
           ) {
             const nowMs = performance.now();
             if (
+              !state.paused &&
               state.lastMoveTap.code === code &&
               nowMs - state.lastMoveTap.timeMs < 230 &&
               state.mode === 'playing'
@@ -1857,9 +1916,10 @@
 
           const mappedSkill = KEY_TO_SKILL[code];
           if (mappedSkill) {
-            if (state.mode === 'playing' || state.mode === 'serve_ready') {
+            if (!state.paused && (state.mode === 'playing' || state.mode === 'serve_ready')) {
               callbacks.beginChargeOrSwing(mappedSkill, code);
             } else if (
+              !state.paused &&
               code === 'Space' &&
               !sub.any &&
               (state.mode === 'start' ||
@@ -1867,7 +1927,7 @@
             ) {
               restartMatchOrRematch();
             }
-          } else if (code === 'Enter' && !sub.any) {
+          } else if (code === 'Enter' && !sub.any && !state.paused) {
             if (
               state.mode === 'start' ||
               (state.mode === 'gameover' && state.time - state.gameOverTime > 0.35)
@@ -1897,6 +1957,9 @@
           callbacks.setPaused(true);
         }
       });
+      window.addEventListener('pagehide', () => {
+        clearAllMovementInputs();
+      });
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
           clearAllMovementInputs();
@@ -1918,18 +1981,20 @@
       if (gameOverMenuBtn) gameOverMenuBtn.addEventListener('click', callbacks.returnToMenu);
       if (pauseMenuBtn) pauseMenuBtn.addEventListener('click', callbacks.returnToMenu);
 
-      startBtn.addEventListener('click', () => {
-        if (isMobileViewport()) {
-          tryLockPortraitOrientation();
-        }
-        if (state.gameType === 'online') {
-          openOnlineLobby();
-        } else {
-          callbacks.startGame();
-        }
-      });
-      playAgainBtn.addEventListener('click', restartMatchOrRematch);
-      restartTopBtn.addEventListener('click', restartMatchOrRematch);
+      if (startBtn) {
+        startBtn.addEventListener('click', () => {
+          if (isMobileViewport()) {
+            tryLockPortraitOrientation();
+          }
+          if (state.gameType === 'online') {
+            openOnlineLobby();
+          } else {
+            callbacks.startGame();
+          }
+        });
+      }
+      if (playAgainBtn) playAgainBtn.addEventListener('click', restartMatchOrRematch);
+      if (restartTopBtn) restartTopBtn.addEventListener('click', restartMatchOrRematch);
 
       // Online Lobby listeners
       if (createRoomBtn) createRoomBtn.addEventListener('click', callbacks.hostCreateRoom);
@@ -2068,7 +2133,6 @@
       }
 
       // Athlete Customizer listeners
-      const openCustomizerBtn = document.getElementById('openCustomizerBtn');
       if (openCustomizerBtn) openCustomizerBtn.addEventListener('click', openCustomizer);
       if (closeCustomizerBtn) closeCustomizerBtn.addEventListener('click', closeCustomizer);
       if (customizerStartBtn) {
@@ -2185,15 +2249,17 @@
         });
       }
 
-      soundToggleBtn.addEventListener('click', () => {
-        sfx.enabled = !sfx.enabled;
-        if (utils.savePrefs) utils.savePrefs({ soundEnabled: sfx.enabled });
-        if (sfx.enabled) {
-          sfx.ensureContext();
-        }
-        soundToggleBtn.textContent = sfx.enabled ? '🔊' : '🔇';
-        soundToggleBtn.setAttribute('aria-pressed', String(sfx.enabled));
-      });
+      if (soundToggleBtn) {
+        soundToggleBtn.addEventListener('click', () => {
+          sfx.enabled = !sfx.enabled;
+          if (utils.savePrefs) utils.savePrefs({ soundEnabled: sfx.enabled });
+          if (sfx.enabled) {
+            sfx.ensureContext();
+          }
+          soundToggleBtn.textContent = sfx.enabled ? '🔊' : '🔇';
+          soundToggleBtn.setAttribute('aria-pressed', String(sfx.enabled));
+        });
+      }
 
       // Strict Mobile Anti-Zoom Guard (blocks iOS Safari pinch/double-tap zoom while allowing 1-finger scroll & taps in modals!)
       const isInsideScrollableModal = (target) =>
@@ -2210,7 +2276,7 @@
       document.addEventListener('gesturechange', preventGestureZoom, { passive: false });
       document.addEventListener('gestureend', preventGestureZoom, { passive: false });
 
-      // Block 2+ finger touchmove pinch-zoom everywhere, while always allowing native 1-finger scroll inside modals
+      // Block 2+ finger touchmove pinch-zoom everywhere & prevent page drag outside modals while allowing 1-finger modal scroll
       document.addEventListener(
         'touchmove',
         (e) => {
@@ -2218,7 +2284,8 @@
             e.preventDefault();
             return;
           }
-          if (isInsideScrollableModal(e.target)) return;
+          if (isInsideScrollableModal(e.target) || isTypingInInput()) return;
+          e.preventDefault();
         },
         { passive: false }
       );
