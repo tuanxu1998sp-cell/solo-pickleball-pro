@@ -27,14 +27,29 @@
       { urls: 'stun:stun1.l.google.com:19302' },
     ];
 
-    // Dán cấu hình TURN server (Metered.ca, Cloudflare Calls TURN, ...) vào mảng bên dưới
-    // để vượt NAT/4G nghiêm ngặt mà không cần sửa logic WebRTC:
-    // {
-    //   urls: 'turn:global.relay.metered.ca:80',
-    //   username: 'YOUR_USERNAME',
-    //   credential: 'YOUR_CREDENTIAL',
-    // },
-    const TURN_SERVERS = [];
+    // Cấu hình TURN server (Metered.ca Asia Relay) để vượt NAT/4G nghiêm ngặt:
+    const TURN_SERVERS = [
+      {
+        urls: 'turn:asia.relay.metered.ca:80',
+        username: 'a5b9706b27aa5b2bed96d60c',
+        credential: 'Jcx/75wnhGTwIwa3',
+      },
+      {
+        urls: 'turn:asia.relay.metered.ca:80?transport=tcp',
+        username: 'a5b9706b27aa5b2bed96d60c',
+        credential: 'Jcx/75wnhGTwIwa3',
+      },
+      {
+        urls: 'turn:asia.relay.metered.ca:443',
+        username: 'a5b9706b27aa5b2bed96d60c',
+        credential: 'Jcx/75wnhGTwIwa3',
+      },
+      {
+        urls: 'turns:asia.relay.metered.ca:443?transport=tcp',
+        username: 'a5b9706b27aa5b2bed96d60c',
+        credential: 'Jcx/75wnhGTwIwa3',
+      },
+    ];
 
     const validTurnServers = TURN_SERVERS.filter(
       (s) =>
