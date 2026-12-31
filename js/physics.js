@@ -251,6 +251,8 @@
 
     // Unified human-controlled athlete update (replaces updatePlayer + updateOnlineGuestOnHost)
     function updateControlledAthlete(char, input, opts, dt) {
+      if (!Number.isFinite(dt) || dt <= 0) return;
+      dt = Math.min(dt, 0.05);
       const { isTopSide = false, fallbackSkill = 'drive', onBufferedSwing = null } = opts || {};
       const prevX = char.x;
       const prevY = char.y;
@@ -418,6 +420,7 @@
 
     function updateBall(dt) {
       if (!Number.isFinite(dt) || dt <= 0) return;
+      dt = Math.min(dt, 0.05);
       const b = state.ball;
 
       b.prevY = b.y;
@@ -576,9 +579,11 @@
       // 2. Strict Player Swing Hit Check (+ Online Guest Hit Check on Host)
       if (state.player.swingTimer > 0) {
         callbacks.trySwingHitForSide('player', 0);
+        if (state.mode !== 'playing') return;
       }
       if (isOnlineHost() && state.ai.swingTimer > 0) {
         callbacks.trySwingHitForSide('ai', state.online.guestInput.bias);
+        if (state.mode !== 'playing') return;
       }
 
       b.inStrikeRange = isBallInSwingReach(state.player, false);
@@ -890,6 +895,8 @@
     }
 
     function updateEffects(dt) {
+      if (!Number.isFinite(dt) || dt <= 0) return;
+      dt = Math.min(dt, 0.05);
       if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 28);
       if (state.counterFlash > 0) state.counterFlash = Math.max(0, state.counterFlash - dt * 1.45);
       if (state.netShake > 0) state.netShake = Math.max(0, state.netShake - dt * 3.5);

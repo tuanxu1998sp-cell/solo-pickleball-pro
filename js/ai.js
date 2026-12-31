@@ -530,6 +530,8 @@
 
     function updateAI(dt) {
       if (state.gameType !== 'duel') return;
+      if (!Number.isFinite(dt) || dt <= 0) return;
+      dt = Math.min(dt, 0.05);
 
       const ai = state.ai;
       const b = state.ball;

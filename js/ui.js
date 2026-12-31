@@ -209,6 +209,7 @@
 
     // Floating Joystick, Desktop Joystick, Canvas & Dash multi-touch pointer tracking (independent pointerIds!)
     let joystickPointerId = null;
+    let lastJoystickEventMs = 0;
     let desktopJoyPointerId = null;
     let canvasMousePointerId = null;
     let dashPointerId = null;
@@ -419,6 +420,7 @@
       }
       const hadSkillOrCanvas = activeSkillPointers.size > 0 || canvasMousePointerId !== null;
       joystickPointerId = null;
+      lastJoystickEventMs = 0;
       desktopJoyPointerId = null;
       canvasMousePointerId = null;
       dashPointerId = null;
@@ -585,8 +587,19 @@
     }
 
     function syncOverlayBodyClass() {
+      const overlayOpen = isAnyOverlayVisible();
       if (document.body) {
-        document.body.classList.toggle('overlay-open', isAnyOverlayVisible());
+        document.body.classList.toggle('overlay-open', overlayOpen);
+      }
+      if (
+        overlayOpen &&
+        (joystickPointerId !== null ||
+          desktopJoyPointerId !== null ||
+          activeSkillPointers.size > 0 ||
+          canvasMousePointerId !== null ||
+          dashPointerId !== null)
+      ) {
+        clearAllMovementInputs();
       }
     }
 
@@ -1446,6 +1459,7 @@
         }
 
         const res = computeJoystickVector(ox, oy);
+        lastJoystickEventMs = performance.now();
         floatingJoystickKnobEl.style.transform = `translate3d(${res.knobX.toFixed(1)}px, ${res.knobY.toFixed(1)}px, 0)`;
         state.analogMove.active = res.active;
         // Light touch-digitizer noise filter (snaps immediately on reversal or deadzone exit -> zero lag!)
@@ -1474,6 +1488,7 @@
           joyLastQuickFlick.timeMs = nowMs;
         }
         joystickPointerId = null;
+        lastJoystickEventMs = 0;
         joyFlickDashFired = false;
         joyWasInNeutral = true;
         joyPeakMag = 0;
@@ -1493,7 +1508,7 @@
         (e) => {
           if (!floatingJoystickEl || !floatingJoystickKnobEl) return;
           if (isAnyOverlayVisible()) return;
-          if (joystickPointerId !== null || desktopJoyPointerId !== null) return;
+          if (desktopJoyPointerId !== null) return;
           if (activeSkillPointers.has(e.pointerId)) return;
           if (!isFloatingJoystickMode(e)) return;
           if (
@@ -1503,7 +1518,11 @@
             return;
           }
           if (e.pointerType === 'mouse' && e.button !== 0) return;
-          if (e.clientX >= cachedWinW * 0.5) return;
+
+          const winW = window.innerWidth || cachedWinW;
+          cachedWinW = winW;
+          cachedWinH = window.innerHeight || cachedWinH;
+          if (e.clientX >= winW * 0.5) return;
 
           const rawTarget = e.target;
           const targetEl =
@@ -1522,12 +1541,25 @@
             return;
           }
 
+          const nowMs = performance.now();
+          // Safety auto-recovery: if an earlier touch lost its pointerup/pointercancel, reclaim immediately on fresh left-thumb touch!
+          if (joystickPointerId !== null) {
+            if (
+              e.pointerId !== joystickPointerId &&
+              (e.isPrimary || nowMs - lastJoystickEventMs > 260)
+            ) {
+              endFloatingJoystick();
+            } else {
+              return;
+            }
+          }
+
           e.preventDefault();
           sfx.ensureContext();
           joystickPointerId = e.pointerId;
+          lastJoystickEventMs = nowMs;
           joystickOriginX = e.clientX;
           joystickOriginY = e.clientY;
-          const nowMs = performance.now();
           joyHoldStartMs = nowMs;
           joyNeutralExitMs = nowMs;
           joyWasInNeutral = true;
@@ -1550,16 +1582,69 @@
         { capture: true, passive: false }
       );
 
+      // Slide-to-Skill helper: while holding ĐÁNH (or a skill), sliding thumb onto another .skill-btn switches target seamlessly
+      const updateSlideToSkill = (e) => {
+        const entry = activeSkillPointers.get(e.pointerId);
+        if (!entry) return false;
+        if (state.paused || isAnyOverlayVisible()) return true;
+        if (e.pointerType === 'mouse' && e.buttons === 0) {
+          finishSkillPointer(e.pointerId, false);
+          return true;
+        }
+        e.preventDefault();
+        if (!entry.slidable) return true;
+
+        const hitEl = document.elementFromPoint(e.clientX, e.clientY);
+        const nextBtn =
+          hitEl && hitEl.closest ? hitEl.closest('.skill-btn[data-skill]') : null;
+        if (!nextBtn || nextBtn === entry.btn) return true;
+
+        const nextSkillId = nextBtn.dataset.skill;
+        if (!SKILLS[nextSkillId] || isSkillBlockedForServe(nextSkillId)) return true;
+
+        entry.btn.classList.remove('pressed');
+        nextBtn.classList.add('pressed');
+        entry.btn = nextBtn;
+        entry.skillId = nextSkillId;
+        state.armedSkill = nextSkillId;
+
+        if (isOnlineGuest()) {
+          entry.btnKey = `btn-${nextSkillId}`;
+          callbacks.beginChargeOrSwing(nextSkillId, entry.btnKey);
+        } else {
+          const { localChar } = getPerspective();
+          if (localChar && localChar.charging && localChar.chargeKeyCode === entry.btnKey) {
+            localChar.chargeSkill = nextSkillId;
+          } else if (state.mode === 'playing' || state.mode === 'serve_ready') {
+            entry.btnKey = `btn-${nextSkillId}`;
+            callbacks.beginChargeOrSwing(nextSkillId, entry.btnKey);
+          }
+        }
+
+        if (utils && utils.triggerHaptic) utils.triggerHaptic(6);
+        updateControlsUI();
+        return true;
+      };
+
       window.addEventListener(
         'pointermove',
         (e) => {
-          if (joystickPointerId === null || e.pointerId !== joystickPointerId) return;
-          if (e.pointerType === 'mouse' && e.buttons === 0) {
-            endFloatingJoystick(e);
+          if (joystickPointerId !== null && e.pointerId === joystickPointerId) {
+            if (isAnyOverlayVisible()) {
+              endFloatingJoystick(e);
+              return;
+            }
+            if (e.pointerType === 'mouse' && e.buttons === 0) {
+              endFloatingJoystick(e);
+              return;
+            }
+            e.preventDefault();
+            updateFloatingJoystickFromPointer(e, false);
             return;
           }
-          e.preventDefault();
-          updateFloatingJoystickFromPointer(e, false);
+          if (activeSkillPointers.size > 0 && activeSkillPointers.has(e.pointerId)) {
+            updateSlideToSkill(e);
+          }
         },
         { passive: false }
       );
@@ -1567,13 +1652,22 @@
       // 2. Optional mouse/touch tap on canvas triggers hold-to-charge Drive (Left) or Dink (Right)
       if (canvas) {
         canvas.addEventListener('pointerdown', (e) => {
-          if (state.paused) return;
+          if (state.paused || isAnyOverlayVisible()) return;
           if (state.mode !== 'playing' && state.mode !== 'serve_ready') return;
           if (canvasMousePointerId !== null) return;
           if (joystickPointerId !== null && e.pointerId === joystickPointerId) return;
           if (desktopJoyPointerId !== null && e.pointerId === desktopJoyPointerId) return;
           if (activeSkillPointers.size > 0) return;
-          if (isFloatingJoystickMode(e) && e.clientX < window.innerWidth * 0.5) return;
+          if (isFloatingJoystickMode(e) && e.clientX < cachedWinW * 0.5) return;
+          // On mobile touch, avoid stealing touches aimed at the top rim of the right-thumb skill arc (Smash/Lob)
+          if (
+            isFloatingJoystickMode(e) &&
+            e.pointerType === 'touch' &&
+            e.clientX > cachedWinW - 230 &&
+            e.clientY > cachedWinH - 210
+          ) {
+            return;
+          }
           sfx.ensureContext();
           // Prevent accidental palm / second-finger tap on canvas from overwriting an active Skill charge!
           const { localChar } = getPerspective();
@@ -1627,23 +1721,29 @@
       };
 
       // Unified window-level pointer release guard (floating + desktop joystick + canvas + dash + multi-touch skills)
-      const finishSkillPointer = (pointerId) => {
+      const finishSkillPointer = (pointerId, isCancel = false) => {
         const entry = activeSkillPointers.get(pointerId);
         if (!entry) return;
         activeSkillPointers.delete(pointerId);
         entry.btn.classList.remove('pressed');
-        callbacks.releaseChargeOrSwing(entry.btnKey);
+        if (isCancel && callbacks.cancelCharge) {
+          callbacks.cancelCharge();
+        } else {
+          callbacks.releaseChargeOrSwing(entry.btnKey);
+        }
       };
 
       const onWindowPointerEnd = (e) => {
+        const isCancel = e && e.type === 'pointercancel';
         endFloatingJoystick(e);
         endDesktopJoystick(e);
         endCanvasMousePointer(e);
         finishDashPress(e);
-        finishSkillPointer(e.pointerId);
+        finishSkillPointer(e.pointerId, isCancel);
       };
-      window.addEventListener('pointerup', onWindowPointerEnd);
-      window.addEventListener('pointercancel', onWindowPointerEnd);
+      window.addEventListener('pointerup', onWindowPointerEnd, { capture: true });
+      window.addEventListener('pointercancel', onWindowPointerEnd, { capture: true });
+      window.addEventListener('lostpointercapture', onWindowPointerEnd, { capture: true });
       document.documentElement.addEventListener('pointerleave', (e) => {
         if (e.pointerType === 'mouse' && e.buttons === 0) {
           onWindowPointerEnd(e);
@@ -1665,7 +1765,7 @@
         };
 
         desktopJoystickEl.addEventListener('pointerdown', (e) => {
-          if (state.paused) return;
+          if (state.paused || isAnyOverlayVisible()) return;
           if (joystickPointerId !== null || desktopJoyPointerId !== null) return;
           if (e.pointerType === 'mouse' && e.button !== 0) return;
           e.preventDefault();
@@ -1698,7 +1798,7 @@
 
       if (dashBtn) {
         dashBtn.addEventListener('pointerdown', (e) => {
-          if (state.paused) return;
+          if (state.paused || isAnyOverlayVisible()) return;
           e.preventDefault();
           e.stopPropagation();
           sfx.ensureContext();
@@ -1708,7 +1808,7 @@
       if (mobileDashBtn) {
         mobileDashBtn.addEventListener('contextmenu', (e) => e.preventDefault());
         mobileDashBtn.addEventListener('pointerdown', (e) => {
-          if (state.paused) return;
+          if (state.paused || isAnyOverlayVisible()) return;
           if (joystickPointerId !== null && e.pointerId === joystickPointerId) return;
           e.preventDefault();
           e.stopPropagation();
@@ -1766,43 +1866,47 @@
         if (!btn) continue;
         const btnKey = `btn-${skillId}`;
         btn.addEventListener('contextmenu', (e) => e.preventDefault());
-        btn.addEventListener('pointerdown', (e) => {
-          if (state.paused) return;
-          if (joystickPointerId !== null && e.pointerId === joystickPointerId) return;
-          if (desktopJoyPointerId !== null && e.pointerId === desktopJoyPointerId) return;
-          if (e.pointerType === 'mouse' && e.button !== 0) return;
-          e.preventDefault();
-          e.stopPropagation();
-          sfx.ensureContext();
+        btn.addEventListener(
+          'pointerdown',
+          (e) => {
+            if (state.paused || isAnyOverlayVisible()) return;
+            if (desktopJoyPointerId !== null && e.pointerId === desktopJoyPointerId) return;
+            // Safety guard: never let a stale joystick pointerId swallow a right-thumb skill press!
+            if (joystickPointerId !== null && e.pointerId === joystickPointerId) {
+              endFloatingJoystick();
+            }
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            sfx.ensureContext();
 
-          // If this skill is blocked on serve while another valid skill is already charging, warn without breaking the active hold!
-          if (isSkillBlockedForServe(skillId) && activeSkillPointers.size > 0) {
+            // If this skill is blocked on serve while another valid skill is already charging, warn without breaking the active hold!
+            if (isSkillBlockedForServe(skillId) && activeSkillPointers.size > 0) {
+              callbacks.beginChargeOrSwing(skillId, btnKey);
+              return;
+            }
+
+            // Cleanly release any lingering right-hand visual press so switching Drive <-> Skill fires on frame 0!
+            if (activeSkillPointers.size > 0) {
+              clearAllSkillPointers(false);
+            }
+
+            activeSkillPointers.set(e.pointerId, {
+              skillId,
+              btnKey,
+              btn,
+              slidable: true,
+            });
+            btn.classList.add('pressed');
             callbacks.beginChargeOrSwing(skillId, btnKey);
-            return;
-          }
-
-          // Cleanly release any lingering right-hand visual press so switching Drive <-> Skill fires on frame 0!
-          if (activeSkillPointers.size > 0) {
-            clearAllSkillPointers(false);
-          }
-
-          activeSkillPointers.set(e.pointerId, { skillId, btnKey, btn });
-          btn.classList.add('pressed');
-          try {
-            btn.setPointerCapture(e.pointerId);
-          } catch {
-            // ignore on browsers/WebViews that reject synthetic or touch capture
-          }
-          callbacks.beginChargeOrSwing(skillId, btnKey);
-        });
+          },
+          { passive: false }
+        );
         btn.addEventListener('pointerup', (e) => {
-          finishSkillPointer(e.pointerId);
+          finishSkillPointer(e.pointerId, false);
         });
         btn.addEventListener('pointercancel', (e) => {
-          finishSkillPointer(e.pointerId);
-        });
-        btn.addEventListener('lostpointercapture', (e) => {
-          finishSkillPointer(e.pointerId);
+          finishSkillPointer(e.pointerId, true);
         });
       }
 
@@ -2353,11 +2457,31 @@
         { passive: false }
       );
 
+      // Safety release: when OS reports 0 active touches on screen, immediately clear any leaked touch pointerIds!
+      const resetAllTouchPointersIfIdle = (e, isCancel = false) => {
+        if (e.touches && e.touches.length > 0) return;
+        if (joystickPointerId !== null) endFloatingJoystick();
+        if (desktopJoyPointerId !== null) endDesktopJoystick();
+        if (canvasMousePointerId !== null) endCanvasMousePointer();
+        if (dashPointerId !== null) finishDashPress();
+        if (activeSkillPointers.size > 0) {
+          clearAllSkillPointers(!isCancel);
+          if (isCancel && callbacks.cancelCharge) callbacks.cancelCharge();
+        }
+      };
+
+      document.addEventListener(
+        'touchcancel',
+        (e) => resetAllTouchPointersIfIdle(e, true),
+        { passive: true }
+      );
+
       // Block iOS Safari double-tap zoom on non-input gameplay areas without blocking modal taps or button clicks
       let lastGameplayTouchEndMs = 0;
       document.addEventListener(
         'touchend',
         (e) => {
+          resetAllTouchPointersIfIdle(e, false);
           if (!e.touches || e.touches.length > 0) return;
           if (isAnyOverlayVisible() || isInteractiveTarget(e.target)) {
             lastGameplayTouchEndMs = 0;

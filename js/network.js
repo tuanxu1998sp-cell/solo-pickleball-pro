@@ -167,28 +167,44 @@
 
     function applyNetSfxList(sfxList) {
       if (!Array.isArray(sfxList)) return;
-      for (let i = 0; i < sfxList.length; i++) {
+      const maxSfx = Math.min(sfxList.length, 8);
+      for (let i = 0; i < maxSfx; i++) {
         const ev = sfxList[i];
-        const fn = ev && SFX_DISPATCH[ev.k];
-        if (fn) fn(ev.a || []);
+        if (!ev || typeof ev.k !== 'string' || !Object.prototype.hasOwnProperty.call(SFX_DISPATCH, ev.k)) {
+          continue;
+        }
+        const fn = SFX_DISPATCH[ev.k];
+        const args = Array.isArray(ev.a) ? ev.a : [];
+        safeCall(() => fn(args));
       }
     }
 
     function applyNetFxEvents(events) {
       if (!Array.isArray(events) || !vfx) return;
-      for (const ev of events) {
-        if (!ev || !ev.t) continue;
+      const maxEv = Math.min(events.length, 24);
+      for (let i = 0; i < maxEv; i++) {
+        const ev = events[i];
+        if (!ev || typeof ev.t !== 'string') continue;
+        const hasXY = Number.isFinite(ev.x) && Number.isFinite(ev.y);
         if (ev.t === 'impact') {
+          if (!hasXY) continue;
           const char = ev.top ? state.ai : state.player;
-          vfx.spawnSkillImpactFX(ev.sk || 'drive', ev.x, ev.y, ev.vx || 0, ev.vy || 0, {
-            chargeBoost: ev.cb || 0,
-            isMegaSmash: Boolean(ev.ms),
-            isMisfire: Boolean(ev.mf),
-            char,
-            isTopSide: Boolean(ev.top),
-          });
+          vfx.spawnSkillImpactFX(
+            ev.sk || 'drive',
+            ev.x,
+            ev.y,
+            Number.isFinite(ev.vx) ? ev.vx : 0,
+            Number.isFinite(ev.vy) ? ev.vy : 0,
+            {
+              chargeBoost: Number.isFinite(ev.cb) ? ev.cb : 0,
+              isMegaSmash: Boolean(ev.ms),
+              isMisfire: Boolean(ev.mf),
+              char,
+              isTopSide: Boolean(ev.top),
+            }
+          );
           // Pure visual hit-stop on Guest for finishing Mega Smash / Sweet-Spot Smash (zero physics drift!)
-          if (!ev.mf && ev.hs > 0 && state.mode === 'playing') {
+          if (!ev.mf && Number.isFinite(ev.hs) && ev.hs > 0 && state.mode === 'playing') {
             const hsSec = Math.min(0.045, Math.max(0.025, ev.hs / 1000));
             state.visualHitStopTimer = Math.max(state.visualHitStopTimer || 0, hsSec);
             state.visualHitStopRenderFirst = true;
@@ -206,13 +222,24 @@
             }
           }
         } else if (ev.t === 'bounce') {
+          if (!hasXY) continue;
           vfx.spawnBounceSkillFX(
-            { x: ev.x, y: ev.y, vx: ev.vx || 0, vy: ev.vy || 0, shotType: ev.sk || 'drive' },
+            {
+              x: ev.x,
+              y: ev.y,
+              vx: Number.isFinite(ev.vx) ? ev.vx : 0,
+              vy: Number.isFinite(ev.vy) ? ev.vy : 0,
+              shotType: ev.sk || 'drive',
+            },
             ev.lb || '1/1'
           );
         } else if (ev.t === 'dash') {
           const char = ev.top ? state.ai : state.player;
-          vfx.spawnDashFX(char, ev.dx || 0, ev.dy || 0);
+          vfx.spawnDashFX(
+            char,
+            Number.isFinite(ev.dx) ? ev.dx : 0,
+            Number.isFinite(ev.dy) ? ev.dy : 0
+          );
         } else if (ev.t === 'counter') {
           const char = ev.top ? state.ai : state.player;
           vfx.spawnCounterAuraFX(char, false);
@@ -224,46 +251,66 @@
           vfx.spawnSliceSlashFX(char, Boolean(ev.top));
         } else if (ev.t === 'swing') {
           const char = ev.top ? state.ai : state.player;
-          const dur = ev.dur || 0.23;
+          const dur = Number.isFinite(ev.dur) && ev.dur > 0.02 ? Math.min(1, ev.dur) : 0.23;
           char.swingSkill = ev.sk || 'drive';
           char.swingType = ev.st || ev.sk || 'drive';
           char.swingSide = ev.sd === 'b' || ev.sd === 'backhand' ? 'backhand' : 'forehand';
           char.swingDuration = dur;
           char.swingTimer = dur;
-          if (ev.dir) {
+          if (ev.dir === 1 || ev.dir === -1) {
             char.swingDir = ev.dir;
             char.handSide = ev.dir;
           }
         } else if (ev.t === 'ripple') {
+          if (!hasXY) continue;
           vfx.spawnRipple(ev.x, ev.y, ev.c || '#e5ff5c', ev.lb || '');
         } else if (ev.t === 'burst') {
-          vfx.spawnParticles(ev.x, ev.y, ev.c || '#ffffff', ev.n || 10, ev.sp || 0.85);
+          if (!hasXY) continue;
+          vfx.spawnParticles(
+            ev.x,
+            ev.y,
+            ev.c || '#ffffff',
+            Number.isFinite(ev.n) ? ev.n : 10,
+            Number.isFinite(ev.sp) ? ev.sp : 0.85
+          );
         } else if (ev.t === 'popup' && callbacks.spawnPopup) {
-          callbacks.spawnPopup(ev.x, ev.y, ev.tx || '', ev.c || '#ffffff', ev.sc || 1, {
-            bouncy: Boolean(ev.bn),
-            speaker: ev.sp || null,
-            localOnly: true,
-          });
+          if (!hasXY) continue;
+          callbacks.spawnPopup(
+            ev.x,
+            ev.y,
+            typeof ev.tx === 'string' ? ev.tx : '',
+            ev.c || '#ffffff',
+            Number.isFinite(ev.sc) ? ev.sc : 1,
+            {
+              bouncy: Boolean(ev.bn),
+              speaker: ev.sp || null,
+              localOnly: true,
+            }
+          );
         }
       }
     }
 
     function applyMatchOverPayload(mo) {
-      if (!mo) return;
-      if (mo.stats) {
+      if (!mo || typeof mo !== 'object') return;
+      if (mo.stats && typeof mo.stats === 'object') {
         const base = createEmptyStats();
         state.stats = {
           player: { ...base.player, ...(mo.stats.player || {}) },
           ai: { ...base.ai, ...(mo.stats.ai || {}) },
-          pointsPlayed: mo.stats.pointsPlayed || 0,
-          totalRallySum: mo.stats.totalRallySum || 0,
+          pointsPlayed: Number.isFinite(mo.stats.pointsPlayed) ? mo.stats.pointsPlayed : 0,
+          totalRallySum: Number.isFinite(mo.stats.totalRallySum) ? mo.stats.totalRallySum : 0,
         };
       }
       const guestWon = mo.winner === 'ai';
+      const guestName = typeof mo.guestName === 'string' && mo.guestName ? mo.guestName : 'Khách';
+      const hostName = typeof mo.hostName === 'string' && mo.hostName ? mo.hostName : 'Chủ phòng';
+      const guestScore = Number.isFinite(mo.guestScore) ? mo.guestScore : state.aiScore;
+      const hostScore = Number.isFinite(mo.hostScore) ? mo.hostScore : state.playerScore;
       callbacks.triggerMatchOver(
         guestWon ? 'CHIẾN THẮNG!' : 'THẤT BẠI!',
-        guestWon ? `${mo.guestName} đã thắng trận Online!` : `${mo.hostName} đã giành chiến thắng!`,
-        `Tỉ số chung cuộc: ${mo.guestName} ${mo.guestScore} - ${mo.hostScore} ${mo.hostName}`,
+        guestWon ? `${guestName} đã thắng trận Online!` : `${hostName} đã giành chiến thắng!`,
+        `Tỉ số chung cuộc: ${guestName} ${guestScore} - ${hostScore} ${hostName}`,
         guestWon
       );
     }
@@ -643,11 +690,13 @@
 
       // Shared messages handled identically for Host and Guest before role branching
       if (msg.t === 'ping') {
-        sendNetMessage({ t: 'pong', ts: msg.ts }, { unreliable: true });
+        if (typeof msg.ts === 'number' && Number.isFinite(msg.ts)) {
+          sendNetMessage({ t: 'pong', ts: msg.ts }, { unreliable: true });
+        }
         return;
       }
       if (msg.t === 'pong') {
-        if (typeof msg.ts === 'number') {
+        if (typeof msg.ts === 'number' && Number.isFinite(msg.ts)) {
           const now = performance.now();
           const rawRtt = Math.max(1, Math.min(999, Math.round(now - msg.ts)));
           net.pingMs =
@@ -659,7 +708,7 @@
         }
         return;
       }
-      if (msg.t === 'profile' && msg.profile) {
+      if (msg.t === 'profile' && msg.profile && typeof msg.profile === 'object') {
         if (net.role === 'host') {
           net.guestProfile = { ...net.guestProfile, ...msg.profile };
         } else {
@@ -688,7 +737,7 @@
       if (net.role === 'host') {
         if (msg.t === 'input') {
           // Drop stale out-of-order unreliable movement packets
-          if (typeof msg.seq === 'number') {
+          if (typeof msg.seq === 'number' && Number.isFinite(msg.seq)) {
             if (msg.seq <= net.lastInputSeq) return;
             net.lastInputSeq = msg.seq;
           }
@@ -758,6 +807,7 @@
 
     function stepGuestInterpolation(dt) {
       if (!Number.isFinite(dt) || dt <= 0) return;
+      dt = Math.min(dt, 0.05);
       const interp = state.online.interp;
       if (!interp || !interp.active) return;
 
@@ -1104,7 +1154,7 @@
     function applyHostStateSnapshot(snap) {
       if (!snap || typeof snap !== 'object') return;
       // Drop stale / out-of-order unreliable snapshots so ball never snaps backwards!
-      if (typeof snap.seq === 'number') {
+      if (typeof snap.seq === 'number' && Number.isFinite(snap.seq)) {
         if (snap.seq <= state.online.lastSeq) return;
         state.online.lastSeq = snap.seq;
       }
@@ -1119,7 +1169,16 @@
       if (Number.isFinite(snap.aiScore)) state.aiScore = snap.aiScore;
       if (snap.server === 'player' || snap.server === 'ai') state.server = snap.server;
       if (snap.serveSide === 1 || snap.serveSide === -1) state.serveSide = snap.serveSide;
-      if (snap.serveTargetBox) state.serveTargetBox = snap.serveTargetBox;
+      if (
+        snap.serveTargetBox &&
+        typeof snap.serveTargetBox === 'object' &&
+        Number.isFinite(snap.serveTargetBox.minX) &&
+        Number.isFinite(snap.serveTargetBox.maxX) &&
+        Number.isFinite(snap.serveTargetBox.minY) &&
+        Number.isFinite(snap.serveTargetBox.maxY)
+      ) {
+        state.serveTargetBox = snap.serveTargetBox;
+      }
       if (Number.isFinite(snap.rally)) state.rally = snap.rally;
       if (Number.isFinite(snap.rallyShots)) state.rallyShots = snap.rallyShots;
       state.bestRallyThisMatch = Number.isFinite(snap.bestRally) ? snap.bestRally : 0;
@@ -1196,26 +1255,47 @@
         if (prevPhase !== b.phase) {
           b.trail.length = 0;
         } else if (Array.isArray(snap.ball.trail)) {
-          b.trail = snap.ball.trail.map((t) => ({
-            x: t[0],
-            y: t[1],
-            z: t[2],
-            type: t[3],
-            phase: t[4],
-          }));
+          b.trail = snap.ball.trail
+            .filter((t) => Array.isArray(t) && Number.isFinite(t[0]) && Number.isFinite(t[1]))
+            .slice(-22)
+            .map((t) => ({
+              x: t[0],
+              y: t[1],
+              z: Number.isFinite(t[2]) ? t[2] : 0,
+              type: t[3] || 'drive',
+              phase: t[4] || b.phase,
+            }));
         }
       }
       interp.active = true;
 
-      if (snap.lastSmartTarget) state.lastSmartTarget = snap.lastSmartTarget;
-      if (snap.netShake > state.netShake) state.netShake = snap.netShake;
-      if (snap.netCordFlash && snap.netCordFlash.alpha > state.netCordFlash.alpha) {
+      if (
+        snap.lastSmartTarget &&
+        typeof snap.lastSmartTarget === 'object' &&
+        Number.isFinite(snap.lastSmartTarget.x) &&
+        Number.isFinite(snap.lastSmartTarget.y) &&
+        Number.isFinite(snap.lastSmartTarget.alpha)
+      ) {
+        state.lastSmartTarget = snap.lastSmartTarget;
+      }
+      if (Number.isFinite(snap.netShake) && snap.netShake > state.netShake) {
+        state.netShake = snap.netShake;
+      }
+      if (
+        snap.netCordFlash &&
+        typeof snap.netCordFlash === 'object' &&
+        Number.isFinite(snap.netCordFlash.alpha) &&
+        Number.isFinite(snap.netCordFlash.x) &&
+        snap.netCordFlash.alpha > state.netCordFlash.alpha
+      ) {
         state.netCordFlash = snap.netCordFlash;
       }
-      if (snap.kitchenFaultFlash > state.kitchenFaultFlash) {
+      if (Number.isFinite(snap.kitchenFaultFlash) && snap.kitchenFaultFlash > state.kitchenFaultFlash) {
         state.kitchenFaultFlash = snap.kitchenFaultFlash;
       }
-      if (snap.screenShake > state.screenShake) state.screenShake = snap.screenShake;
+      if (Number.isFinite(snap.screenShake) && snap.screenShake > state.screenShake) {
+        state.screenShake = snap.screenShake;
+      }
 
       // Support inline ev/sfx if delivered inside a snapshot (backwards-compatible + unit-test friendly)
       if (snap.ev) applyNetFxEvents(snap.ev);
