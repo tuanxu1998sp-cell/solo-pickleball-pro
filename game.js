@@ -225,9 +225,11 @@
   }
 
   let viewportRafId = 0;
+  let hasRenderedFrame = false;
 
   function handleViewportChange() {
     setupCanvasResolution();
+    hasRenderedFrame = false;
     ui.syncOrientationUI();
     ui.updateHUD();
   }
@@ -431,7 +433,7 @@
   // MAIN ANIMATION LOOP (Fixed-Timestep 1/60s Simulation + Native-Hz Render/Interp)
   // =========================================================================
   const FIXED_DT = 1 / 60;
-  const MAX_STEPS_PER_FRAME = 5;
+  const MAX_STEPS_PER_FRAME = 3;
   const MATCH_SPEED_SCALE = C.MATCH_SPEED_SCALE || 0.85;
   let lastTimestamp = 0;
   let accumulator = 0;
@@ -508,13 +510,20 @@
     if (!lastTimestamp) lastTimestamp = timestamp;
     const rawDt = Math.max(0, (timestamp - lastTimestamp) / 1000);
     lastTimestamp = timestamp;
-    const dt = Number.isFinite(rawDt) ? Math.min(rawDt, 0.05) : FIXED_DT;
+    // Clamp frame delta to prevent post-GC rubber-band jumps & snap near-60Hz jitter to exact FIXED_DT (zero 0/2-step beat stutter!)
+    let dt = Number.isFinite(rawDt) ? Math.min(rawDt, 0.034) : FIXED_DT;
+    if (Math.abs(dt - FIXED_DT) < 0.0022) {
+      dt = FIXED_DT;
+    }
 
     if (state.paused && state.gameType !== 'online') {
       accumulator = 0;
       state.visualHitStopTimer = 0;
       state.visualHitStopRenderFirst = false;
-      renderer.render();
+      if (!hasRenderedFrame) {
+        hasRenderedFrame = true;
+        renderer.render();
+      }
       requestAnimationFrame(loop);
       return;
     }
@@ -539,6 +548,7 @@
         accumulator = 0;
       }
       ui.updateStaminaAndLiveUI();
+      hasRenderedFrame = true;
       renderWithVisualHitStop(dt);
       requestAnimationFrame(loop);
       return;
@@ -558,9 +568,13 @@
     if (steps > 0) {
       ui.updateStaminaAndLiveUI();
       if (isOnlineHost()) network.broadcastHostState(false);
+      hasRenderedFrame = true;
+      renderWithVisualHitStop(dt);
+    } else if (!hasRenderedFrame || state.visualHitStopTimer > 0) {
+      hasRenderedFrame = true;
+      renderWithVisualHitStop(dt);
     }
 
-    renderWithVisualHitStop(dt);
     requestAnimationFrame(loop);
   }
 

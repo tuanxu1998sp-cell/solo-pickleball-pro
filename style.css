@@ -380,7 +380,10 @@ button {
   width: 100%;
   height: 100%;
   border-radius: 999px;
-  transition: width 0.06s linear, background-color 0.18s ease;
+  transform-origin: left center;
+  transform: scaleX(1);
+  will-change: transform;
+  transition: background-color 0.18s ease;
 }
 
 .fill-you { background: linear-gradient(90deg, #4ade80, #d8f83d); }
@@ -1847,8 +1850,8 @@ kbd {
     grid-row: 3;
     position: relative;
     z-index: 42;
-    height: 160px;
-    min-width: 204px;
+    height: 168px;
+    min-width: 206px;
     padding: 0;
     border: none;
     border-radius: 14px;
@@ -1925,7 +1928,7 @@ kbd {
     background: rgba(255, 255, 255, 0.16);
     border: 1.5px solid rgba(255, 255, 255, 0.44);
     color: #ffffff;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    box-shadow: none;
     transition: none;
     cursor: pointer;
     touch-action: none;
@@ -1933,6 +1936,8 @@ kbd {
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
+    transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
     will-change: transform;
   }
 
@@ -1960,8 +1965,8 @@ kbd {
   .mobile-dash-btn.dashing {
     background: rgba(255, 255, 255, 0.36);
     border-color: #ffffff;
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.38);
-    transform: scale(0.92);
+    box-shadow: none;
+    transform: translate3d(0, 0, 0) scale(0.92);
     transition: none;
   }
 
@@ -1973,7 +1978,7 @@ kbd {
     bottom: 8px;
     background: rgba(255, 255, 255, 0.25);
     border: 2px solid rgba(255, 255, 255, 0.82);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52);
+    box-shadow: none;
     z-index: 4;
   }
 
@@ -1986,7 +1991,7 @@ kbd {
   .skills-panel .skill-btn.skill-drive:active {
     background: rgba(255, 255, 255, 0.42);
     border-color: #ffffff;
-    box-shadow: 0 0 0 2.5px rgba(255, 255, 255, 0.45);
+    box-shadow: none;
   }
 
   /* Hide Slide/Dash button on mobile by default (smart gesture slide active; toggleable via .show-mobile-dash) */
@@ -1994,8 +1999,8 @@ kbd {
     display: none;
     width: 42px;
     height: 42px;
-    right: 158px;
-    bottom: 124px;
+    right: 156px;
+    bottom: 118px;
     background: rgba(255, 255, 255, 0.16);
     border-color: rgba(255, 255, 255, 0.48);
     z-index: 2;
@@ -2029,47 +2034,47 @@ kbd {
     pointer-events: none !important;
   }
 
-  /* 2. DINK (Q): promoted to former Xoáy slot — 52px up-left of ĐÁNH for quick thumb reach */
+  /* 2. DINK (Q): hero secondary 56x56 (+4-12px larger than other skills), right up-left of ĐÁNH */
   .skills-panel .skill-btn.skill-dink {
-    width: 52px;
-    height: 52px;
+    width: 56px;
+    height: 56px;
     right: 92px;
-    bottom: 60px;
-    background: rgba(56, 189, 248, 0.15);
-    border-color: rgba(125, 211, 252, 0.72);
+    bottom: 58px;
+    background: rgba(56, 189, 248, 0.17);
+    border-color: rgba(125, 211, 252, 0.78);
     z-index: 3;
   }
 
-  /* 3. XOÁY (Topspin W): 50px stacked cleanly right below DINK with 8px gap, clear of ĐÁNH */
+  /* 3. XOÁY (Topspin W): 48x48 centered directly below DINK (8px gap, 15px clear of ĐÁNH) */
   .skills-panel .skill-btn.skill-spin {
-    width: 50px;
-    height: 50px;
-    right: 93px;
+    width: 48px;
+    height: 48px;
+    right: 96px;
     bottom: 2px;
     background: rgba(192, 132, 252, 0.16);
     border-color: rgba(216, 180, 254, 0.72);
     z-index: 3;
   }
 
-  /* 4. Finishing Shot — SMASH (E): 56px directly above/up-left of ĐÁNH along natural upward thumb reach */
+  /* 4. Finishing Shot — SMASH (E): 52x52 directly above ĐÁNH (12px gap) */
   .skills-panel .skill-btn.skill-smash {
-    width: 56px;
-    height: 56px;
-    right: 26px;
+    width: 52px;
+    height: 52px;
+    right: 22px;
     bottom: 98px;
     background: rgba(251, 146, 60, 0.17);
     border-color: rgba(253, 186, 116, 0.78);
     z-index: 3;
   }
 
-  /* 5. Outer Arc (compact 44px so rapid rallies never mis-tap):
-        - SLICE (F): mid-outer left
-        - LOB (R): top-outer arc */
+  /* 5. Outer Arc (balanced 44x44 with uniform 8-9px clearance around DINK):
+        - SLICE (F): horizontally aligned left of DINK
+        - LOB (R): cleanly arched above DINK */
   .skills-panel .skill-btn.skill-slice {
     width: 44px;
     height: 44px;
     right: 156px;
-    bottom: 82px;
+    bottom: 64px;
     background: rgba(255, 255, 255, 0.12);
     border-color: rgba(249, 168, 212, 0.54);
     z-index: 2;
@@ -2078,8 +2083,8 @@ kbd {
   .skills-panel .skill-btn.skill-lob {
     width: 44px;
     height: 44px;
-    right: 98px;
-    bottom: 120px;
+    right: 88px;
+    bottom: 122px;
     background: rgba(255, 255, 255, 0.12);
     border-color: rgba(110, 231, 183, 0.54);
     z-index: 2;
@@ -2136,8 +2141,8 @@ kbd {
   .skills-panel .skill-btn:active {
     background: rgba(255, 255, 255, 0.38);
     border-color: #ffffff !important;
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.42);
-    transform: scale(0.92);
+    box-shadow: none;
+    transform: translate3d(0, 0, 0) scale(0.92);
     transition: none;
   }
 
@@ -2473,7 +2478,7 @@ kbd {
 /* Short Portrait Phones (e.g. 375x667 iPhone SE) — tighter dock gives +24% larger court! */
 @media (max-width: 768px) and (max-height: 700px) and (orientation: portrait) {
   .arena-layout {
-    grid-template-columns: minmax(112px, 1fr) 190px;
+    grid-template-columns: minmax(112px, 1fr) 194px;
   }
 
   .joystick-anchor-slot {
@@ -2481,16 +2486,16 @@ kbd {
   }
 
   .skills-panel {
-    height: 152px;
-    min-width: 190px;
+    height: 158px;
+    min-width: 194px;
   }
 
   .skills-panel .skill-btn.skill-drive { width: 72px; height: 72px; right: 4px; bottom: 6px; }
-  .skills-panel .skill-btn.skill-dink { width: 48px; height: 48px; right: 84px; bottom: 56px; }
-  .skills-panel .skill-btn.skill-spin { width: 46px; height: 46px; right: 85px; bottom: 2px; }
-  .skills-panel .skill-btn.skill-smash { width: 52px; height: 52px; right: 22px; bottom: 88px; }
-  .skills-panel .skill-btn.skill-slice { width: 42px; height: 42px; right: 142px; bottom: 72px; }
-  .skills-panel .skill-btn.skill-lob { width: 42px; height: 42px; right: 88px; bottom: 112px; }
+  .skills-panel .skill-btn.skill-dink { width: 52px; height: 52px; right: 84px; bottom: 54px; }
+  .skills-panel .skill-btn.skill-spin { width: 44px; height: 44px; right: 88px; bottom: 2px; }
+  .skills-panel .skill-btn.skill-smash { width: 48px; height: 48px; right: 18px; bottom: 90px; }
+  .skills-panel .skill-btn.skill-slice { width: 42px; height: 42px; right: 144px; bottom: 59px; }
+  .skills-panel .skill-btn.skill-lob { width: 42px; height: 42px; right: 80px; bottom: 114px; }
 }
 
 /* =========================================================================
@@ -2517,6 +2522,7 @@ kbd {
     pointer-events: none;
     z-index: 45;
     opacity: 0.48;
+    backface-visibility: hidden;
     will-change: transform, opacity;
   }
 
@@ -2556,13 +2562,13 @@ kbd {
 
 @media (max-width: 768px) and (max-height: 700px) {
   .skills-panel {
-    height: 160px;
+    height: 158px;
   }
-  .skills-panel .skill-btn.skill-drive { width: 74px; height: 74px; right: 4px; bottom: 4px; }
-  .mobile-dash-btn { width: 42px; height: 42px; right: 146px; bottom: 118px; }
-  .skills-panel .skill-btn.skill-dink { width: 48px; height: 48px; right: 86px; bottom: 58px; }
-  .skills-panel .skill-btn.skill-spin { width: 48px; height: 48px; right: 86px; bottom: 4px; }
-  .skills-panel .skill-btn.skill-smash { width: 50px; height: 50px; right: 18px; bottom: 90px; }
-  .skills-panel .skill-btn.skill-slice { width: 44px; height: 44px; right: 144px; bottom: 68px; }
-  .skills-panel .skill-btn.skill-lob { width: 44px; height: 44px; right: 88px; bottom: 114px; }
+  .skills-panel .skill-btn.skill-drive { width: 72px; height: 72px; right: 4px; bottom: 6px; }
+  .mobile-dash-btn { width: 40px; height: 40px; right: 145px; bottom: 110px; }
+  .skills-panel .skill-btn.skill-dink { width: 52px; height: 52px; right: 84px; bottom: 54px; }
+  .skills-panel .skill-btn.skill-spin { width: 44px; height: 44px; right: 88px; bottom: 2px; }
+  .skills-panel .skill-btn.skill-smash { width: 48px; height: 48px; right: 18px; bottom: 90px; }
+  .skills-panel .skill-btn.skill-slice { width: 42px; height: 42px; right: 144px; bottom: 59px; }
+  .skills-panel .skill-btn.skill-lob { width: 42px; height: 42px; right: 80px; bottom: 114px; }
 }

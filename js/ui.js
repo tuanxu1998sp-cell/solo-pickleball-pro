@@ -278,13 +278,17 @@
       return { active: true, dx: nx * mag, dy: ny * mag, knobX, knobY, dist, maxDist };
     }
 
-    // Cached resting anchor for #floatingJoystick (avoids forced layout reflow on every HUD update!)
+    // Cached resting anchor & viewport dims for #floatingJoystick (zero layout reads during pointermove!)
     let cachedJoyAnchorX = 0;
     let cachedJoyAnchorY = 0;
+    let cachedWinW = window.innerWidth || 390;
+    let cachedWinH = window.innerHeight || 844;
     let joyAnchorDirty = true;
     let lastIdleJoyPosKey = '';
 
     function syncOrientationUI() {
+      cachedWinW = window.innerWidth || cachedWinW;
+      cachedWinH = window.innerHeight || cachedWinH;
       joyAnchorDirty = true;
       lastIdleJoyPosKey = '';
       positionFloatingJoystickIdle();
@@ -735,7 +739,9 @@
       if (pStam !== uiCache.pStam) {
         uiCache.pStam = pStam;
         if (playerStaminaNumEl) playerStaminaNumEl.textContent = `${pStam}%`;
-        if (playerStaminaFillEl) playerStaminaFillEl.style.width = `${pStam}%`;
+        if (playerStaminaFillEl) {
+          playerStaminaFillEl.style.transform = `scaleX(${(pStam / 100).toFixed(2)})`;
+        }
       }
       if (pTier !== uiCache.pTier) {
         uiCache.pTier = pTier;
@@ -760,7 +766,9 @@
       if (aiStam !== uiCache.aiStam) {
         uiCache.aiStam = aiStam;
         if (aiStaminaNumEl) aiStaminaNumEl.textContent = `${aiStam}%`;
-        if (aiStaminaFillEl) aiStaminaFillEl.style.width = `${aiStam}%`;
+        if (aiStaminaFillEl) {
+          aiStaminaFillEl.style.transform = `scaleX(${(aiStam / 100).toFixed(2)})`;
+        }
       }
       if (aiTier !== uiCache.aiTier) {
         uiCache.aiTier = aiTier;
@@ -835,7 +843,7 @@
     }
 
     function updateControlsUI() {
-      if (desktopJoystickKnobEl && !state.analogMove.holding) {
+      if (desktopJoystickKnobEl && !isMobileViewport() && !state.analogMove.holding) {
         const mv = getLocalMoveInput();
         const moveSig = `${mv.dx},${mv.dy}`;
         if (moveSig !== uiCache.ctrlMoveSig) {
@@ -1419,11 +1427,11 @@
         // so reversing direction immediately crosses center without lag (kept inside left zone!)
         if (rawDist > followThreshold && floatingJoystickEl) {
           const pull = rawDist - followThreshold;
-          const maxOriginX = window.innerWidth * 0.44;
+          const maxOriginX = cachedWinW * 0.44;
           const nextOriginX = Math.max(44, Math.min(maxOriginX, joystickOriginX + (ox / rawDist) * pull));
           const nextOriginY = Math.max(
             52,
-            Math.min(window.innerHeight - 44, joystickOriginY + (oy / rawDist) * pull)
+            Math.min(cachedWinH - 44, joystickOriginY + (oy / rawDist) * pull)
           );
           if (
             Math.abs(nextOriginX - joystickOriginX) >= 0.5 ||
@@ -1440,8 +1448,18 @@
         const res = computeJoystickVector(ox, oy);
         floatingJoystickKnobEl.style.transform = `translate3d(${res.knobX.toFixed(1)}px, ${res.knobY.toFixed(1)}px, 0)`;
         state.analogMove.active = res.active;
-        state.analogMove.dx = res.dx;
-        state.analogMove.dy = res.dy;
+        // Light touch-digitizer noise filter (snaps immediately on reversal or deadzone exit -> zero lag!)
+        if (!res.active) {
+          state.analogMove.dx = 0;
+          state.analogMove.dy = 0;
+        } else {
+          const prevDx = state.analogMove.dx;
+          const prevDy = state.analogMove.dy;
+          const isReverse = prevDx * res.dx + prevDy * res.dy < 0;
+          const blend = isReverse || (prevDx === 0 && prevDy === 0) ? 1 : 0.62;
+          state.analogMove.dx = prevDx + (res.dx - prevDx) * blend;
+          state.analogMove.dy = prevDy + (res.dy - prevDy) * blend;
+        }
         maybeTriggerHiddenJoystickDash(res);
         if (isOnlineGuest()) callbacks.sendGuestInput(forceSend);
       };
@@ -1485,7 +1503,7 @@
             return;
           }
           if (e.pointerType === 'mouse' && e.button !== 0) return;
-          if (e.clientX >= window.innerWidth * 0.5) return;
+          if (e.clientX >= cachedWinW * 0.5) return;
 
           const rawTarget = e.target;
           const targetEl =

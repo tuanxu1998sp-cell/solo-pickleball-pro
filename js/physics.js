@@ -225,23 +225,22 @@
           const targetVx = (moveX / len) * maxSpeed * clampLen;
           const targetVy = (moveY / len) * maxSpeed * clampLen;
 
-          const stepX = (char.vx * targetVx < -20 ? MOVE_REVERSE_ACCEL : MOVE_ACCEL) * dt;
-          const stepY = (char.vy * targetVy < -20 ? MOVE_REVERSE_ACCEL : MOVE_ACCEL) * dt;
-          const diffX = targetVx - char.vx;
-          const diffY = targetVy - char.vy;
-          char.vx += Math.abs(diffX) <= stepX ? diffX : Math.sign(diffX) * stepX;
-          char.vy += Math.abs(diffY) <= stepY ? diffY : Math.sign(diffY) * stepY;
+          // Framerate-independent exponential velocity damping: silky 360° analog curves + snappy reversals
+          const reverseDot = char.vx * targetVx + char.vy * targetVy;
+          const dampRate = reverseDot < -400 ? 28 : 20;
+          const alpha = 1 - Math.exp(-dampRate * dt);
+          char.vx += (targetVx - char.vx) * alpha;
+          char.vy += (targetVy - char.vy) * alpha;
         }
       } else {
         const curSpd = Math.hypot(char.vx, char.vy);
         if (curSpd > 0) {
-          const rem = curSpd - Math.min(curSpd, MOVE_DECEL * dt);
-          if (rem < 16) {
+          const stopAlpha = Math.exp(-22 * dt);
+          char.vx *= stopAlpha;
+          char.vy *= stopAlpha;
+          if (curSpd * stopAlpha < 10) {
             char.vx = 0;
             char.vy = 0;
-          } else {
-            char.vx = (char.vx / curSpd) * rem;
-            char.vy = (char.vy / curSpd) * rem;
           }
         }
       }
