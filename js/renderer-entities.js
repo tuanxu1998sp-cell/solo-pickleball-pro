@@ -1625,8 +1625,10 @@
         ctx.lineWidth = 3.5;
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
         ctx.fillStyle = '#fed7aa';
-        ctx.strokeText('▲ SMASH! (E)', drawX, drawY - r - 13);
-        ctx.fillText('▲ SMASH! (E)', drawX, drawY - r - 13);
+        const smashCueLabel =
+          utils && utils.isMobileViewport && utils.isMobileViewport() ? '▲ SMASH!' : '▲ SMASH! (E)';
+        ctx.strokeText(smashCueLabel, drawX, drawY - r - 13);
+        ctx.fillText(smashCueLabel, drawX, drawY - r - 13);
       } else if (state.mode === 'playing' && b.inStrikeRange) {
         ctx.strokeStyle = zone === 'low' ? '#38bdf8' : '#e5ff5c';
         ctx.lineWidth = 2.4;

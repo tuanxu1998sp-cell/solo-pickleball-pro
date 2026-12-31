@@ -778,9 +778,12 @@
           state.armedSkill = chosenSkill;
           callbacks.updateControlsUI();
         }
+        const keepServeCharge = Boolean(char.charging && char.chargeAmount > 0.06);
         char.charging = true;
-        char.chargeStartMs = performance.now();
-        char.chargeAmount = 0.06;
+        if (!keepServeCharge) {
+          char.chargeStartMs = performance.now();
+          char.chargeAmount = 0.06;
+        }
         char.chargeSkill = chosenSkill;
         char.chargeKeyCode = sourceKey;
         return;
@@ -801,9 +804,12 @@
         char.chargeKeyCode = null;
         requestSideSwing(side, chosenSkill, carryCharge, worldBias);
       } else {
+        const keepPlayCharge = Boolean(char.charging && char.chargeAmount > 0.06);
         char.charging = true;
-        char.chargeStartMs = performance.now();
-        char.chargeAmount = 0.06;
+        if (!keepPlayCharge) {
+          char.chargeStartMs = performance.now();
+          char.chargeAmount = 0.06;
+        }
         char.chargeSkill = chosenSkill;
         char.chargeKeyCode = sourceKey;
       }
@@ -907,7 +913,7 @@
       char.swingDir = b.x >= char.x ? 1 : -1;
       char.handSide = char.swingDir;
       sfx.playSwingWhoosh(validSkill);
-      if (isTop) callbacks.queueNetSfx('whoosh', [validSkill]);
+      if (isOnlineHost()) callbacks.queueNetSfx('whoosh', [validSkill]);
       if (callbacks.queueNetFx) {
         callbacks.queueNetFx({
           t: 'swing',
@@ -1410,9 +1416,9 @@
             'quack'
           );
         }
-      } else if (isPowerWeak && powerEval.forceNetClip) {
+      } else if ((isTop || isDuelLike()) && isPowerWeak && powerEval.forceNetClip) {
         callbacks.spawnPopup(b.x, b.y + popYOff, `⚠️ QUÁ NHẸ (${Math.round(chargeBoost * 100)}%)!`, '#f87171', 1.0);
-      } else if (isPowerOver && powerEval.overshootPx > 18) {
+      } else if ((isTop || isDuelLike()) && isPowerOver && powerEval.overshootPx > 18) {
         callbacks.spawnPopup(b.x, b.y + popYOff, `⚠️ QUÁ LỰC (${Math.round(chargeBoost * 100)}%)!`, '#ef4444', 1.06);
       } else {
         const shotKmh = calcShotKmh(b.vx, b.vy, b.vz);
@@ -1523,8 +1529,14 @@
       const hostName = callbacks.getHostDisplayName();
       const guestName = callbacks.getGuestDisplayName();
       const winnerLabel = (playerWon ? hostName : guestName).toUpperCase();
-      sfx.playPointSound(playerWon);
-      callbacks.queueNetSfx('point', [!playerWon]);
+      const targetScore = state.winScore || WIN_SCORE;
+      const scoreDiff = Math.abs(state.playerScore - state.aiScore);
+      const willEndMatch =
+        (state.playerScore >= targetScore || state.aiScore >= targetScore) && scoreDiff >= 2;
+      if (!willEndMatch) {
+        sfx.playPointSound(playerWon);
+        callbacks.queueNetSfx('point', [!playerWon]);
+      }
 
       const pointMsg = wasAce
         ? `⚡ ACE! ${winnerLabel} GIAO ĂN ĐIỂM!`
@@ -1564,9 +1576,7 @@
 
       callbacks.updateHUD();
 
-      const targetScore = state.winScore || WIN_SCORE;
-      const diff = Math.abs(state.playerScore - state.aiScore);
-      if ((state.playerScore >= targetScore || state.aiScore >= targetScore) && diff >= 2) {
+      if (willEndMatch) {
         const wonMatch = state.playerScore > state.aiScore;
         const winnerName = wonMatch ? hostName : guestName;
         state.online.lastMatchOver = {

@@ -540,6 +540,7 @@
       const diff = state.difficulty;
 
       if (ai.hitFlash > 0) ai.hitFlash = Math.max(0, ai.hitFlash - dt * 5);
+      if (ai.lastShotTimer > 0) ai.lastShotTimer = Math.max(0, ai.lastShotTimer - dt);
       if (ai.counterAuraTimer > 0) ai.counterAuraTimer = Math.max(0, ai.counterAuraTimer - dt);
       if (ai.dashCooldown > 0) ai.dashCooldown = Math.max(0, ai.dashCooldown - dt);
       if (ai.swingTimer > 0) ai.swingTimer = Math.max(0, ai.swingTimer - dt);
@@ -692,7 +693,7 @@
       ai.y += ai.vy * dt;
 
       ai.x = Math.max(COURT_LEFT - 32, Math.min(COURT_RIGHT + 32, ai.x));
-      ai.y = Math.max(COURT_TOP + 16, Math.min(NET_Y - 44, ai.y));
+      ai.y = Math.max(28, Math.min(NET_Y - 44, ai.y));
 
       const moved = Math.hypot(ai.x - prevX, ai.y - prevY);
       const aiSpeed = moved / Math.max(dt, 0.004);

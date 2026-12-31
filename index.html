@@ -7,12 +7,16 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <meta name="theme-color" content="#0b1623" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Pickleball Pro" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Solo Pickleball Pro — 2 Characters, Stamina &amp; QWERF</title>
-  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="style.css?v=pro65" />
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="style.css?v=pro67" />
 </head>
 <body class="overlay-open">
   <div class="app-shell">
@@ -213,6 +217,9 @@
                 </div>
                 <button id="startBtn" class="primary-btn" type="button">
                   ▶ Bắt đầu trận đấu
+                </button>
+                <button id="installPwaBtn" class="secondary-btn install-pwa-btn hidden" type="button">
+                  📲 Cài đặt lên màn hình chính
                 </button>
               </div>
             </div>
@@ -634,25 +641,25 @@
     <div id="floatingJoystickKnob" class="floating-joystick-knob"></div>
   </div>
 
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/constants.js?v=pro65"></script>
-  <script src="js/utils.js?v=pro65"></script>
-  <script src="js/state.js?v=pro65"></script>
-  <script src="js/rules.js?v=pro65"></script>
-  <script src="js/audio.js?v=pro65"></script>
-  <script src="js/court-cache.js?v=pro65"></script>
-  <script src="js/vfx.js?v=pro65"></script>
-  <script src="js/physics.js?v=pro65"></script>
-  <script src="js/shot-logic.js?v=pro65"></script>
-  <script src="js/ai.js?v=pro65"></script>
-  <script src="js/network.js?v=pro65"></script>
-  <script src="js/renderer-entities.js?v=pro65"></script>
-  <script src="js/renderer.js?v=pro65"></script>
-  <script src="js/ui-hud.js?v=pro65"></script>
-  <script src="js/ui-controls.js?v=pro65"></script>
-  <script src="js/ui-overlays.js?v=pro65"></script>
-  <script src="js/ui-lobby.js?v=pro65"></script>
-  <script src="js/ui.js?v=pro65"></script>
-  <script src="game.js?v=pro65"></script>
+  <script async src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="js/constants.js?v=pro67"></script>
+  <script src="js/utils.js?v=pro67"></script>
+  <script src="js/state.js?v=pro67"></script>
+  <script src="js/rules.js?v=pro67"></script>
+  <script src="js/audio.js?v=pro67"></script>
+  <script src="js/court-cache.js?v=pro67"></script>
+  <script src="js/vfx.js?v=pro67"></script>
+  <script src="js/physics.js?v=pro67"></script>
+  <script src="js/shot-logic.js?v=pro67"></script>
+  <script src="js/ai.js?v=pro67"></script>
+  <script src="js/network.js?v=pro67"></script>
+  <script src="js/renderer-entities.js?v=pro67"></script>
+  <script src="js/renderer.js?v=pro67"></script>
+  <script src="js/ui-hud.js?v=pro67"></script>
+  <script src="js/ui-controls.js?v=pro67"></script>
+  <script src="js/ui-overlays.js?v=pro67"></script>
+  <script src="js/ui-lobby.js?v=pro67"></script>
+  <script src="js/ui.js?v=pro67"></script>
+  <script src="game.js?v=pro67"></script>
 </body>
 </html>

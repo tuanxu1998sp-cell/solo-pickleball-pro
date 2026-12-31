@@ -160,8 +160,8 @@
         keys: Object.create(null),
         analogMove: { active: false, holding: false, dx: 0, dy: 0 },
         lastMoveTap: { code: null, timeMs: 0 },
-        autoChase: Boolean(autoChase),
-        showMovementGuide: true,
+        autoChase: typeof prefs.autoChase === 'boolean' ? prefs.autoChase : Boolean(autoChase),
+        showMovementGuide: prefs.showMovementGuide !== false,
         lastSmartTarget: { x: C.CENTER_X, y: 180, color: '#e5ff5c', alpha: 0 },
 
         armedSkill: 'drive',

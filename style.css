@@ -1250,6 +1250,23 @@ body.overlay-open #gameCanvas {
 
 .secondary-btn:active { transform: translateY(1px); }
 
+.install-pwa-btn {
+  border-color: rgba(216, 248, 61, 0.45);
+  background: rgba(216, 248, 61, 0.12);
+  color: #f7ffad;
+  font-size: 0.82rem;
+  padding: 8px 14px;
+}
+
+.install-pwa-btn:hover {
+  background: rgba(216, 248, 61, 0.22);
+  border-color: rgba(216, 248, 61, 0.72);
+}
+
+.install-pwa-btn.hidden {
+  display: none;
+}
+
 /* Athlete Customizer */
 .customizer-card {
   max-height: 94%;

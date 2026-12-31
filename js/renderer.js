@@ -241,13 +241,18 @@
             ctx.fillText(parityLabel, ownLeft + COURT_W / 4, COURT_BOTTOM - 22);
           }
 
+          const isMob = Boolean(PB.utils && PB.utils.isMobileViewport && PB.utils.isMobileViewport());
           ctx.fillStyle = '#e5ff5c';
           ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.fillText(
-            state.proRules
-              ? 'GIAO DƯỚI TAY: ĐÈ GIỮ SPACE / W / R / F ĐỂ NẠP LỰC!'
-              : 'ĐÈ GIỮ SPACE hoặc Q W E R F ĐỂ NẠP LỰC GIAO BÓNG!',
+            isMob
+              ? state.proRules
+                ? 'GIAO DƯỚI TAY: ĐÈ GIỮ ĐÁNH / XOÁY / LOB / SLICE!'
+                : 'ĐÈ GIỮ NÚT ĐÁNH HOẶC SKILL ĐỂ NẠP LỰC GIAO BÓNG!'
+              : state.proRules
+                ? 'GIAO DƯỚI TAY: ĐÈ GIỮ SPACE / W / R / F ĐỂ NẠP LỰC!'
+                : 'ĐÈ GIỮ SPACE hoặc Q W E R F ĐỂ NẠP LỰC GIAO BÓNG!',
             CENTER_X,
             BOT_NVZ_Y + 86
           );
@@ -517,10 +522,13 @@
           ctx.fillText('▶', px + 42, py);
           ctx.restore();
 
+          const isMobGuide = Boolean(PB.utils && PB.utils.isMobileViewport && PB.utils.isMobileViewport());
           drawGuidePill(
             CENTER_X,
             COURT_BOTTOM - 22,
-            '◀ ▶ Di chuyển chọn góc giao  •  Giữ SPACE (hoặc W / R / F) để giao bóng',
+            isMobGuide
+              ? '◀ ▶ Kéo Joystick chọn góc  •  Giữ nút ĐÁNH để nạp lực giao'
+              : '◀ ▶ Di chuyển chọn góc giao  •  Giữ SPACE (hoặc W / R / F) để giao bóng',
             'rgba(229, 255, 92, 0.72)',
             '#f7ffad'
           );
@@ -595,8 +603,11 @@
           } else if (!inKitchenBeforeBounce) {
             const rec = state.recommendedCounter;
             const recSkill = rec && rec.skill !== 'drive' ? SKILLS[rec.skill] : null;
+            const isMobHint = Boolean(PB.utils && PB.utils.isMobileViewport && PB.utils.isMobileViewport());
             const strikeText = recSkill
-              ? `✓ TẦM ĐÁNH — BẤM ${recSkill.keyLabel.toUpperCase()} (${recSkill.label})!`
+              ? isMobHint
+                ? `✓ TẦM ĐÁNH — CHẠM ${recSkill.label.toUpperCase()}!`
+                : `✓ TẦM ĐÁNH — BẤM ${recSkill.keyLabel.toUpperCase()} (${recSkill.label})!`
               : '✓ ĐÚNG TẦM ĐÁNH — BẤM SKILL!';
             drawGuidePill(
               px,
@@ -650,8 +661,11 @@
             dist > 142 &&
             myChar.stamina >= DASH_MIN_STAMINA &&
             (myChar.dashCooldown || 0) <= 0;
+          const isMobDash = Boolean(PB.utils && PB.utils.isMobileViewport && PB.utils.isMobileViewport());
           const moveLabel = canDashHint
-            ? '⚡ BẤM SHIFT / LƯỚT ĐỂ CỨU!'
+            ? isMobDash
+              ? '⚡ GẠT NHANH JOYSTICK ĐỂ TRƯỢT CỨU!'
+              : '⚡ BẤM SHIFT / LƯỚT ĐỂ CỨU!'
             : isDinkShot
               ? '▲ LAO LÊN ĐÓN BỎ NHỎ!'
               : mustWaitBounce

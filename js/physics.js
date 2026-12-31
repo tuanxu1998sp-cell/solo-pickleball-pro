@@ -697,6 +697,24 @@
 
             if (b.bounces === 1) {
               if (state.proRules && b.isServeBall) {
+                const serveOwnSide =
+                  (b.phase === 'to_opponent' && b.y >= NET_Y) ||
+                  (b.phase === 'to_player' && b.y <= NET_Y);
+                if (serveOwnSide) {
+                  spawnRipple(b.x, b.y, '#f87171', 'CHƯA QUA LƯỚI!');
+                  if (callbacks.queueNetFx) {
+                    callbacks.queueNetFx({
+                      t: 'ripple',
+                      x: Math.round(b.x),
+                      y: Math.round(b.y),
+                      c: '#f87171',
+                      lb: 'CHƯA QUA LƯỚI!',
+                    });
+                  }
+                  const winner = b.phase === 'to_opponent' ? 'ai' : 'player';
+                  callbacks.awardDuelPoint(winner, 'Lỗi giao bóng (Chưa qua lưới)');
+                  return;
+                }
                 const outServe =
                   b.x < COURT_LEFT - 4 ||
                   b.x > COURT_RIGHT + 4 ||

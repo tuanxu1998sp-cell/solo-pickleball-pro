@@ -46,7 +46,23 @@
 
       this.masterGain = master;
       this.outputNode = master;
+      if (!this.enabled) {
+        master.gain.setValueAtTime(0, c.currentTime);
+      }
       return master;
+    }
+
+    setEnabled(flag) {
+      this.enabled = Boolean(flag);
+      if (this.ctx && this.masterGain) {
+        try {
+          const now = this.ctx.currentTime;
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setValueAtTime(this.enabled ? 0.86 : 0, now);
+        } catch {
+          // ignore audio context state errors
+        }
+      }
     }
 
     getNoiseBuffer(c, kind) {
@@ -678,6 +694,18 @@
         gain: 0.16,
         type: 'triangle',
       });
+    }
+
+    playMatchOverSound(isWin) {
+      this.playNotes(
+        isWin ? [523.25, 659.25, 783.99, 1046.5] : [349.23, 311.13, 277.18, 220],
+        {
+          step: isWin ? 0.085 : 0.115,
+          dur: isWin ? 0.22 : 0.24,
+          gain: 0.17,
+          type: 'triangle',
+        }
+      );
     }
 
     playMatchPointSting(isDeuce = false) {

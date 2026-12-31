@@ -249,11 +249,6 @@
   if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
     window.visualViewport.addEventListener('resize', scheduleViewportSync);
   }
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && state.gameType !== 'online') {
-      setPaused(true);
-    }
-  });
 
   // =========================================================================
   // MATCH LIFECYCLE (Start, Pause, Menu, Match Over)
@@ -341,8 +336,8 @@
     resetMatchCommonState();
     state.server = 'player';
 
-    resetAthlete(state.player, { resetTilt: true, resetChargeKey: false });
-    resetAthlete(state.ai, { resetChargeKey: true });
+    resetAthlete(state.player, { resetVelocity: true, resetTilt: true, resetChargeKey: true });
+    resetAthlete(state.ai, { resetVelocity: true, resetTilt: true, resetChargeKey: true });
 
     ui.clearAllMovementInputs();
     ui.hideMatchStartOverlays();
@@ -364,7 +359,11 @@
     state.player.chargeAmount = 0;
     state.ai.charging = false;
     state.ai.chargeAmount = 0;
-    sfx.playPointSound(isWin);
+    if (sfx.playMatchOverSound) {
+      sfx.playMatchOverSound(isWin);
+    } else {
+      sfx.playPointSound(isWin);
+    }
 
     state.paused = false;
     ui.showGameOverUI({
@@ -713,9 +712,61 @@
     ui.maybeShowFirstTimeGuide();
   }
 
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  // Register PWA Service Worker & handle Add-to-Home-Screen install prompt
+  if (
+    'serviceWorker' in navigator &&
+    (location.protocol === 'https:' ||
+      location.hostname === 'localhost' ||
+      location.hostname === '127.0.0.1')
+  ) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker
+        .register('./service-worker.js', { scope: './' })
+        .catch(() => {});
+    });
+  }
+
+  let deferredInstallPrompt = null;
+  const installPwaBtn = document.getElementById('installPwaBtn');
+  const isStandalonePwa = Boolean(
+    (window.matchMedia &&
+      (window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: fullscreen)').matches)) ||
+      window.navigator.standalone === true
+  );
+
+  if (isStandalonePwa && ui.tryLockPortraitOrientation) {
+    ui.tryLockPortraitOrientation();
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (installPwaBtn && !isStandalonePwa) {
+      installPwaBtn.classList.remove('hidden');
+    }
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    if (installPwaBtn) installPwaBtn.classList.add('hidden');
+  });
+
+  if (installPwaBtn) {
+    installPwaBtn.addEventListener('click', () => {
+      if (!deferredInstallPrompt) return;
+      const promptEv = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      promptEv.prompt();
+      if (promptEv.userChoice && typeof promptEv.userChoice.then === 'function') {
+        promptEv.userChoice
+          .then((res) => {
+            if (res && res.outcome === 'accepted') {
+              installPwaBtn.classList.add('hidden');
+            }
+          })
+          .catch(() => {});
+      }
     });
   }
 

@@ -457,6 +457,7 @@
       const toggleAutoChase = () => {
         sfx.ensureContext();
         state.autoChase = !state.autoChase;
+        if (utils.savePrefs) utils.savePrefs({ autoChase: state.autoChase });
         if (isOnlineGuest()) callbacks.sendGuestInput(true);
         updateHUD();
       };
@@ -466,6 +467,7 @@
         dom.moveGuideBtn.addEventListener('click', () => {
           sfx.ensureContext();
           state.showMovementGuide = !state.showMovementGuide;
+          if (utils.savePrefs) utils.savePrefs({ showMovementGuide: state.showMovementGuide });
           updateHUD();
         });
       }
@@ -516,7 +518,33 @@
       }
 
       if (dom.pauseBtn) dom.pauseBtn.addEventListener('click', callbacks.togglePause);
-      if (dom.menuTopBtn) dom.menuTopBtn.addEventListener('click', callbacks.returnToMenu);
+      if (dom.menuTopBtn) {
+        let menuExitConfirmUntilMs = 0;
+        dom.menuTopBtn.addEventListener('click', () => {
+          if (
+            state.gameType === 'online' &&
+            state.online.connected &&
+            (state.mode === 'playing' || state.mode === 'serve_ready' || state.mode === 'point_pause')
+          ) {
+            const nowMs = performance.now();
+            if (nowMs > menuExitConfirmUntilMs) {
+              menuExitConfirmUntilMs = nowMs + 2500;
+              const { localChar } = getPerspective();
+              spawnPopup(
+                localChar.x,
+                localChar.y - 56,
+                '⚠️ Chạm 🏠 Menu lần nữa trong 2.5s để rời phòng!',
+                '#fbbf24',
+                0.96,
+                { bouncy: true, localOnly: true }
+              );
+              return;
+            }
+          }
+          menuExitConfirmUntilMs = 0;
+          callbacks.returnToMenu();
+        });
+      }
       if (dom.restartTopBtn) dom.restartTopBtn.addEventListener('click', peers.restartMatchOrRematch);
 
       if (dom.emoteToggleBtn && dom.emoteMenuEl) {
@@ -552,7 +580,9 @@
 
       if (dom.soundToggleBtn) {
         dom.soundToggleBtn.addEventListener('click', () => {
-          sfx.enabled = !sfx.enabled;
+          const nextEnabled = !sfx.enabled;
+          if (sfx.setEnabled) sfx.setEnabled(nextEnabled);
+          else sfx.enabled = nextEnabled;
           if (utils.savePrefs) utils.savePrefs({ soundEnabled: sfx.enabled });
           if (sfx.enabled) {
             sfx.ensureContext();

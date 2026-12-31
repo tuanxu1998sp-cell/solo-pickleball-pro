@@ -75,6 +75,8 @@
       hapticEnabled: saved.hapticEnabled !== false,
       autoGestureDash: saved.autoGestureDash !== false,
       soundEnabled: saved.soundEnabled !== false,
+      autoChase: typeof saved.autoChase === 'boolean' ? saved.autoChase : null,
+      showMovementGuide: saved.showMovementGuide !== false,
     };
     return { ..._cachedPrefs };
   }

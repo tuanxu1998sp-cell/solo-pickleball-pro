@@ -76,8 +76,31 @@
     let iceReconnectTimer = null;
     let handshakeTimer = null;
     let helloRetryTimer = null;
+    let peerScriptWaitTimer = null;
     let monitoredIcePc = null;
     let monitoredIceHandler = null;
+    const lastReliableSwingMs = { player: 0, ai: 0 };
+
+    function waitForPeerLibrary(onReady, onMissing, maxWaitMs = 4500) {
+      if (typeof Peer !== 'undefined') {
+        onReady();
+        return;
+      }
+      const startMs = performance.now();
+      const poll = () => {
+        peerScriptWaitTimer = null;
+        if (typeof Peer !== 'undefined') {
+          onReady();
+          return;
+        }
+        if (performance.now() - startMs >= maxWaitMs) {
+          onMissing();
+          return;
+        }
+        peerScriptWaitTimer = setTimeout(poll, 120);
+      };
+      peerScriptWaitTimer = setTimeout(poll, 120);
+    }
 
     function safeCall(fn) {
       try {
@@ -95,6 +118,10 @@
       if (helloRetryTimer) {
         clearTimeout(helloRetryTimer);
         helloRetryTimer = null;
+      }
+      if (peerScriptWaitTimer) {
+        clearTimeout(peerScriptWaitTimer);
+        peerScriptWaitTimer = null;
       }
     }
 
@@ -450,6 +477,7 @@
           char.swingSide = ev.sd === 'b' || ev.sd === 'backhand' ? 'backhand' : 'forehand';
           char.swingDuration = dur;
           char.swingTimer = dur;
+          lastReliableSwingMs[ev.top ? 'ai' : 'player'] = performance.now();
           if (ev.dir === 1 || ev.dir === -1) {
             char.swingDir = ev.dir;
             char.handSide = ev.dir;
@@ -621,8 +649,23 @@
       const net = state.online;
       if (typeof Peer === 'undefined') {
         callbacks.setOnlineStatus(
-          `⚠️ Không tải được thư viện PeerJS. Phòng ${code} chỉ chạy cục bộ (2 tab cùng máy).`,
-          'err'
+          `⏳ [1/3] Phòng ${code}: Đang tải thư viện P2P Online...`,
+          'info'
+        );
+        waitForPeerLibrary(
+          () => {
+            if (net.role === 'host' && net.roomCode === code && !net.connected && !net.peer) {
+              openHostPeer(code, retryCount);
+            }
+          },
+          () => {
+            if (net.role === 'host' && net.roomCode === code && !net.connected) {
+              callbacks.setOnlineStatus(
+                `⚠️ Không tải được thư viện PeerJS. Phòng ${code} chỉ chạy cục bộ (2 tab cùng máy).`,
+                'err'
+              );
+            }
+          }
         );
         return;
       }
@@ -911,14 +954,26 @@
       // 2. If not found in same browser after 220ms, connect across the internet via PeerJS!
       // Primary reliable channel opens and completes hello/welcome FIRST; secondary unreliable stateConn
       // opens lazily AFTER primary handshake succeeds so it NEVER collides with or blocks room entry!
-      net.peerFallbackTimer = setTimeout(() => {
+      const startGuestPeerConnect = () => {
         if (connectedLocally || net.role !== 'guest' || net.roomCode !== code) return;
         if (typeof Peer === 'undefined') {
-          callbacks.setOnlineStatus(
-            `❌ Không tải được thư viện PeerJS để vào phòng ${code}. Hãy kiểm tra mạng Internet!`,
-            'err'
+          callbacks.setOnlineStatus(`⏳ [1/4] Đang tải thư viện P2P cho phòng ${code}...`);
+          waitForPeerLibrary(
+            () => {
+              if (!connectedLocally && net.role === 'guest' && net.roomCode === code && !net.peer) {
+                startGuestPeerConnect();
+              }
+            },
+            () => {
+              if (!connectedLocally && net.role === 'guest' && net.roomCode === code) {
+                callbacks.setOnlineStatus(
+                  `❌ Không tải được thư viện PeerJS để vào phòng ${code}. Hãy kiểm tra mạng Internet!`,
+                  'err'
+                );
+                if (callbacks.onGuestDisconnected) callbacks.onGuestDisconnected(code);
+              }
+            }
           );
-          if (callbacks.onGuestDisconnected) callbacks.onGuestDisconnected(code);
           return;
         }
         try {
@@ -1107,7 +1162,8 @@
           callbacks.setOnlineStatus(`❌ Lỗi khởi tạo kết nối tới phòng ${code}${detail}.`, 'err');
           if (callbacks.onGuestDisconnected) callbacks.onGuestDisconnected(code);
         }
-      }, 220);
+      };
+      net.peerFallbackTimer = setTimeout(startGuestPeerConnect, 220);
 
       callbacks.updateHUD();
     }
@@ -1629,9 +1685,20 @@
           (prevMode === 'serve_ready' && snap.mode === 'serve_ready'));
       interp.extrapTime = 0;
 
+      const nowMs = performance.now();
       if (snap.player && Number.isFinite(snap.player.x) && Number.isFinite(snap.player.y)) {
         const { x, y, ...restP } = snap.player;
+        const keepPlayerSwing =
+          state.player.swingTimer > 0 &&
+          (restP.swingTimer || 0) <= 0 &&
+          nowMs - lastReliableSwingMs.player < 140;
+        const prevPlayerSwing = state.player.swingTimer;
+        const prevPlayerSwingDur = state.player.swingDuration;
         Object.assign(state.player, restP);
+        if (keepPlayerSwing) {
+          state.player.swingTimer = prevPlayerSwing;
+          state.player.swingDuration = prevPlayerSwingDur;
+        }
         interp.playerX = x;
         interp.playerY = y;
         interp.playerVx = Number.isFinite(restP.vx) ? restP.vx : 0;
@@ -1643,7 +1710,27 @@
       }
       if (snap.ai && Number.isFinite(snap.ai.x) && Number.isFinite(snap.ai.y)) {
         const { x, y, ...restA } = snap.ai;
+        const keepAiSwing =
+          state.ai.swingTimer > 0 &&
+          (restA.swingTimer || 0) <= 0 &&
+          nowMs - lastReliableSwingMs.ai < 140;
+        const prevAiSwing = state.ai.swingTimer;
+        const prevAiSwingDur = state.ai.swingDuration;
+        const smoothAiCharge =
+          state.ai.charging &&
+          restA.charging &&
+          restA.chargeSkill === state.ai.chargeSkill &&
+          state.ai.chargeAmount > (restA.chargeAmount || 0) &&
+          state.ai.chargeAmount - (restA.chargeAmount || 0) < 0.18;
+        const prevAiCharge = state.ai.chargeAmount;
         Object.assign(state.ai, restA);
+        if (keepAiSwing) {
+          state.ai.swingTimer = prevAiSwing;
+          state.ai.swingDuration = prevAiSwingDur;
+        }
+        if (smoothAiCharge) {
+          state.ai.chargeAmount = prevAiCharge;
+        }
         interp.aiX = x;
         interp.aiY = y;
         interp.aiVx = Number.isFinite(restA.vx) ? restA.vx : 0;

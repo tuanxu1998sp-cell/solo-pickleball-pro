@@ -201,6 +201,10 @@
     }
 
     function restartMatchOrRematch() {
+      if (state.gameType === 'online' && !state.online.connected) {
+        peers.openOnlineLobby();
+        return;
+      }
       if (state.gameType === 'online' && state.online.connected) {
         if (state.mode === 'gameover') {
           if (!state.online.localRematchReady) {

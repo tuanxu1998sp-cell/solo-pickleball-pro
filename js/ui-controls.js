@@ -758,11 +758,14 @@
 
       const onWindowPointerEnd = (e) => {
         const isCancel = e && e.type === 'pointercancel';
-        endFloatingJoystick(e);
+        const isLostCap = e && e.type === 'lostpointercapture';
+        if (!isLostCap) {
+          endFloatingJoystick(e);
+          endCanvasMousePointer(e);
+          finishSkillPointer(e.pointerId, isCancel);
+        }
         endDesktopJoystick(e);
-        endCanvasMousePointer(e);
         finishDashPress(e);
-        finishSkillPointer(e.pointerId, isCancel);
       };
       window.addEventListener('pointerup', onWindowPointerEnd, { capture: true });
       window.addEventListener('pointercancel', onWindowPointerEnd, { capture: true });
@@ -969,6 +972,7 @@
             }
           } else if (code === 'KeyC') {
             state.autoChase = !state.autoChase;
+            if (utils.savePrefs) utils.savePrefs({ autoChase: state.autoChase });
             if (isOnlineGuest()) callbacks.sendGuestInput(true);
             peers.updateHUD();
             const { localChar } = getPerspective();
@@ -982,6 +986,7 @@
             );
           } else if (code === 'KeyH') {
             state.showMovementGuide = !state.showMovementGuide;
+            if (utils.savePrefs) utils.savePrefs({ showMovementGuide: state.showMovementGuide });
             peers.updateHUD();
           } else if (code === 'KeyP') {
             if (!sub.any && state.gameType !== 'online') {
@@ -1067,7 +1072,11 @@
 
       window.addEventListener('blur', () => {
         clearAllMovementInputs();
-        if (state.gameType !== 'online' && state.mode === 'playing' && !state.paused) {
+        if (
+          state.gameType !== 'online' &&
+          (state.mode === 'playing' || state.mode === 'serve_ready') &&
+          !state.paused
+        ) {
           callbacks.setPaused(true);
         }
       });
@@ -1077,7 +1086,11 @@
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
           clearAllMovementInputs();
-          if (state.gameType !== 'online' && state.mode === 'playing' && !state.paused) {
+          if (
+            state.gameType !== 'online' &&
+            (state.mode === 'playing' || state.mode === 'serve_ready') &&
+            !state.paused
+          ) {
             callbacks.setPaused(true);
           }
         }
