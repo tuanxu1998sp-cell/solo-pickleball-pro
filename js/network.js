@@ -22,19 +22,44 @@
     const { createEmptyStats } = stateMod;
     const C = PB.CONSTANTS || {};
 
+    const STUN_SERVERS = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+    ];
+
+    // Dán cấu hình TURN server (Metered.ca, Cloudflare Calls TURN, ...) vào mảng bên dưới
+    // để vượt NAT/4G nghiêm ngặt mà không cần sửa logic WebRTC:
+    // {
+    //   urls: 'turn:global.relay.metered.ca:80',
+    //   username: 'YOUR_USERNAME',
+    //   credential: 'YOUR_CREDENTIAL',
+    // },
+    const TURN_SERVERS = [];
+
+    const validTurnServers = TURN_SERVERS.filter(
+      (s) =>
+        s &&
+        typeof s === 'object' &&
+        (typeof s.urls === 'string'
+          ? s.urls.trim().length > 0
+          : Array.isArray(s.urls) && s.urls.some((u) => typeof u === 'string' && u.trim().length > 0))
+    );
+
     const RTC_CONFIG = {
       debug: 0,
       config: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-        ],
+        iceServers: [...STUN_SERVERS, ...validTurnServers],
       },
     };
 
     const MAX_UNAVAILABLE_ID_RETRIES = 2;
     const PING_INTERVAL_MS = 1600;
     const PING_STALE_MS = 4800;
+    const ICE_RECONNECT_GRACE_MS = 8000;
+
+    let iceReconnectTimer = null;
+    let monitoredIcePc = null;
+    let monitoredIceHandler = null;
 
     function safeCall(fn) {
       try {
@@ -44,8 +69,135 @@
       }
     }
 
+    function clearIceReconnectTimer() {
+      if (iceReconnectTimer) {
+        clearTimeout(iceReconnectTimer);
+        iceReconnectTimer = null;
+      }
+    }
+
+    function detachIceGraceMonitor() {
+      if (monitoredIcePc && monitoredIceHandler) {
+        safeCall(() => {
+          monitoredIcePc.removeEventListener('iceconnectionstatechange', monitoredIceHandler);
+        });
+      }
+      monitoredIcePc = null;
+      monitoredIceHandler = null;
+    }
+
+    function attachIceGraceMonitor(conn, expectedRole, disconnectMsg) {
+      if (!conn || state.online.transport !== 'peer' || state.online.conn !== conn) return;
+      let pc = null;
+      try {
+        pc = conn.peerConnection;
+      } catch {
+        pc = null;
+      }
+      if (!pc || typeof pc.addEventListener !== 'function') return;
+      if (monitoredIcePc === pc) return;
+
+      detachIceGraceMonitor();
+      clearIceReconnectTimer();
+
+      let hasIceConnected = Boolean(
+        state.online.connected ||
+          pc.iceConnectionState === 'connected' ||
+          pc.iceConnectionState === 'completed'
+      );
+
+      const onIceStateChange = () => {
+        const net = state.online;
+        if (
+          state.gameType !== 'online' ||
+          net.transport !== 'peer' ||
+          net.role !== expectedRole ||
+          net.conn !== conn
+        ) {
+          clearIceReconnectTimer();
+          return;
+        }
+        const iceState = pc.iceConnectionState;
+        if (iceState === 'new' || iceState === 'checking') {
+          return;
+        }
+        if (iceState === 'connected' || iceState === 'completed') {
+          hasIceConnected = true;
+          if (iceReconnectTimer) {
+            clearIceReconnectTimer();
+            net.pingStale = false;
+            net.lastPongMs = performance.now();
+            if (callbacks.updatePingBadge) callbacks.updatePingBadge();
+            callbacks.setOnlineStatus('✅ Kết nối đã ổn định trở lại!', 'ok');
+            if (state.mode !== 'start' && callbacks.spawnPopup) {
+              callbacks.spawnPopup(
+                C.CENTER_X || 320,
+                (C.NET_Y || 430) - 28,
+                '✅ Kết nối đã ổn định trở lại!',
+                '#4ade80',
+                0.96,
+                { localOnly: true }
+              );
+            }
+          }
+          return;
+        }
+
+        const wasConnected = hasIceConnected && net.connected;
+        if (iceState === 'disconnected') {
+          if (!wasConnected) return;
+          if (!iceReconnectTimer) {
+            net.pingStale = true;
+            if (callbacks.updatePingBadge) callbacks.updatePingBadge();
+            callbacks.setOnlineStatus('⚠️ Mạng chập chờn, đang thử kết nối lại...', 'err');
+            if (state.mode !== 'start' && callbacks.spawnPopup) {
+              callbacks.spawnPopup(
+                C.CENTER_X || 320,
+                (C.NET_Y || 430) - 28,
+                '⚠️ Mạng chập chờn, đang thử kết nối lại...',
+                '#fbbf24',
+                0.94,
+                { localOnly: true }
+              );
+            }
+            iceReconnectTimer = setTimeout(() => {
+              iceReconnectTimer = null;
+              if (
+                state.gameType !== 'online' ||
+                net.transport !== 'peer' ||
+                net.role !== expectedRole ||
+                net.conn !== conn
+              ) {
+                return;
+              }
+              const curState = pc.iceConnectionState;
+              if (curState === 'connected' || curState === 'completed') return;
+              handlePeerDisconnect(expectedRole, disconnectMsg);
+            }, ICE_RECONNECT_GRACE_MS);
+          }
+        } else if (iceState === 'failed' || iceState === 'closed') {
+          clearIceReconnectTimer();
+          if (wasConnected) {
+            handlePeerDisconnect(expectedRole, disconnectMsg);
+          } else if (iceState === 'failed' && expectedRole === 'guest' && !net.connected) {
+            detachIceGraceMonitor();
+            callbacks.setOnlineStatus(
+              '❌ Kết nối P2P bị chặn (NAT/4G). Hãy thử lại hoặc cấu hình TURN server!',
+              'err'
+            );
+          }
+        }
+      };
+
+      monitoredIcePc = pc;
+      monitoredIceHandler = onIceStateChange;
+      safeCall(() => pc.addEventListener('iceconnectionstatechange', onIceStateChange));
+    }
+
     function cleanupOnlineNetwork() {
       const net = state.online;
+      clearIceReconnectTimer();
+      detachIceGraceMonitor();
       if (net.peerFallbackTimer) {
         clearTimeout(net.peerFallbackTimer);
         net.peerFallbackTimer = null;
@@ -363,15 +515,21 @@
       const bc = new BroadcastChannel(`solo_pickleball_room_${code}`);
       net.bc = bc;
       bc.onmessage = (ev) => {
+        if (net.bc !== bc) return;
         const data = ev.data;
         if (!data || data.from === 'host') return;
         const msg = data.payload;
         if (!msg) return;
         if (msg.t === 'bc_hello') {
+          clearIceReconnectTimer();
+          detachIceGraceMonitor();
+          net.conn = null;
+          net.stateConn = null;
           net.transport = 'bc';
           if (net.peer) {
-            safeCall(() => net.peer.destroy());
+            const oldPeer = net.peer;
             net.peer = null;
+            safeCall(() => oldPeer.destroy());
           }
           sendNetMessage({ t: 'bc_welcome', profile: state.playerProfile });
           onOnlineMatchConnected(msg.profile);
@@ -383,7 +541,10 @@
 
     function handlePeerDisconnect(expectedRole, statusMsg) {
       const net = state.online;
+      clearIceReconnectTimer();
+      detachIceGraceMonitor();
       if (state.gameType !== 'online' || net.role !== expectedRole) return;
+      if (!net.connected && !net.conn) return;
       const prevCode = net.roomCode || net.lastRoomCode || '';
       net.connected = false;
       net.conn = null;
@@ -419,6 +580,7 @@
         const peer = new Peer(`sppro-v1-${code}`, RTC_CONFIG);
         net.peer = peer;
         peer.on('open', () => {
+          if (net.peer !== peer) return;
           if (!net.connected && net.roomCode === code) {
             callbacks.setOnlineStatus(
               `🟢 Phòng ${code} đã sẵn sàng Online! Chờ Khách (Guest) tham gia...`,
@@ -427,6 +589,10 @@
           }
         });
         peer.on('connection', (conn) => {
+          if (net.peer !== peer) {
+            safeCall(() => conn.close());
+            return;
+          }
           const isStateChannel = Boolean(conn.metadata && conn.metadata.channel === 'state');
           if (isStateChannel) {
             if (net.stateConn && net.stateConn !== conn) {
@@ -434,6 +600,7 @@
             }
             net.stateConn = conn;
             conn.on('data', (msg) => {
+              if (net.transport !== 'peer' || net.stateConn !== conn) return;
               handleNetMessage(msg);
             });
             conn.on('close', () => {
@@ -449,27 +616,43 @@
             safeCall(() => conn.close());
             return;
           }
+          const hostDisconnectMsg =
+            '⚠️ Khách (Guest) đã thoát phòng. Tạo phòng mới hoặc chờ kết nối lại!';
           net.conn = conn;
           net.transport = 'peer';
-          conn.on('open', () => {
+          let welcomeSent = false;
+          const sendWelcomeIfReady = () => {
+            if (welcomeSent || net.transport !== 'peer' || net.conn !== conn) return;
             if (isConnReady(conn)) {
+              welcomeSent = true;
               safeCall(() => conn.send({ t: 'welcome', profile: state.playerProfile }));
             }
+          };
+          attachIceGraceMonitor(conn, 'host', hostDisconnectMsg);
+          if (conn.open) {
+            sendWelcomeIfReady();
+          }
+          conn.on('open', () => {
+            if (net.transport !== 'peer' || net.conn !== conn) return;
+            attachIceGraceMonitor(conn, 'host', hostDisconnectMsg);
+            sendWelcomeIfReady();
           });
           conn.on('data', (msg) => {
+            if (net.transport !== 'peer' || net.conn !== conn) return;
             if (msg && msg.t === 'hello') {
+              attachIceGraceMonitor(conn, 'host', hostDisconnectMsg);
+              sendWelcomeIfReady();
               onOnlineMatchConnected(msg.profile);
               return;
             }
             handleNetMessage(msg);
           });
           conn.on('close', () => {
-            handlePeerDisconnect(
-              'host',
-              '⚠️ Khách (Guest) đã thoát phòng. Tạo phòng mới hoặc chờ kết nối lại!'
-            );
+            if (net.transport !== 'peer' || net.conn !== conn) return;
+            handlePeerDisconnect('host', hostDisconnectMsg);
           });
           conn.on('error', () => {
+            if (net.transport !== 'peer' || net.conn !== conn) return;
             handlePeerDisconnect(
               'host',
               '⚠️ Lỗi kết nối với Khách (Guest). Tạo phòng mới hoặc chờ kết nối lại!'
@@ -477,6 +660,7 @@
           });
         });
         peer.on('error', (err) => {
+          if (net.peer !== peer) return;
           const errType = err && err.type ? err.type : '';
           if (
             errType === 'unavailable-id' &&
@@ -559,20 +743,26 @@
         const bc = new BroadcastChannel(`solo_pickleball_room_${code}`);
         net.bc = bc;
         bc.onmessage = (ev) => {
+          if (net.bc !== bc) return;
           const data = ev.data;
           if (!data || data.from === 'guest') return;
           const msg = data.payload;
           if (!msg) return;
           if (msg.t === 'bc_welcome') {
             connectedLocally = true;
+            clearIceReconnectTimer();
+            detachIceGraceMonitor();
+            net.conn = null;
+            net.stateConn = null;
             net.transport = 'bc';
             if (net.peerFallbackTimer) {
               clearTimeout(net.peerFallbackTimer);
               net.peerFallbackTimer = null;
             }
             if (net.peer) {
-              safeCall(() => net.peer.destroy());
+              const oldPeer = net.peer;
               net.peer = null;
+              safeCall(() => oldPeer.destroy());
             }
             onOnlineMatchConnected(msg.profile);
             return;
@@ -593,13 +783,18 @@
           const peer = new Peer(undefined, RTC_CONFIG);
           net.peer = peer;
           peer.on('open', () => {
+            if (net.peer !== peer || connectedLocally || net.role !== 'guest' || net.roomCode !== code) {
+              return;
+            }
             // Reliable channel for control, handshake, input, actions, FX events, ping & matchOver
+            const guestDisconnectMsg = `⚠️ Mất kết nối phòng ${code}. Bấm "Vào lại phòng" để kết nối lại nhanh!`;
             const conn = peer.connect(`sppro-v1-${code}`, {
               reliable: true,
               metadata: { channel: 'reliable' },
             });
             net.conn = conn;
             net.transport = 'peer';
+            attachIceGraceMonitor(conn, 'guest', guestDisconnectMsg);
 
             // Dedicated Unreliable / Unordered channel for low-latency state snapshots!
             safeCall(() => {
@@ -610,6 +805,7 @@
               });
               net.stateConn = stateConn;
               stateConn.on('data', (msg) => {
+                if (net.transport !== 'peer' || net.stateConn !== stateConn) return;
                 handleNetMessage(msg);
               });
               stateConn.on('close', () => {
@@ -621,30 +817,42 @@
             });
 
             conn.on('open', () => {
+              if (net.transport !== 'peer' || net.conn !== conn) return;
+              attachIceGraceMonitor(conn, 'guest', guestDisconnectMsg);
               if (isConnReady(conn)) {
                 safeCall(() => conn.send({ t: 'hello', profile: state.playerProfile }));
               }
             });
             conn.on('data', (msg) => {
+              if (net.transport !== 'peer' || net.conn !== conn) return;
               if (msg && msg.t === 'welcome') {
+                attachIceGraceMonitor(conn, 'guest', guestDisconnectMsg);
                 onOnlineMatchConnected(msg.profile);
                 return;
               }
               handleNetMessage(msg);
             });
             conn.on('close', () => {
-              handlePeerDisconnect(
-                'guest',
-                `⚠️ Mất kết nối phòng ${code}. Bấm "Vào lại phòng" để kết nối lại nhanh!`
-              );
+              if (net.transport !== 'peer' || net.conn !== conn) return;
+              if (net.connected) {
+                handlePeerDisconnect('guest', guestDisconnectMsg);
+              } else {
+                clearIceReconnectTimer();
+                detachIceGraceMonitor();
+                net.conn = null;
+                callbacks.setOnlineStatus(
+                  `❌ Không thể kết nối vào phòng ${code}. Kiểm tra lại mã phòng!`,
+                  'err'
+                );
+              }
             });
             conn.on('error', () => {
+              if (net.transport !== 'peer' || net.conn !== conn) return;
               if (net.connected) {
-                handlePeerDisconnect(
-                  'guest',
-                  `⚠️ Mất kết nối phòng ${code}. Bấm "Vào lại phòng" để kết nối lại nhanh!`
-                );
+                handlePeerDisconnect('guest', guestDisconnectMsg);
               } else {
+                clearIceReconnectTimer();
+                detachIceGraceMonitor();
                 callbacks.setOnlineStatus(
                   `❌ Không thể kết nối vào phòng ${code}. Kiểm tra lại mã phòng!`,
                   'err'
@@ -653,6 +861,7 @@
             });
           });
           peer.on('error', (err) => {
+            if (net.peer !== peer) return;
             const errType = err && err.type ? err.type : '';
             if (errType === 'peer-unavailable') {
               callbacks.setOnlineStatus(
@@ -681,6 +890,13 @@
       }, 220);
 
       callbacks.updateHUD();
+    }
+
+    function reconnectLastRoom() {
+      const code = normalizeRoomCode(state.online && state.online.lastRoomCode);
+      if (!code || code.length < 3) return false;
+      guestJoinRoom(code);
+      return true;
     }
 
     function handleNetMessage(msg) {
@@ -1321,6 +1537,7 @@
       sendNetMessage,
       hostCreateRoom,
       guestJoinRoom,
+      reconnectLastRoom,
       handleNetMessage,
       tickOnlinePing,
       stepGuestInterpolation,

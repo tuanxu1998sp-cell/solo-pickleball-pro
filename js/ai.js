@@ -451,6 +451,7 @@
       b.shotType = isPopUp ? 'lob' : aiSkillId;
       b.shotPower = Math.min(1, forwardSpeed / 650);
       b.sliceSpin = aiSkillId === 'slice' && !isPopUp;
+      b.slicePower = 0.45 + aiPower * 0.55;
       b.isServeBall = false;
       b.netCheckedThisFlight = false;
       b.curveAccelX = spinCurve;

@@ -340,12 +340,6 @@
       c.beginPath();
       c.arc(half, half, r, 0, Math.PI * 2);
       c.fill();
-      // Subtle baked dark silhouette rim so ball stays razor-clear even over white lines & net tape!
-      c.strokeStyle = 'rgba(9, 17, 28, 0.5)';
-      c.lineWidth = 1.6;
-      c.beginPath();
-      c.arc(half, half, r - 0.8, 0, Math.PI * 2);
-      c.stroke();
       return cv;
     }
 
@@ -371,12 +365,6 @@
       c.beginPath();
       c.arc(half, half, r, 0, Math.PI * 2);
       c.fill();
-      // Subtle baked dark silhouette rim so ball stays razor-clear even over white lines & net tape!
-      c.strokeStyle = 'rgba(9, 17, 28, 0.5)';
-      c.lineWidth = 1.6;
-      c.beginPath();
-      c.arc(half, half, r - 0.8, 0, Math.PI * 2);
-      c.stroke();
       return cv;
     }
 
@@ -422,12 +410,6 @@
       c.beginPath();
       c.arc(half, half, r, 0, Math.PI * 2);
       c.fill();
-      // Subtle baked dark silhouette rim so ball stays razor-clear even over white lines & net tape!
-      c.strokeStyle = 'rgba(9, 17, 28, 0.5)';
-      c.lineWidth = 1.6;
-      c.beginPath();
-      c.arc(half, half, r - 0.8, 0, Math.PI * 2);
-      c.stroke();
       return cv;
     }
 

@@ -51,6 +51,7 @@
       cleanupOnlineNetwork: () => network.cleanupOnlineNetwork(),
       hostCreateRoom: () => network.hostCreateRoom(),
       guestJoinRoom: (c) => network.guestJoinRoom(c),
+      reconnectLastRoom: () => network.reconnectLastRoom(),
       triggerCharDash: (...a) => physics.triggerCharDash(...a),
       setupNextServe: () => shotLogic.setupNextServe(),
       beginChargeOrSwing: (sk, key) => shotLogic.beginSideChargeOrSwing('player', sk, key, 0),
@@ -248,6 +249,11 @@
   if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
     window.visualViewport.addEventListener('resize', scheduleViewportSync);
   }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state.gameType !== 'online') {
+      setPaused(true);
+    }
+  });
 
   // =========================================================================
   // MATCH LIFECYCLE (Start, Pause, Menu, Match Over)
@@ -267,19 +273,7 @@
     setPaused(!state.paused);
   }
 
-  function returnToMenu() {
-    if (
-      state.gameType === 'online' ||
-      state.online.role ||
-      state.online.peer ||
-      state.online.conn ||
-      state.online.bc
-    ) {
-      network.cleanupOnlineNetwork();
-      state.gameType = 'duel';
-    }
-
-    state.mode = 'start';
+  function resetMatchCommonState() {
     state.paused = false;
     state.playerScore = 0;
     state.aiScore = 0;
@@ -294,52 +288,6 @@
     state.visualHitStopRenderFirst = false;
     state.screenShake = 0;
     state.counterFlash = 0;
-    state.netShake = 0;
-    state.kitchenFaultFlash = 0;
-    if (state.wallTarget) {
-      state.wallTarget.x = CENTER_X;
-      state.wallTarget.width = 92;
-      state.wallTarget.hitFlash = 0;
-      state.wallTarget.hits = 0;
-      state.wallTarget.streak = 0;
-    }
-    state.ripples = [];
-    state.particles = [];
-    state.popups = [];
-    state.ball.trail = [];
-    state.online.lastMatchOver = null;
-    state.online.matchOverSent = false;
-    state.online.localRematchReady = false;
-    state.online.peerRematchReady = false;
-    state.online.ballHistory = [];
-
-    resetAthlete(state.player, { resetVelocity: true });
-    resetAthlete(state.ai, { resetVelocity: true });
-    accumulator = 0;
-    ui.clearAllMovementInputs();
-    ui.showMainMenuOverlays();
-
-    ui.updateHUD();
-    ui.updateControlsUI();
-    ui.updateStaminaAndLiveUI();
-  }
-
-  function startGame() {
-    sfx.ensureContext();
-    state.paused = false;
-    state.stats = createEmptyStats();
-    state.playerScore = 0;
-    state.aiScore = 0;
-    state.server = 'player';
-    state.rally = 0;
-    state.rallyShots = 0;
-    state.bestRallyThisMatch = 0;
-    state.newRecordThisRun = false;
-    state.screenShake = 0;
-    state.hitStopTimer = 0;
-    state.visualHitStopTimer = 0;
-    state.visualHitStopRenderFirst = false;
-    state.counterFlash = 0;
     state.ballFxTimer = 0;
     state.netShake = 0;
     state.kitchenFaultFlash = 0;
@@ -353,16 +301,48 @@
     state.ripples = [];
     state.particles = [];
     state.popups = [];
+    state.ball.trail = [];
     state.armedSkill = 'drive';
-
-    resetAthlete(state.player, { resetTilt: true, resetChargeKey: false });
-    resetAthlete(state.ai, { resetChargeKey: true });
-    accumulator = 0;
     state.online.lastMatchOver = null;
     state.online.matchOverSent = false;
     state.online.localRematchReady = false;
     state.online.peerRematchReady = false;
     state.online.ballHistory = [];
+    accumulator = 0;
+  }
+
+  function returnToMenu() {
+    if (
+      state.gameType === 'online' ||
+      state.online.role ||
+      state.online.peer ||
+      state.online.conn ||
+      state.online.bc
+    ) {
+      network.cleanupOnlineNetwork();
+      state.gameType = 'duel';
+    }
+
+    state.mode = 'start';
+    resetMatchCommonState();
+
+    resetAthlete(state.player, { resetVelocity: true });
+    resetAthlete(state.ai, { resetVelocity: true });
+    ui.clearAllMovementInputs();
+    ui.showMainMenuOverlays();
+
+    ui.updateHUD();
+    ui.updateControlsUI();
+    ui.updateStaminaAndLiveUI();
+  }
+
+  function startGame() {
+    sfx.ensureContext();
+    resetMatchCommonState();
+    state.server = 'player';
+
+    resetAthlete(state.player, { resetTilt: true, resetChargeKey: false });
+    resetAthlete(state.ai, { resetChargeKey: true });
 
     ui.clearAllMovementInputs();
     ui.hideMatchStartOverlays();
@@ -674,10 +654,10 @@
     },
     getCameraLayout: () => {
       const frameRect = ui.canvas.getBoundingClientRect();
-      const sx = camera.isLandscape ? camera.scale : frameRect.width / LOGICAL_W;
-      const sy = camera.isLandscape ? camera.scale : frameRect.height / LOGICAL_H;
-      const ox = frameRect.left + (camera.isLandscape ? camera.offsetX : 0);
-      const oy = frameRect.top + (camera.isLandscape ? camera.offsetY : 0);
+      const sx = frameRect.width / LOGICAL_W;
+      const sy = frameRect.height / LOGICAL_H;
+      const ox = frameRect.left;
+      const oy = frameRect.top;
       return {
         isLandscape: camera.isLandscape,
         viewW: camera.viewW,
