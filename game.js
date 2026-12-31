@@ -728,15 +728,22 @@
 
   let deferredInstallPrompt = null;
   const installPwaBtn = document.getElementById('installPwaBtn');
+  const iosInstallHint = document.getElementById('iosInstallHint');
   const isStandalonePwa = Boolean(
     (window.matchMedia &&
       (window.matchMedia('(display-mode: standalone)').matches ||
         window.matchMedia('(display-mode: fullscreen)').matches)) ||
       window.navigator.standalone === true
   );
+  const isIosDevice = Boolean(
+    /iPad|iPhone|iPod/i.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
 
   if (isStandalonePwa && ui.tryLockPortraitOrientation) {
     ui.tryLockPortraitOrientation();
+  } else if (isIosDevice && installPwaBtn) {
+    installPwaBtn.classList.remove('hidden');
   }
 
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -750,22 +757,28 @@
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
     if (installPwaBtn) installPwaBtn.classList.add('hidden');
+    if (iosInstallHint) iosInstallHint.classList.add('hidden');
   });
 
   if (installPwaBtn) {
     installPwaBtn.addEventListener('click', () => {
-      if (!deferredInstallPrompt) return;
-      const promptEv = deferredInstallPrompt;
-      deferredInstallPrompt = null;
-      promptEv.prompt();
-      if (promptEv.userChoice && typeof promptEv.userChoice.then === 'function') {
-        promptEv.userChoice
-          .then((res) => {
-            if (res && res.outcome === 'accepted') {
-              installPwaBtn.classList.add('hidden');
-            }
-          })
-          .catch(() => {});
+      if (deferredInstallPrompt) {
+        const promptEv = deferredInstallPrompt;
+        deferredInstallPrompt = null;
+        promptEv.prompt();
+        if (promptEv.userChoice && typeof promptEv.userChoice.then === 'function') {
+          promptEv.userChoice
+            .then((res) => {
+              if (res && res.outcome === 'accepted') {
+                installPwaBtn.classList.add('hidden');
+              }
+            })
+            .catch(() => {});
+        }
+        return;
+      }
+      if (isIosDevice && iosInstallHint) {
+        iosInstallHint.classList.toggle('hidden');
       }
     });
   }

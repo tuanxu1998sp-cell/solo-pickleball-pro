@@ -1263,8 +1263,24 @@ body.overlay-open #gameCanvas {
   border-color: rgba(216, 248, 61, 0.72);
 }
 
-.install-pwa-btn.hidden {
+.install-pwa-btn.hidden,
+.ios-install-hint.hidden {
   display: none;
+}
+
+.ios-install-hint {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 9px;
+  font-size: 0.72rem;
+  line-height: 1.38;
+  color: #e0f2fe;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+}
+
+.ios-install-hint strong {
+  color: #f7ffad;
 }
 
 /* Athlete Customizer */

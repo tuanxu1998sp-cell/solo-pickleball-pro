@@ -1,29 +1,29 @@
-const CACHE_NAME = 'solo-pickleball-pro-v67';
+const CACHE_NAME = 'solo-pickleball-pro-v68';
 const APP_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './manifest.webmanifest',
-  './style.css?v=pro67',
-  './js/constants.js?v=pro67',
-  './js/utils.js?v=pro67',
-  './js/state.js?v=pro67',
-  './js/rules.js?v=pro67',
-  './js/audio.js?v=pro67',
-  './js/court-cache.js?v=pro67',
-  './js/vfx.js?v=pro67',
-  './js/physics.js?v=pro67',
-  './js/shot-logic.js?v=pro67',
-  './js/ai.js?v=pro67',
-  './js/network.js?v=pro67',
-  './js/renderer-entities.js?v=pro67',
-  './js/renderer.js?v=pro67',
-  './js/ui-hud.js?v=pro67',
-  './js/ui-controls.js?v=pro67',
-  './js/ui-overlays.js?v=pro67',
-  './js/ui-lobby.js?v=pro67',
-  './js/ui.js?v=pro67',
-  './game.js?v=pro67',
+  './style.css?v=pro68',
+  './js/constants.js?v=pro68',
+  './js/utils.js?v=pro68',
+  './js/state.js?v=pro68',
+  './js/rules.js?v=pro68',
+  './js/audio.js?v=pro68',
+  './js/court-cache.js?v=pro68',
+  './js/vfx.js?v=pro68',
+  './js/physics.js?v=pro68',
+  './js/shot-logic.js?v=pro68',
+  './js/ai.js?v=pro68',
+  './js/network.js?v=pro68',
+  './js/renderer-entities.js?v=pro68',
+  './js/renderer.js?v=pro68',
+  './js/ui-hud.js?v=pro68',
+  './js/ui-controls.js?v=pro68',
+  './js/ui-overlays.js?v=pro68',
+  './js/ui-lobby.js?v=pro68',
+  './js/ui.js?v=pro68',
+  './game.js?v=pro68',
   './icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -91,10 +91,13 @@ self.addEventListener('fetch', (event) => {
       .catch(() =>
         caches.match(event.request).then((cached) => {
           if (cached) return cached;
-          if (event.request.mode === 'navigate') {
-            return caches.match('./index.html');
-          }
-          return cached;
+          return caches.match(event.request, { ignoreSearch: true }).then((looseCached) => {
+            if (looseCached) return looseCached;
+            if (event.request.mode === 'navigate') {
+              return caches.match('./index.html');
+            }
+            return looseCached;
+          });
         })
       )
   );

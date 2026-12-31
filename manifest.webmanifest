@@ -4,7 +4,7 @@
   "short_name": "Pickleball Pro",
   "description": "Game Pickleball 2D đối kháng 1v1 vs AI, Online 2P Camera Mirror 180° và Đánh Tường với bộ kỹ năng QWERF & luật chuẩn.",
   "lang": "vi",
-  "start_url": "./index.html?source=pwa",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "display_override": ["fullscreen", "standalone"],
